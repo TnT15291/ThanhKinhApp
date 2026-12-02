@@ -1,0 +1,255 @@
+/**
+ * THÀNH KÍNH | WEB APP V1 | WebApi.gs
+ * Web App chạy trong cùng dự án Apps Script của Bảng Tổng Hợp (cùng Code.gs + QuanLyKhachHangMoRong.gs).
+ * Triển khai: Execute as = "User accessing the web app", Who has access = "Anyone with Google account".
+ *  - Quyền thật sự là quyền Drive: nhân viên cần quyền SỬA Bảng Tổng Hợp + thư mục khách để chạy lệnh/sửa dữ liệu.
+ *  - Vai trò viewer/staff/admin dưới đây là lớp phân quyền thao tác trên giao diện web.
+ * Mọi lệnh ghi đi qua run_() của Code.gs: dùng chung khóa tài liệu với menu, sheet điện thoại và trigger 5 phút.
+ * Không có hàm nào ở đây thay đổi logic V2.3; chỉ gọi lại các hàm Core_ đã có.
+ */
+const WEB = Object.freeze({
+  users: 'TH_WEB_USERS',          // Document Property: {"email": "viewer|staff|admin"}
+  roles: Object.freeze(['viewer', 'staff', 'admin']),
+  roleLabel: Object.freeze({ viewer: 'Xem', staff: 'Nhân viên', admin: 'Quản trị' }),
+  audit: 'Nhật ký Web App',
+  title: 'Thành Kính – Quản lý công trình'
+});
+
+// 1. Trang web
+function doGet(e) {
+  try {
+    let email = '', role = null, error = '';
+    try { email = webEmail_(); role = webRole_(email); } catch (err) { error = msg_(err); }
+    const wantDiag = !!(e && e.parameter && e.parameter.diag === '1');
+    const t = HtmlService.createTemplateFromFile('Index');
+    t.boot = webSafeJson_({ email, role, roleLabel: role ? WEB.roleLabel[role] : '', error, diag: (wantDiag || !role) ? webDiag_() : null });
+    return t.evaluate()
+      .setTitle(WEB.title)
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+  } catch (err) {
+    return HtmlService.createHtmlOutput('<p style="font-family:sans-serif">Lỗi khởi động Web App: ' + webEscape_(msg_(err)) + '</p>').setTitle(WEB.title);
+  }
+}
+function include_(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
+function webSafeJson_(x) { const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029); return JSON.stringify(x).replace(/</g, '\\u003c').split(LS).join('\\u2028').split(PS).join('\\u2029'); }
+function webEscape_(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// 2. Người dùng & vai trò
+function webEmail_() {
+  const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  if (!email) throw Error('Không đọc được email người dùng. Web App phải triển khai với "Execute as: User accessing the web app".');
+  return email;
+}
+function webUsers_() {
+  const m = readJson_(WEB.users, {});
+  if (!m || typeof m !== 'object' || Array.isArray(m)) throw Error('Danh sách người dùng Web App bị lỗi; không tự xóa.');
+  const out = {};
+  for (const [k, v] of Object.entries(m)) if (WEB.roles.includes(v)) out[String(k).toLowerCase()] = v;
+  return out;
+}
+function webRole_(email) { const r = webUsers_()[email]; return WEB.roles.includes(r) ? r : null; }
+function webRank_(role) { return WEB.roles.indexOf(role); }
+function webCheckEmail_(v) {
+  const email = String(v || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Error('Email không hợp lệ: ' + v);
+  return email;
+}
+function webSaveUsers_(users) {
+  if (!Object.values(users).includes('admin')) throw Error('Phải còn ít nhất một quản trị.');
+  th23Json_(WEB.users, users);
+}
+
+// Chạy từ menu Bảng Tổng Hợp: ghi ID bảng chính cho Web App và nhận người chạy làm quản trị đầu tiên.
+function caiDatWebApp() {
+  const ss = active_();
+  return run_(ss, () => {
+    const email = webEmail_(), users = webUsers_();
+    const hasAdmin = Object.values(users).includes('admin');
+    if (hasAdmin && users[email] !== 'admin') throw Error('Web App đã có quản trị. Nhờ quản trị thêm ' + email + ' trong mục Cài đặt của web.');
+    users[email] = 'admin';
+    webSaveUsers_(users);
+    th23SetProp_(TH23.master, ss.getId());
+    let url = '';
+    try { url = ScriptApp.getService().getUrl() || ''; } catch (e) {}
+    return 'Đã cài Web App: ' + email + ' là quản trị.' + (url ? ' Địa chỉ: ' + url : ' Chưa triển khai (Deploy → New deployment → Web app).');
+  });
+}
+
+// 3. Bối cảnh chạy
+function webSs_() {
+  let ss = null;
+  try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+  if (ss) return ss;
+  const id = props_().getProperty(TH23.master);
+  if (!id) throw Error('Web App chưa biết Bảng Tổng Hợp. Mở Bảng Tổng Hợp → menu TỔNG HỢP CẦU THANG → Cài đặt Web App.');
+  return SpreadsheetApp.openById(id);
+}
+function webDiag_() {
+  const r = {};
+  const t = (k, fn) => { try { r[k] = fn(); } catch (e) { r[k] = 'Lỗi: ' + msg_(e); } };
+  t('activeSpreadsheet', () => !!SpreadsheetApp.getActiveSpreadsheet());
+  t('documentProperties', () => !!PropertiesService.getDocumentProperties());
+  t('masterConfigured', () => !!PropertiesService.getDocumentProperties().getProperty(TH23.master));
+  t('usersConfigured', () => Object.keys(webUsers_()).length);
+  t('documentLock', () => {
+    const l = LockService.getDocumentLock();
+    if (!l) return false;
+    const ok = l.tryLock(1000); if (ok) l.releaseLock();
+    return ok ? true : 'Có khóa nhưng đang bận';
+  });
+  t('activeUser', () => Session.getActiveUser().getEmail() || '(trống)');
+  t('effectiveUser', () => Session.getEffectiveUser().getEmail() || '(trống)');
+  t('scriptTimeZone', () => Session.getScriptTimeZone());
+  t('webAppUrl', () => ScriptApp.getService().getUrl() || '(chưa triển khai)');
+  return r;
+}
+function webStatus_(ss) {
+  const p = props_();
+  let pending = false, phone = '';
+  try { pending = !!th23Pending_(); } catch (e) { pending = 'Lỗi: ' + msg_(e); }
+  try {
+    const sh = ss.getSheetByName(CFG.shDienThoai);
+    if (sh && sh.getRange('D6').getNote() === '[TH_V23_PHONE]') phone = sh.getRange(TH23.phone.status).getDisplayValue();
+  } catch (e) {}
+  return {
+    auto: p.getProperty(TH23.auto) === '1',
+    lastSuccess: p.getProperty(TH23.last) || '',
+    hidePaid: p.getProperty(TH23.paid) === '1',
+    syncUnfinished: !!p.getProperty(TH23.cycleSig),
+    scanUnfinished: !!p.getProperty(TH23.scanCursor),
+    pending,
+    phoneStatus: String(phone).slice(0, 2000)
+  };
+}
+
+// 4. Danh sách lệnh. read: chỉ đọc, không lấy khóa. write: chạy trong run_() và trả về chuỗi kết quả.
+const WEB_ACTIONS = Object.freeze({
+  me:            { role: 'viewer', read: (ss, p, u) => ({ email: u.email, role: u.role, roleLabel: WEB.roleLabel[u.role] }) },
+  dashboard:     { role: 'viewer', read: ss => webDashboard_(ss) },
+  customer:      { role: 'viewer', read: (ss, p) => webCustomer_(ss, p) },
+  status:        { role: 'viewer', read: ss => webStatus_(ss) },
+  diag:          { role: 'admin',  read: () => webDiag_() },
+  users:         { role: 'admin',  read: () => Object.entries(webUsers_()).map(([email, role]) => ({ email, role })).sort((a, b) => a.email.localeCompare(b.email)) },
+  trashPreview:  { role: 'admin',  read: ss => webTrashPreview_(ss) },
+  newCustomerForm: { role: 'staff', read: ss => webNewCustomerForm_(ss) },
+
+  sync:          { role: 'staff', write: ss => dongBo_(ss), resume: () => !!props_().getProperty(TH23.cycleSig) },
+  scan:          { role: 'staff', write: ss => quetKhach_(ss), resume: () => !!props_().getProperty(TH23.scanCursor) },
+  editSteps:     { role: 'staff', write: (ss, p, u, c) => webEditStepsCore_(ss, p, c) },
+  editInfo:      { role: 'staff', write: (ss, p, u, c) => webEditInfoCore_(ss, p, c) },
+  createCustomer:{ role: 'staff', write: (ss, p, u, c) => webCreateCustomerCore_(ss, p, c) },
+
+  upgradeScan:   { role: 'admin', write: ss => th23ScanCore_(ss, true), resume: () => !!props_().getProperty(TH23.scanCursor) },
+  dropdown:      { role: 'admin', write: ss => th23SyncDropdownCore_(ss) },
+  autoOn:        { role: 'admin', write: ss => th23AutoCore_(ss, true) },
+  autoOff:       { role: 'admin', write: ss => th23AutoCore_(ss, false) },
+  hidePaid:      { role: 'admin', write: ss => th23SetPaidCore_(ss, true) },
+  showPaid:      { role: 'admin', write: ss => th23SetPaidCore_(ss, false) },
+  collapse:      { role: 'admin', write: ss => th23GroupCore_(ss, true) },
+  expand:        { role: 'admin', write: ss => th23GroupCore_(ss, false) },
+  repairFinance: { role: 'admin', write: ss => th23RepairAllFinanceCore_(ss) },
+  checkStructure:{ role: 'admin', write: ss => kiemTraCauTrucCore_(ss) },
+  setSource:     { role: 'admin', write: (ss, p) => thietLapNguonDriveCore_(ss, String(p.folder || ''), String(p.template || '')) },
+  addStep:       { role: 'admin', write: (ss, p) => webStepChange_(ss, p, true) },
+  removeStep:    { role: 'admin', write: (ss, p) => webStepChange_(ss, p, false) },
+  trashConfirm:  { role: 'admin', write: (ss, p) => webTrashConfirm_(ss, p) },
+  saveUser:      { role: 'admin', write: (ss, p, u) => webSaveUserCore_(p, u) },
+  removeUser:    { role: 'admin', write: (ss, p, u) => webRemoveUserCore_(p, u) }
+});
+
+/** Điểm vào duy nhất cho google.script.run. Luôn trả chuỗi JSON để tránh lỗi tuần tự hóa Date. */
+function api(action, payloadJson) {
+  const out = { ok: false, action: String(action || '') };
+  let user = null, ss = null, def = null, p = {};
+  const audit = { detail: '' };
+  try {
+    def = Object.prototype.hasOwnProperty.call(WEB_ACTIONS, out.action) ? WEB_ACTIONS[out.action] : null;
+    if (!def) throw Error('Lệnh không hợp lệ.');
+    p = webPayload_(payloadJson);
+    const email = webEmail_(), role = webRole_(email);
+    if (!role) throw Error('Tài khoản ' + email + ' chưa được cấp quyền dùng Web App.');
+    if (webRank_(role) < webRank_(def.role)) throw Error('Lệnh này cần quyền ' + WEB.roleLabel[def.role] + '.');
+    user = { email, role };
+    ss = webSs_();
+    if (def.read) {
+      out.data = def.read(ss, p, user);
+      out.ok = true;
+    } else {
+      const msg = run_(ss, () => def.write(ss, p, user, audit));
+      if (msg === undefined) { out.busy = true; throw Error('Hệ thống đang bận (có lệnh khác hoặc đồng bộ tự động đang chạy). Thử lại sau ít phút.'); }
+      out.ok = true;
+      out.message = String(msg || 'Đã hoàn thành.');
+      if (audit.data !== undefined) out.data = audit.data;
+      out.continuation = def.resume ? def.resume() : false;
+      out.status = webStatus_(ss);
+    }
+  } catch (e) {
+    out.ok = false;
+    out.message = msg_(e);
+    if (/^XUNG ĐỘT/.test(out.message)) out.conflict = true;
+    if (/^TRÙNG TÊN/.test(out.message)) out.duplicate = true;
+    console.error('[WEB] ' + out.action + ': ' + out.message);
+  }
+  if (def && def.write && user && ss) webAudit_(ss, user.email, out.action, audit.detail || webBrief_(p), (out.ok ? '' : 'LỖI: ') + (out.message || ''));
+  return JSON.stringify(out);
+}
+function webPayload_(json) {
+  if (json === undefined || json === null || json === '') return {};
+  if (typeof json !== 'string' || json.length > 50000) throw Error('Dữ liệu gửi lên không hợp lệ.');
+  const p = JSON.parse(json);
+  if (!p || typeof p !== 'object' || Array.isArray(p)) throw Error('Dữ liệu gửi lên không hợp lệ.');
+  return p;
+}
+function webBrief_(p) { const s = JSON.stringify(p || {}); return s === '{}' ? '' : s.slice(0, 2000); }
+
+// Nhật ký thao tác: sheet riêng, chỉ thêm hàng; lỗi ghi nhật ký không làm hỏng lệnh.
+function webAudit_(ss, email, action, detail, result) {
+  try {
+    let sh = ss.getSheetByName(WEB.audit);
+    if (!sh) {
+      sh = ss.insertSheet(WEB.audit);
+      sh.getRange('A1:E1').setValues([['Thời điểm', 'Người dùng', 'Lệnh', 'Chi tiết', 'Kết quả']]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+    }
+    sh.appendRow([new Date(), email, action, literal_(String(detail || '').slice(0, 5000)), literal_(String(result || '').slice(0, 5000))]);
+  } catch (e) { console.warn('Không ghi được nhật ký web: ' + msg_(e)); }
+}
+
+// 5. Lệnh có xác nhận
+function webStepChange_(ss, p, add) {
+  const pos = Number(p.pos);
+  if (!p.signature) throw Error('Thiếu chữ ký cấu trúc; tải lại trang.');
+  if (!add) {
+    const confirm = chuanHoaChuoi1Dong_(p.confirm).toUpperCase();
+    if (confirm !== 'XOA ' + pos && confirm !== 'XÓA ' + pos) throw Error('Chưa nhập đúng xác nhận "XOA ' + pos + '".');
+  }
+  return thayDoiBuoc_(ss, add, pos, add ? chuanHoaChuoi1Dong_(p.desc) : '', String(p.signature));
+}
+function webTrashPreview_(ss) {
+  const pending = th23Pending_();
+  if (pending) return { pending: true, id: pending.id, stage: pending.stage || '' };
+  const plan = th23TrashList_(ss);
+  return { pending: false, list: plan.list, errors: plan.errors, token: th23TrashToken_(plan.list) };
+}
+function webTrashConfirm_(ss, p) {
+  if (th23Pending_()) return th23RemoveCore_(ss, []);
+  const current = th23TrashList_(ss);
+  if (!current.list.length) return 'Không có file đã xác minh nằm trong thùng rác.';
+  if (String(p.token || '') !== th23TrashToken_(current.list)) throw Error('Danh sách thùng rác đã thay đổi. Bấm Kiểm tra lại để xác nhận danh sách mới.');
+  return th23RemoveCore_(ss, current.list.map(x => x.id)) + (current.errors.length ? ' | Giữ đăng ký: ' + current.errors.join('; ') : '');
+}
+function webSaveUserCore_(p, u) {
+  const email = webCheckEmail_(p.email), role = String(p.role || '');
+  if (!WEB.roles.includes(role)) throw Error('Vai trò không hợp lệ.');
+  const users = webUsers_(), old = users[email];
+  users[email] = role;
+  webSaveUsers_(users);
+  return (old ? 'Đã đổi quyền ' : 'Đã thêm ') + email + ': ' + WEB.roleLabel[role] + '. Nhớ chia sẻ quyền Drive tương ứng (Sửa cho Nhân viên/Quản trị).';
+}
+function webRemoveUserCore_(p, u) {
+  const email = webCheckEmail_(p.email), users = webUsers_();
+  if (!users[email]) return 'Không có người dùng ' + email + '.';
+  delete users[email];
+  webSaveUsers_(users);
+  return 'Đã gỡ quyền Web App của ' + email + '. Quyền Drive không thay đổi.';
+}
