@@ -675,13 +675,16 @@
       // Bản nháp giữ chữ đang nhập khi giao diện vẽ lại (đang lưu, lỗi, tải lại dữ liệu).
       const val = Object.prototype.hasOwnProperty.call(det.draft, i) ? det.draft[i] : orig;
       const keep = e => { det.draft[i] = e.target.value; };
-      let ctrl, hint = null;
+      let ctrl, hint = null, get = null, box = null;
       if (c.formula) {
         ctrl = h('input', { id, value: c.show, disabled: true }); hint = 'Ô công thức – không sửa từ web.';
       } else if (i === 0) {
-        const asDate = orig === '' || /^\d{4}-\d{2}-\d{2}$/.test(orig);
-        ctrl = h('input', { id, type: asDate ? 'date' : 'text', value: val, oninput: keep, onchange: keep });
-        if (!asDate) hint = 'Ô đang chứa chữ; có thể nhập ngày dạng yyyy-mm-dd.';
+        // Hiển thị dd/mm/yyyy; khi lưu, ngày gõ/chọn được đổi về yyyy-mm-dd cho máy chủ, chữ thường giữ nguyên.
+        const origShown = /^\d{4}-\d{2}-\d{2}$/.test(orig) ? vnDate(orig) : orig;
+        const shown = Object.prototype.hasOwnProperty.call(det.draft, i) ? det.draft[i] : origShown;
+        ctrl = h('input', { id, type: 'text', value: shown, oninput: keep, autocomplete: 'off', maxlength: 1000 });
+        get = () => ctrl.value === origShown ? orig : (parseAnyDate(ctrl.value) || ctrl.value); // không đụng tới thì giữ nguyên ô cũ
+        box = dateBox(ctrl); hint = DATE_HINT;
       } else if (i === 1) {
         const out = h('div', { class: 'small muted' });
         const upd = v => { const n = Number(String(v).replace(/[.\s đ₫]/g, '').replace(',', '.')); out.textContent = v === '' ? '' : (isFinite(n) ? '= ' + money(n) : 'Số tiền chưa hợp lệ'); };
@@ -701,13 +704,14 @@
       } else {
         ctrl = h('textarea', { id, rows: 3, oninput: keep }); ctrl.value = val;
       }
-      if (!c.formula && !(c.choices && c.choices.unsupported)) inputs.push({ key: i, ctrl, orig, old: c.old });
-      return h('div', { class: 'field' }, h('label', { for: id, text: PARAMS[i] }), ctrl, typeof hint === 'string' ? h('div', { class: 'small muted', text: hint }) : hint);
+      if (!c.formula && !(c.choices && c.choices.unsupported)) inputs.push({ key: i, ctrl, orig, old: c.old, get });
+      return h('div', { class: 'field' }, h('label', { for: id, text: PARAMS[i] }), box || ctrl, typeof hint === 'string' ? h('div', { class: 'small muted', text: hint }) : hint);
     });
     const save = h('button', { class: 'btn primary', type: 'button', text: det.saving ? 'Đang lưu…' : 'Lưu', disabled: det.saving });
     const cancel = h('button', { class: 'btn', type: 'button', text: 'Hủy', disabled: det.saving, onclick: () => { det.editing = null; det.draft = null; renderSheet(); } });
     save.addEventListener('click', () => {
-      const changes = inputs.filter(f => String(f.ctrl.value) !== f.orig).map(f => ({ step: j + 1, param: f.key, old: f.old, value: f.ctrl.value }));
+      const valueOf = f => String(f.get ? f.get() : f.ctrl.value);
+      const changes = inputs.filter(f => valueOf(f) !== f.orig).map(f => ({ step: j + 1, param: f.key, old: f.old, value: valueOf(f) }));
       submitEdit('editSteps', { id: x.id, signature: x.signature, changes }, inputs);
     });
     return h('div', { class: 'edit' }, fields, h('div', { class: 'row' }, cancel, save),
@@ -756,6 +760,75 @@
     hint ? h('div', { class: 'small muted', text: hint }) : null);
   const LINK_HINT = 'Dán link thư mục Google Drive chứa ảnh/video của công trình.';
 
+  // ---------- Ô ngày có lịch bung ra ----------
+  // Ô vẫn gõ tay được (kể cả ghi chữ); bấm vào ô hoặc nút lịch thì bung lịch ngay bên dưới, chọn ngày điền dạng dd/mm/yyyy.
+  const isDateLabel = l => fold(l).startsWith('ngay');
+  const DATE_HINT = 'Bấm vào ô để chọn trên lịch, hoặc gõ dạng dd/mm/yyyy.';
+  // Chuỗi ngày (yyyy-mm-dd hoặc d/m/yyyy) → yyyy-mm-dd; không phải ngày → ''.
+  function parseAnyDate(s) {
+    const t = String(s || '').trim();
+    let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+    if (m) return isoOf(+m[1], +m[2], +m[3]);
+    m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(t);
+    return m ? isoOf(+m[3], +m[2], +m[1]) : '';
+  }
+  function dateBox(input) {
+    let pop = null;
+    if (!input.placeholder) input.placeholder = 'dd/mm/yyyy';
+    input.setAttribute('aria-haspopup', 'dialog'); input.setAttribute('aria-expanded', 'false');
+    const btn = h('button', { type: 'button', class: 'date-pick', 'aria-label': 'Mở lịch chọn ngày', title: 'Chọn trên lịch', onclick: () => pop ? close(true) : open(true) }, ico('calendar'));
+    const box = h('div', { class: 'date-input' }, h('div', { class: 'date-wrap' }, input, btn));
+    const outside = e => { if (!box.contains(e.target)) close(false); };
+    function close(refocus) {
+      if (!pop) return;
+      pop.remove(); pop = null; btn.classList.remove('open'); input.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('pointerdown', outside, true);
+      if (refocus) input.focus();
+    }
+    function set(v) { input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })); close(true); }
+    function draw(y, m, focusSel) {
+      const sel = parseAnyDate(input.value), today = todayIso();
+      const lead = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
+      const move = (n, cls) => { const t = new Date(y, m + n, 1); draw(t.getFullYear(), t.getMonth(), '.' + cls); };
+      const cells = [];
+      for (let i = 0; i < lead; i++) cells.push(h('span'));
+      for (let dd = 1; dd <= days; dd++) {
+        const iso = isoOf(y, m + 1, dd);
+        cells.push(h('button', { type: 'button', class: 'day' + (iso === sel ? ' edge' : '') + (iso === today ? ' today' : ''), 'data-iso': iso,
+          'aria-label': vnDate(iso) + (iso === today ? ' (hôm nay)' : ''), 'aria-pressed': iso === sel ? 'true' : 'false', text: dd, onclick: () => set(vnDate(iso)) }));
+      }
+      const card = h('div', { class: 'card cal cal-pop', role: 'dialog', 'aria-label': 'Chọn ngày' },
+        h('div', { class: 'cal-head' },
+          h('button', { type: 'button', class: 'icon-btn cal-prev', 'aria-label': 'Xem tháng trước', onclick: () => move(-1, 'cal-prev') }, ico('chevLeft')),
+          h('b', { text: 'Tháng ' + (m + 1) + '/' + y }),
+          h('button', { type: 'button', class: 'icon-btn cal-next', 'aria-label': 'Xem tháng sau', onclick: () => move(1, 'cal-next') }, ico('chevron'))),
+        h('div', { class: 'cal-grid' }, ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(t => h('span', { class: 'dow', text: t })), cells),
+        h('div', { class: 'chips', style: 'margin:10px 0 0' },
+          h('button', { type: 'button', class: 'chip', text: 'Hôm nay', onclick: () => set(vnDate(today)) }),
+          input.value.trim() ? h('button', { type: 'button', class: 'chip', text: 'Xóa ngày', onclick: () => set('') }) : null,
+          h('button', { type: 'button', class: 'chip', text: 'Đóng', onclick: () => close(true) })));
+      if (pop) pop.replaceWith(card); else box.append(card);
+      pop = card;
+      if (focusSel) { const f = card.querySelector(focusSel); if (f) f.focus(); }
+    }
+    function open(focusDay) {
+      if (pop || input.matches(':disabled')) return;
+      const ref = (parseAnyDate(input.value) || todayIso()).split('-').map(Number);
+      draw(ref[0], ref[1] - 1, focusDay ? '.day.edge, .day.today' : null);
+      btn.classList.add('open'); input.setAttribute('aria-expanded', 'true');
+      document.addEventListener('pointerdown', outside, true);
+      if (pop.scrollIntoView) pop.scrollIntoView({ block: 'nearest' });
+    }
+    input.addEventListener('click', () => open(false));
+    // Gõ tay ngày hợp lệ khi lịch đang mở → lịch nhảy tới tháng đó.
+    input.addEventListener('input', () => { const iso = pop && parseAnyDate(input.value); if (iso) draw(+iso.slice(0, 4), +iso.slice(5, 7) - 1); });
+    box.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && pop) { e.stopPropagation(); close(true); }
+      else if (e.target === input && e.key === 'ArrowDown' && !pop) { e.preventDefault(); open(true); }
+    });
+    return box;
+  }
+
   // ---------- Sửa thông tin khách (C5:C10 + link N11) ----------
   function infoForm(x) {
     const det = S.detail, inputs = [];
@@ -765,6 +838,7 @@
       if (f.formula) return fieldBox(id, f.label, h('input', { id, value: f.value, disabled: true }), 'Ô công thức – không sửa từ web.');
       const ctrl = textInput(det.draft, key, id, orig, { multi: f.multi, required: f.required, choices: f.choices });
       inputs.push({ key, ctrl, orig, old: f.old, label: f.label, required: f.required });
+      if (!f.multi && isDateLabel(f.label) && ctrl.tagName === 'INPUT') return fieldBox(id, f.label, dateBox(ctrl), DATE_HINT, f.required);
       return fieldBox(id, f.label, [ctrl, comboList(id, f.choices)], comboHint(f.choices), f.required);
     });
     if (x.link && !x.link.formula) {
@@ -813,6 +887,7 @@
       const fields = fm.fields.map(f => {
         const key = String(f.row), id = 'new' + key;
         const ctrl = textInput(cr.draft, key, id, '', { multi: f.multi, required: f.required, choices: f.choices, oninput: key === '5' || key === '6' ? syncName : null });
+        if (!f.multi && isDateLabel(f.label) && ctrl.tagName === 'INPUT') return fieldBox(id, f.label, dateBox(ctrl), DATE_HINT, f.required);
         return fieldBox(id, f.label, [ctrl, comboList(id, f.choices)], comboHint(f.choices), f.required);
       });
       if (fm.hasLink) fields.push(fieldBox('newLink', 'Link thư mục ảnh/video',
