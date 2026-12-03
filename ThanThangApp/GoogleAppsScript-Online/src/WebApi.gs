@@ -123,6 +123,7 @@ function webStatus_(ss) {
 }
 
 // 4. Danh sách lệnh. read: chỉ đọc, không lấy khóa. write: chạy trong run_() và trả về chuỗi kết quả.
+//    run: việc dài không ghi Bảng Tổng Hợp (xuất file, gọi Telegram): không lấy khóa nhưng vẫn ghi nhật ký như write.
 const WEB_ACTIONS = Object.freeze({
   me:            { role: 'viewer', read: (ss, p, u) => ({ email: u.email, role: u.role, roleLabel: WEB.roleLabel[u.role] }) },
   dashboard:     { role: 'viewer', read: ss => webDashboard_(ss) },
@@ -133,6 +134,12 @@ const WEB_ACTIONS = Object.freeze({
   trashPreview:  { role: 'admin',  read: ss => webTrashPreview_(ss) },
   newCustomerForm: { role: 'staff', read: ss => webNewCustomerForm_(ss) },
   workers:       { role: 'admin',  read: ss => webWorkersRead_(ss) },
+  tgConfig:      { role: 'admin',  read: () => tgPublic_(tgCfg_()) },
+  exportSheets:  { role: 'admin',  read: (ss, p) => xfSheets_(ss, p) },
+  exportPdf:     { role: 'admin',  read: (ss, p) => xfPdfData_(p) },
+  tgChats:       { role: 'admin',  run: (ss, p, u, c) => tgChatsCore_(p, c) },
+  tgTest:        { role: 'admin',  run: (ss, p, u, c) => tgTestCore_(p, u, c) },
+  exportSend:    { role: 'admin',  run: (ss, p, u, c) => xfSendCore_(ss, p, u, c), maxPayload: 30000000 }, // kèm PDF + ảnh các trang (base64), tối đa ~30 MB
 
   sync:          { role: 'staff', write: ss => dongBo_(ss), resume: () => !!props_().getProperty(TH23.cycleSig) },
   scan:          { role: 'staff', write: ss => quetKhach_(ss), resume: () => !!props_().getProperty(TH23.scanCursor) },
@@ -156,7 +163,8 @@ const WEB_ACTIONS = Object.freeze({
   trashConfirm:  { role: 'admin', write: (ss, p) => webTrashConfirm_(ss, p) },
   saveUser:      { role: 'admin', write: (ss, p, u) => webSaveUserCore_(p, u) },
   removeUser:    { role: 'admin', write: (ss, p, u) => webRemoveUserCore_(p, u) },
-  saveWorkers:   { role: 'admin', write: (ss, p, u, c) => webWorkersSaveCore_(ss, p, c) }
+  saveWorkers:   { role: 'admin', write: (ss, p, u, c) => webWorkersSaveCore_(ss, p, c) },
+  tgSave:        { role: 'admin', write: (ss, p, u, c) => tgSaveCore_(p, c) }
 });
 
 /** Điểm vào duy nhất cho google.script.run. Luôn trả chuỗi JSON để tránh lỗi tuần tự hóa Date. */
@@ -167,7 +175,7 @@ function api(action, payloadJson) {
   try {
     def = Object.prototype.hasOwnProperty.call(WEB_ACTIONS, out.action) ? WEB_ACTIONS[out.action] : null;
     if (!def) throw Error('Lệnh không hợp lệ.');
-    p = webPayload_(payloadJson);
+    p = webPayload_(payloadJson, def.maxPayload);
     const email = webEmail_(), role = webRole_(email);
     if (!role) throw Error('Tài khoản ' + email + ' chưa được cấp quyền dùng Web App.');
     if (webRank_(role) < webRank_(def.role)) throw Error('Lệnh này cần quyền ' + WEB.roleLabel[def.role] + '.');
@@ -176,6 +184,10 @@ function api(action, payloadJson) {
     if (def.read) {
       out.data = def.read(ss, p, user);
       out.ok = true;
+    } else if (def.run) {
+      out.message = String(def.run(ss, p, user, audit) || 'Đã hoàn thành.');
+      out.ok = true;
+      if (audit.data !== undefined) out.data = audit.data;
     } else {
       const msg = run_(ss, () => def.write(ss, p, user, audit));
       if (msg === undefined) { out.busy = true; throw Error('Hệ thống đang bận (có lệnh khác hoặc đồng bộ tự động đang chạy). Thử lại sau ít phút.'); }
@@ -192,17 +204,20 @@ function api(action, payloadJson) {
     if (/^TRÙNG TÊN/.test(out.message)) out.duplicate = true;
     console.error('[WEB] ' + out.action + ': ' + out.message);
   }
-  if (def && def.write && user && ss) webAudit_(ss, user.email, out.action, audit.detail || webBrief_(p), (out.ok ? '' : 'LỖI: ') + (out.message || ''));
+  if (def && (def.write || def.run) && user && ss) webAudit_(ss, user.email, out.action, audit.detail || webBrief_(p), (out.ok ? '' : 'LỖI: ') + (out.message || ''));
   return JSON.stringify(out);
 }
-function webPayload_(json) {
+function webPayload_(json, max) {
   if (json === undefined || json === null || json === '') return {};
-  if (typeof json !== 'string' || json.length > 50000) throw Error('Dữ liệu gửi lên không hợp lệ.');
+  if (typeof json !== 'string') throw Error('Dữ liệu gửi lên không hợp lệ.');
+  if (json.length > (max || 50000)) throw Error(max ? 'Dữ liệu gửi lên quá lớn (quá nhiều trang hoặc ảnh quá nặng).' : 'Dữ liệu gửi lên không hợp lệ.');
   const p = JSON.parse(json);
   if (!p || typeof p !== 'object' || Array.isArray(p)) throw Error('Dữ liệu gửi lên không hợp lệ.');
   return p;
 }
-function webBrief_(p) { const s = JSON.stringify(p || {}); return s === '{}' ? '' : s.slice(0, 2000); }
+// Không bao giờ ghi bí mật (bot token Telegram) vào nhật ký, kể cả khi lệnh lỗi trước khi tự đặt audit.detail.
+// File gửi kèm (PDF/ảnh dạng base64) cũng bỏ khỏi nhật ký cho gọn.
+function webBrief_(p) { const s = JSON.stringify(p || {}, (k, v) => k === 'token' && v ? '***' : (k === 'pdf' || k === 'images') && v ? '[file]' : v); return s === '{}' ? '' : s.slice(0, 2000); }
 
 // Nhật ký thao tác: sheet riêng, chỉ thêm hàng; lỗi ghi nhật ký không làm hỏng lệnh.
 function webAudit_(ss, email, action, detail, result) {

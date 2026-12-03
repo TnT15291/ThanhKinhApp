@@ -28,6 +28,7 @@
     running: '', log: [], users: null, trash: null, diag: BOOT.diag || null,
     workers: null, // Cài đặt → danh sách thợ: {loading} | {error} | {data:{list, same, template, files}, draft[]}
     work: null,   // bộ lọc màn hình Công việc: {from, to, kind, worker, step, show[5], cal}
+    custRange: { from: '', to: '', cal: null }, // lọc ngày tab Khách hàng: khách có bước nào có Ngày trong khoảng
     detail: null, // {id, data, error, loading, editing (số bước | 'info' | null), draft, saving}
     create: null  // {form, error, loading, saving, draft} – biểu mẫu Thêm khách mới
   };
@@ -71,7 +72,8 @@
     work: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>',
     calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
     chevLeft: '<path d="m15 18-6-6 6-6"/>',
-    chevDown: '<path d="m6 9 6 6 6-6"/>'
+    chevDown: '<path d="m6 9 6 6 6-6"/>',
+    send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>'
   };
   function ico(name, cls) {
     const s = document.createElement('span');
@@ -153,7 +155,7 @@
     { id: 'commands', label: 'Lệnh', role: 'staff' },
     { id: 'settings', label: 'Cài đặt', role: 'admin' }
   ];
-  function go(tab) { S.tab = tab; render(); window.scrollTo(0, 0); if (tab === 'settings') { if (!S.users) loadUsers(); if (!S.workers || S.workers.error) loadWorkers(); } }
+  function go(tab) { S.tab = tab; render(); window.scrollTo(0, 0); if (tab === 'settings') { if (!S.users) loadUsers(); if (!S.workers || S.workers.error) loadWorkers(); if (window.TTX) TTX.loadTelegram(); } }
   function render() {
     $tabs.replaceChildren(...(BOOT.role ? TABS.filter(t => can(t.role)).map(t =>
       h('button', { type: 'button', class: S.tab === t.id ? 'on' : '', onclick: () => go(t.id), 'aria-current': S.tab === t.id ? 'page' : null },
@@ -220,7 +222,7 @@
     const paidPct = T.total > 0 ? Math.max(0, Math.min(100, T.paid / T.total * 100)) : null;
     const kpi = (label, value, hint, extra, cls) => h('div', { class: 'card kpi' + (cls ? ' ' + cls : '') }, h('div', { class: 'label', text: label }), h('div', { class: 'value', text: money(value) }), extra || null, hint ? h('div', { class: 'hint', text: hint }) : null);
     const count = (label, n, filter, cls, icon) => h('button', { type: 'button', class: 'card count', 'aria-label': label + ': ' + n + ' khách. Bấm để xem danh sách',
-      onclick: () => { S.filter = filter; S.stepFilter = null; go('customers'); } },
+      onclick: () => { S.filter = filter; S.stepFilter = null; clearCustRange(); go('customers'); } },
       h('span', { class: 'value', text: n }), cls ? h('span', { class: 'badge ' + cls }, icon ? ico(icon) : null, label) : h('span', { class: 'small muted', text: label }));
     // buckets[k]: số khách có bước hiện tại = k (1..n); k = n + 1: đã xong mọi bước. Ô 0 không dùng.
     const buckets = Array.from({ length: d.n + 2 }, () => 0);
@@ -230,7 +232,7 @@
       if (k === 0) return null;
       const label = stepLabel(k, d, true);
       return h('button', { type: 'button', class: 'dist-row' + (n ? '' : ' zero'), title: label + ': ' + n + ' khách', 'aria-label': label + ': ' + n + ' khách. Bấm để xem danh sách',
-        onclick: () => { S.stepFilter = k; S.filter = 'all'; go('customers'); } },
+        onclick: () => { S.stepFilter = k; S.filter = 'all'; clearCustRange(); go('customers'); } },
         h('span', { class: 'dist-label', text: label }),
         h('span', { class: 'dist-track', 'aria-hidden': 'true' }, n ? h('span', { class: 'dist-bar', style: 'width:' + (n / max * 100) + '%' }) : null),
         h('span', { class: 'dist-n', text: n }));
@@ -264,10 +266,21 @@
 
   // ---------- Danh sách khách ----------
   const FILTERS = [['all', 'Tất cả'], ['debt', 'Còn nợ'], ['paid', 'Tất toán'], ['incident', 'Sự cố'], ['noprice', 'Chưa có giá']];
+  const clearCustRange = () => { S.custRange = { from: '', to: '', cal: null }; };
+  // Khách "phát sinh" trong khoảng ngày: có ít nhất một bước (không tính Đã hủy) có Ngày nằm trong [from, to].
+  function custInRange(c, r) {
+    if (!r.from && !r.to) return true;
+    return c.steps.some((s, j) => {
+      if (!workKind(s[3])) return false; // Đã hủy
+      const dt = stepDate(c, j);
+      return !!dt && (!r.from || dt >= r.from) && (!r.to || dt <= r.to);
+    });
+  }
   function filtered() {
     const d = S.dash, q = fold(S.q);
     let list = d.customers.filter(c => {
       if (q && !fold(c.name + ' ' + c.note).includes(q)) return false;
+      if (!custInRange(c, S.custRange)) return false;
       if (S.stepFilter !== null && curStep(c, d) !== S.stepFilter) return false;
       switch (S.filter) {
         case 'debt': return c.debt > 0;
@@ -326,13 +339,26 @@
   function viewCustomers() {
     const d = S.dash;
     if (!d) return loadingOrError('list');
+    const r = S.custRange, ranged = !!(r.from || r.to);
     const list = h('div', { class: 'cust-list' });
     const info = h('p', { class: 'small muted num', role: 'status' });
+    const sumCard = h('div', { class: 'card cust-sum' });
+    // Tổng tiền của đúng danh sách đang hiện (khoảng ngày + bộ lọc + ô tìm), cộng từ cột Giá trị / Đã TT / Còn nợ của từng khách.
     const fill = () => {
       const items = filtered();
       info.textContent = items.length + ' / ' + d.customers.length + ' khách';
+      const sum = k => items.reduce((a, c) => a + (isNum(c[k]) ? c[k] : 0), 0);
+      const debt = sum('debt'), fLabel = (FILTERS.find(f => f[0] === S.filter) || [, ''])[1];
+      const cell = (label, n, cls) => h('div', { class: 'cust-sum-cell' }, h('div', { class: 'small muted', text: label }), h('b', { class: 'num' + (cls ? ' ' + cls : ''), text: money(n) }));
+      sumCard.replaceChildren(
+        h('div', { class: 'small muted', text: fLabel + ' · ' + rangeText(r) + (S.stepFilter !== null ? ' · ' + stepLabel(S.stepFilter, d) : '') + (S.q ? ' · "' + S.q + '"' : '') + ' · ' + items.length + ' khách' }),
+        h('div', { class: 'cust-sum-grid' },
+          cell('Giá trị đơn hàng', sum('total')),
+          cell('Đã thanh toán', sum('paid')),
+          cell('Còn nợ', debt, debt > 0 ? 'debt' : '')));
       list.replaceChildren(items.length ? custTable(items, d) : h('div', { class: 'card empty' }, ico('search'), h('div', { text: 'Không có khách phù hợp.' }),
-        S.q || S.filter !== 'all' || S.stepFilter !== null ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc', onclick: () => { S.q = ''; S.filter = 'all'; S.stepFilter = null; render(); } }) : null));
+        ranged ? h('div', { class: 'small', text: 'Lưu ý: khi chọn khoảng ngày, chỉ hiện khách có bước đã nhập Ngày trong khoảng đó.' }) : null,
+        S.q || S.filter !== 'all' || S.stepFilter !== null || ranged ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc', onclick: () => { S.q = ''; S.filter = 'all'; S.stepFilter = null; clearCustRange(); render(); } }) : null));
     };
     const hideName = h('label', { class: 'chip toggle' + (S.hideName ? ' on' : '') },
       h('input', { type: 'checkbox', checked: S.hideName, onchange: e => {
@@ -351,7 +377,9 @@
         stepLabel(S.stepFilter, d), ico('x')) : null);
     const add = can('staff') ? h('button', { id: 'addCust', class: 'btn primary', type: 'button', onclick: openCreate }, ico('plus'), 'Thêm khách') : null;
     fill();
-    return h('div', null, h('div', { class: 'toolbar' }, search, sort, add), chips, h('div', { class: 'list-head' }, info, hideName), list);
+    return h('div', null, h('div', { class: 'toolbar' }, search, sort, add),
+      h('div', { class: 'cust-filters' }, dateRow(r), r.cal ? calendar(r) : null),
+      chips, sumCard, h('div', { class: 'list-head' }, info, hideName), list);
   }
 
   // ---------- Công việc: hàm thuần (giữ tách riêng để chép sang domain.js của App-Firebase) ----------
@@ -474,6 +502,24 @@
       h('div', { class: 'chips', style: 'margin:12px 0 0' }, quickRanges(today).map(([t, r]) => h('button', { type: 'button', class: 'chip', text: t,
         onclick: () => { w.from = r[0]; w.to = r[1]; w.cal = null; render(); } }))));
   }
+  // Hai ô Từ ngày / Đến ngày (dùng chung cho Công việc và Khách hàng; w = {from, to, cal}).
+  // Bấm ô nào bung lịch cho ô đó, bấm lại thì đóng. Nút × bỏ trống (không giới hạn phía đó).
+  function dateRow(w) {
+    const today = todayIso();
+    const dateField = (field, id, label) => {
+      const open = w.cal && w.cal.field === field, val = w[field];
+      return h('div', { class: 'field' }, h('label', { for: id, text: label }),
+        h('div', { class: 'date-box' },
+          h('button', { id, type: 'button', class: 'btn date-btn' + (open ? ' open' : ''), 'aria-expanded': open ? 'true' : 'false', onclick: () => {
+            if (open) { w.cal = null; render(); return; }
+            // Mở ở tháng của ngày trong ô; ô trống thì theo ô kia, cả hai trống thì tháng hiện tại.
+            const ref = (val || w[field === 'from' ? 'to' : 'from'] || today).split('-').map(Number);
+            w.cal = { y: ref[0], m: ref[1] - 1, field }; render();
+          } }, ico('calendar'), h('span', { class: 'num' + (val ? '' : ' muted'), text: val ? vnDate(val) : 'Không giới hạn' })),
+          val ? h('button', { type: 'button', class: 'date-clear', 'aria-label': 'Bỏ ' + label, onclick: () => { w[field] = ''; w.cal = null; render(); } }, ico('x')) : null));
+    };
+    return h('div', { class: 'row date-row' }, dateField('from', 'dateFrom', 'Từ ngày'), dateField('to', 'dateTo', 'Đến ngày'));
+  }
   function focusDay(iso) { const b = $view.querySelector('.day[data-iso="' + iso + '"]'); if (b) b.focus(); }
   function statusBadge(it) {
     const st = String(it.s[3] || '').trim(), f = fold(st);
@@ -514,20 +560,7 @@
     const workers = workerList(d);
     if (w.worker && !workers.some(x => fold(x.name) === fold(w.worker))) workers.push({ name: w.worker, extra: true });
 
-    // Hai ô Từ ngày / Đến ngày; bấm ô nào bung lịch cho ô đó, bấm lại thì đóng. Nút × bỏ trống (không giới hạn phía đó).
-    const dateField = (field, id, label) => {
-      const open = w.cal && w.cal.field === field, val = w[field];
-      return h('div', { class: 'field' }, h('label', { for: id, text: label }),
-        h('div', { class: 'date-box' },
-          h('button', { id, type: 'button', class: 'btn date-btn' + (open ? ' open' : ''), 'aria-expanded': open ? 'true' : 'false', onclick: () => {
-            if (open) { w.cal = null; render(); return; }
-            // Mở ở tháng của ngày trong ô; ô trống thì theo ô kia, cả hai trống thì tháng hiện tại.
-            const ref = (val || w[field === 'from' ? 'to' : 'from'] || today).split('-').map(Number);
-            w.cal = { y: ref[0], m: ref[1] - 1, field }; render();
-          } }, ico('calendar'), h('span', { class: 'num' + (val ? '' : ' muted'), text: val ? vnDate(val) : 'Không giới hạn' })),
-          val ? h('button', { type: 'button', class: 'date-clear', 'aria-label': 'Bỏ ' + label, onclick: () => { w[field] = ''; w.cal = null; render(); } }, ico('x')) : null));
-    };
-    const dates = h('div', { class: 'row date-row' }, dateField('from', 'dateFrom', 'Từ ngày'), dateField('to', 'dateTo', 'Đến ngày'));
+    const dates = dateRow(w);
     const kinds = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Loại việc' }, WORK_KINDS.map(([k, t]) => {
       const n = base.filter(it => it.kind === k).length;
       return h('button', { type: 'button', role: 'tab', 'aria-selected': w.kind === k ? 'true' : 'false', class: w.kind === k ? 'on' : '',
@@ -593,6 +626,7 @@
   // Đóng có hỏi lại khi đang sửa dở để không mất chữ đã nhập.
   async function requestClose() {
     const cr = S.create, det = S.detail, cur = cr || det; if (!cur) return;
+    if (det && det.export) { if (!det.export.sending) { det.export = null; renderSheet(); } else toast('Đang gửi, chờ một chút.', true); return; }
     if (cur.saving) { toast('Đang lưu, chờ một chút.', true); return; }
     const what = cr ? 'thông tin khách mới' : det.editing === 'info' ? 'thông tin khách' : 'Bước ' + (Number(det.editing) + 1);
     const dirty = cr ? hasDraft(cr.draft) : det.editing !== null && det.draft && Object.keys(det.draft).length > 0;
@@ -610,12 +644,14 @@
   function renderSheet() {
     if (S.create) return renderCreate();
     const det = S.detail; if (!det) return;
+    if (det.export && window.TTX) return TTX.renderExport(det); // XuatFile.html
     const m = masterOf(det.id), x = det.data, d = S.dash;
     const title = (x && x.name) || (m && m.name) || 'Khách hàng';
     const fileUrl = (x && x.url) || (m && m.url) || '';
     const bar = h('div', { class: 'bar' },
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Đóng chi tiết khách', title: 'Quay lại', onclick: requestClose }, ico('back')),
       h('div', { class: 't', text: title }),
+      can('admin') && window.TTX ? h('button', { class: 'btn sm', type: 'button', 'aria-label': 'Xuất & gửi', title: 'Xuất & gửi Telegram', onclick: () => TTX.openExport(det) }, ico('send'), h('span', { class: 'hide-xs', text: 'Xuất & gửi' })) : null,
       fileUrl ? h('a', { class: 'btn sm', href: fileUrl, target: '_blank', rel: 'noopener' }, ico('external'), 'Mở file') : null);
     const body = h('div', { class: 'inner' });
     if (m) body.append(h('div', { class: 'card' },
@@ -1146,11 +1182,14 @@
   }
   function viewSettings() {
     return h('div', null,
-      usersCard(), workersCard(), sourceCard(), stepsCard(), trashCard(),
+      usersCard(), workersCard(), window.TTX ? TTX.telegramCard() : null, sourceCard(), stepsCard(), trashCard(),
       S.diag ? diagCard(S.diag) : h('div', { class: 'card' }, h('h3', { text: 'Chẩn đoán môi trường' }),
         h('button', { class: 'btn', type: 'button', text: 'Chạy chẩn đoán', onclick: async () => { try { const r = await api('diag'); S.diag = r.data; } catch (e) { toast(e.message, true); } render(); } })),
       logCard());
   }
+
+  // Tiện ích dùng chung cho module XuatFile.html (nạp sau file này).
+  window.TT = { S, h, ico, note, api, toast, ask, can, fold, render, renderSheet };
 
   // ---------- Khởi động ----------
   $refresh.addEventListener('click', () => { loadDash(); if (S.detail && !S.detail.saving) loadCustomer(); });

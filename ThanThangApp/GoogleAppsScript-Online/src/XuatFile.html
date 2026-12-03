@@ -1,0 +1,231 @@
+<script>
+// Module Xuất & gửi Telegram (chỉ quản trị): màn hình xuất trong chi tiết khách + thẻ Cài đặt → Telegram.
+// Dùng chung tiện ích của App.html qua window.TT; App.html gọi lại qua window.TTX.
+(function () {
+  'use strict';
+  const T = window.TT; if (!T) return;
+  const { h, ico, note, api, toast, ask } = T;
+  const FMT = [['pdf', 'PDF'], ['xlsx', 'Excel'], ['img', 'Ảnh các trang']];
+  const IMG_READY = true;
+  // Ảnh các trang: máy chủ xuất PDF, trình duyệt dựng mỗi trang thành một ảnh JPEG bằng pdf.js (tải khi cần).
+  const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/';
+  const IMG_MAX_SIDE = 2000, IMG_QUALITY = 0.85, IMG_MAX_PAGES = 30; // khớp giới hạn trên máy chủ (XF.maxPages)
+  let pdfjsP = null;
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (!pdfjsP) pdfjsP = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = PDFJS + 'pdf.min.js';
+      s.onload = () => {
+        if (!window.pdfjsLib) { pdfjsP = null; reject(Error('Không nạp được thư viện đọc PDF.')); return; }
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+        resolve(window.pdfjsLib);
+      };
+      s.onerror = () => { pdfjsP = null; s.remove(); reject(Error('Không tải được thư viện đọc PDF (kiểm tra mạng rồi thử lại).')); };
+      document.head.appendChild(s);
+    });
+    return pdfjsP;
+  }
+  // PDF (base64) → [JPEG base64] mỗi trang một ảnh, cạnh dài tối đa IMG_MAX_SIDE px, nền trắng.
+  async function pdfToJpegs(b64, onPage) {
+    const lib = await loadPdfJs();
+    const bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const doc = await lib.getDocument({ data: bytes }).promise;
+    try {
+      if (doc.numPages > IMG_MAX_PAGES) throw Error('PDF có ' + doc.numPages + ' trang; chỉ gửi ảnh tối đa ' + IMG_MAX_PAGES + ' trang. Bỏ chọn "Ảnh các trang" để gửi file.');
+      const out = [];
+      for (let n = 1; n <= doc.numPages; n++) {
+        if (onPage) onPage(n, doc.numPages);
+        const page = await doc.getPage(n), v1 = page.getViewport({ scale: 1 });
+        const vp = page.getViewport({ scale: Math.min(4, IMG_MAX_SIDE / Math.max(v1.width, v1.height)) });
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        out.push(cv.toDataURL('image/jpeg', IMG_QUALITY).split(',')[1]);
+        page.cleanup(); cv.width = cv.height = 0;
+      }
+      return out;
+    } finally { doc.destroy(); }
+  }
+  const LAST_SHEET = 'tt.exportSheet';
+  const fmtText = f => FMT.filter(([k]) => f[k] && (k !== 'img' || IMG_READY)).map(([, t]) => t).join(' + ') || '(chưa chọn)';
+  const sendable = f => { const x = Object.assign({}, f); if (!IMG_READY) x.img = false; return x; };
+  const anyFmt = f => !!(f.pdf || f.xlsx || (IMG_READY && f.img));
+
+  // ---------- Xuất & gửi (trong lớp chi tiết khách) ----------
+  function openExport(det) {
+    det.export = { loading: true, error: '', data: null, gid: null, formats: null, groups: [], custom: false, sending: false, result: null };
+    T.renderSheet();
+    loadExport(det);
+  }
+  async function loadExport(det) {
+    const x = det.export; x.loading = true; x.error = ''; T.renderSheet();
+    try {
+      const r = await api('exportSheets', { id: det.id });
+      if (det.export !== x) return;
+      x.data = r.data;
+      let last = ''; try { last = localStorage.getItem(LAST_SHEET) || ''; } catch (e) { /* iframe chặn lưu */ }
+      const pick = r.data.sheets.find(s => s.name === last) || r.data.sheets[0];
+      x.gid = pick ? pick.gid : null;
+      x.formats = sendable(r.data.tg.formats);
+      x.groups = r.data.tg.def ? [r.data.tg.def] : [];
+    } catch (e) { if (det.export === x) x.error = e.message; }
+    if (det.export === x) { x.loading = false; T.renderSheet(); }
+  }
+  async function send(det, useDefault) {
+    const x = det.export; if (!x || x.sending || !x.data) return;
+    const tg = x.data.tg, sheet = x.data.sheets.find(s => s.gid === x.gid);
+    const formats = useDefault ? sendable(tg.formats) : x.formats;
+    const groups = useDefault ? (tg.def ? [tg.def] : []) : x.groups;
+    if (!sheet) { toast('Chọn sheet cần xuất.', true); return; }
+    if (!anyFmt(formats)) { toast('Chọn ít nhất một định dạng.', true); return; }
+    if (!groups.length) { toast('Chọn ít nhất một nhóm Telegram.', true); return; }
+    x.sending = true; x.result = null; x.stage = ''; T.renderSheet();
+    const stage = t => { if (det.export === x) { x.stage = t; T.renderSheet(); } };
+    try {
+      const payload = { id: det.id, gid: sheet.gid, formats, groups };
+      if (IMG_READY && formats.img) {
+        stage('Đang xuất PDF…');
+        const pdf = (await api('exportPdf', { id: det.id, gid: sheet.gid })).data.pdf;
+        try { payload.images = await pdfToJpegs(pdf, (n, total) => stage('Đang tạo ảnh trang ' + n + '/' + total + '…')); }
+        catch (e) { throw { message: 'Không tạo được ảnh các trang: ' + (e && e.message || e) }; }
+        if (formats.pdf) payload.pdf = pdf; // gửi lại chính file vừa xuất, máy chủ khỏi xuất lần hai
+      }
+      stage('Đang gửi Telegram…');
+      const r = await api('exportSend', payload);
+      x.result = { ok: true, msg: r.message }; toast(r.message);
+      try { localStorage.setItem(LAST_SHEET, sheet.name); } catch (e) { /* iframe chặn lưu */ }
+    } catch (e) { x.result = { ok: false, msg: e.message }; toast(e.message, true); }
+    if (det.export === x) { x.sending = false; x.stage = ''; T.renderSheet(); }
+  }
+  function renderExport(det) {
+    const x = det.export, $sheet = document.getElementById('sheet');
+    const bar = h('div', { class: 'bar' },
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Quay lại chi tiết khách', title: 'Quay lại', disabled: x.sending, onclick: () => { det.export = null; T.renderSheet(); } }, ico('back')),
+      h('div', { class: 't', text: 'Xuất & gửi Telegram' }));
+    const body = h('div', { class: 'inner' });
+    if (x.loading && !x.data) body.append(h('div', { 'aria-busy': 'true' }, h('span', { class: 'sr-only', text: 'Đang đọc danh sách sheet…' }), h('div', { class: 'sk', style: 'height:320px' })));
+    if (x.error) body.append(note('err', x.error), h('button', { class: 'btn sm', type: 'button', text: 'Thử lại', onclick: () => loadExport(det) }));
+    if (x.data) {
+      const d = x.data, tg = d.tg, defG = tg.groups.find(g => g.id === tg.def);
+      body.append(h('p', { class: 'small muted', style: 'margin:0 2px 4px', text: d.name }));
+      if (!tg.groups.length) body.append(note('warn', 'Chưa có nhóm Telegram. Vào Cài đặt → Telegram để thêm nhóm (tên nhóm, ID nhóm, bot token).'));
+      body.append(h('h2', { text: '1. Chọn sheet' }),
+        h('div', { class: 'card pick-list', role: 'radiogroup', 'aria-label': 'Sheet cần xuất' },
+          d.sheets.length ? d.sheets.map(s => h('label', { class: 'pick' + (x.gid === s.gid ? ' on' : '') },
+            h('input', { type: 'radio', name: 'xfSheet', checked: x.gid === s.gid, disabled: x.sending, onchange: () => { x.gid = s.gid; x.result = null; T.renderSheet(); } }),
+            h('span', { text: s.name }))) : h('p', { class: 'small muted', text: 'File không có sheet nào để xuất.' })));
+      const go = h('button', { class: 'btn primary block xf-go', type: 'button', disabled: x.sending || !defG || x.gid === null || !anyFmt(sendable(tg.formats)), onclick: () => send(det, true) },
+        x.sending ? (x.stage || 'Đang xuất và gửi…') + ' (khoảng 10–60 giây)' : [ico('send'), 'Gửi mặc định']);
+      const card = h('div', { class: 'card' },
+        h('div', { class: 'small muted', style: 'margin-bottom:10px' }, 'Mặc định: ', h('b', { text: fmtText(tg.formats) }), ' → ', h('b', { text: defG ? defG.name : '(chưa có nhóm mặc định)' })),
+        go,
+        h('button', { class: 'btn block', type: 'button', style: 'margin-top:8px', 'aria-expanded': x.custom ? 'true' : 'false', disabled: x.sending || !tg.groups.length,
+          onclick: () => { x.custom = !x.custom; T.renderSheet(); } }, 'Tùy chọn định dạng và nhóm', ico(x.custom ? 'x' : 'chevDown')));
+      if (x.custom) {
+        const fmts = h('fieldset', { class: 'plain xf-opts', disabled: x.sending }, h('legend', { class: 'small muted', text: 'Định dạng' }),
+          h('div', { class: 'chips' }, FMT.map(([k, t]) => h('label', { class: 'chip toggle' + (x.formats[k] && (k !== 'img' || IMG_READY) ? ' on' : '') + (k === 'img' && !IMG_READY ? ' off' : '') },
+            h('input', { type: 'checkbox', checked: !!x.formats[k] && (k !== 'img' || IMG_READY), disabled: k === 'img' && !IMG_READY, onchange: e => { x.formats[k] = e.target.checked; T.renderSheet(); } }),
+            t + (k === 'img' && !IMG_READY ? ' (sắp có)' : '')))));
+        const groups = h('fieldset', { class: 'plain xf-opts', disabled: x.sending }, h('legend', { class: 'small muted', text: 'Gửi tới nhóm' }),
+          h('div', { class: 'chips' }, tg.groups.map(g => h('label', { class: 'chip toggle' + (x.groups.includes(g.id) ? ' on' : '') },
+            h('input', { type: 'checkbox', checked: x.groups.includes(g.id), onchange: e => {
+              x.groups = e.target.checked ? x.groups.concat(g.id) : x.groups.filter(i => i !== g.id); T.renderSheet();
+            } }), g.name + (g.id === tg.def ? ' (mặc định)' : '')))));
+        card.append(h('div', { style: 'margin-top:14px' }, fmts, groups,
+          h('button', { class: 'btn primary block', type: 'button', disabled: x.sending || x.gid === null || !anyFmt(x.formats) || !x.groups.length, onclick: () => send(det, false) },
+            x.sending ? (x.stage || 'Đang xuất và gửi…') : [ico('send'), 'Gửi theo tùy chọn'])));
+      }
+      body.append(h('h2', { text: '2. Gửi' }), card);
+      if (x.result) body.append(note(x.result.ok ? 'info' : 'err', x.result.msg));
+      body.append(h('p', { class: 'small muted', text: 'PDF: khổ A4 đứng, đủ mọi cột theo chiều ngang, sheet dài thì tự sang trang. Excel: chỉ sheet đã chọn, công thức đã đổi thành giá trị. Ảnh các trang: mỗi trang PDF một ảnh, gửi thành album để xem nhanh trên điện thoại. Tin nhắn kèm: tên khách, tên sheet, người gửi, giờ gửi.' }));
+    }
+    $sheet.replaceChildren(bar, body);
+  }
+
+  // ---------- Cài đặt → Telegram ----------
+  const TGS = { data: null, loading: false, error: '', busy: '', edit: null, chats: null };
+  async function loadTelegram(force) {
+    if (TGS.loading || (TGS.data && !force)) return;
+    TGS.loading = true; TGS.error = ''; T.render();
+    try { const r = await api('tgConfig'); TGS.data = r.data; } catch (e) { TGS.error = e.message; }
+    TGS.loading = false; T.render();
+  }
+  async function act(action, payload, label) {
+    if (TGS.busy) return null;
+    TGS.busy = label; T.render();
+    try {
+      const r = await api(action, payload);
+      if (action === 'tgSave' && r.data) TGS.data = r.data;
+      toast(r.message);
+      return r;
+    } catch (e) { toast(e.message, true); return null; }
+    finally { TGS.busy = ''; T.render(); }
+  }
+  function editForm() {
+    const E = TGS.edit, busy = !!TGS.busy;
+    const keep = k => e => { E[k] = e.target.value; };
+    const old = E.id && TGS.data.groups.find(g => g.id === E.id);
+    const find = h('button', { class: 'btn sm', type: 'button', disabled: busy || (!E.token.trim() && !E.id), onclick: async () => {
+      const r = await act('tgChats', E.token.trim() ? { token: E.token.trim() } : { id: E.id }, 'Tìm nhóm');
+      if (r && r.data) { TGS.chats = r.data; T.render(); }
+    } }, ico('search'), 'Tìm nhóm của bot');
+    const chats = TGS.chats ? h('div', { class: 'tg-chats' },
+      h('div', { class: 'small muted', text: 'Bot @' + TGS.chats.bot + (TGS.chats.chats.length ? ' – bấm để chọn nhóm:' : ' chưa thấy nhóm nào. Thêm bot vào nhóm, gửi một tin trong nhóm rồi tìm lại.') }),
+      TGS.chats.chats.map(c => h('button', { class: 'chip', type: 'button', onclick: () => { E.chatId = c.chatId; if (!E.name.trim()) E.name = c.title; TGS.chats = null; T.render(); } }, c.title + ' · ' + c.chatId))) : null;
+    const save = h('button', { class: 'btn primary', type: 'button', disabled: busy, onclick: async () => {
+      if (!E.name.trim()) { toast('Nhập tên nhóm.', true); return; }
+      if (!E.chatId.trim()) { toast('Nhập ID nhóm (hoặc bấm Tìm nhóm của bot).', true); return; }
+      if (!E.id && !E.token.trim()) { toast('Nhập bot token.', true); return; }
+      const r = await act('tgSave', { op: 'group', id: E.id || '', name: E.name, chatId: E.chatId, token: E.token }, 'Lưu nhóm');
+      if (r) { TGS.edit = null; TGS.chats = null; T.render(); }
+    } }, 'Lưu nhóm');
+    return h('div', { class: 'tg-edit' },
+      h('div', { class: 'field' }, h('label', { for: 'tgName', text: 'Tên nhóm' }), h('input', { id: 'tgName', value: E.name, maxlength: 60, placeholder: 'Ví dụ: Nhóm Xưởng', autocomplete: 'off', oninput: keep('name') })),
+      h('div', { class: 'field' }, h('label', { for: 'tgToken', text: 'Bot token' }),
+        h('input', { id: 'tgToken', type: 'password', value: E.token, autocomplete: 'off', spellcheck: 'false', placeholder: old ? 'Để trống = giữ token cũ (' + old.token + ')' : '123456789:AAH…', oninput: e => { E.token = e.target.value; find.disabled = busy || (!E.token.trim() && !E.id); } }),
+        h('div', { class: 'small muted', text: 'Lấy từ @BotFather. Token chỉ lưu trên máy chủ, không hiện lại đầy đủ.' })),
+      h('div', { class: 'field' }, h('label', { for: 'tgChat', text: 'ID nhóm' }),
+        h('div', { class: 'row' }, h('input', { id: 'tgChat', value: E.chatId, inputmode: 'numeric', autocomplete: 'off', placeholder: '-1001234567890', oninput: keep('chatId'), style: 'flex:1 1 160px' }), find),
+        chats),
+      h('div', { class: 'row form-acts' }, h('button', { class: 'btn', type: 'button', text: 'Hủy', disabled: busy, onclick: () => { TGS.edit = null; TGS.chats = null; T.render(); } }), save));
+  }
+  function telegramCard() {
+    const title = h('h3', { text: 'Telegram – nhóm nhận file' });
+    if (TGS.loading && !TGS.data) return h('div', { class: 'card' }, title, h('div', { class: 'small muted', text: 'Đang tải…' }));
+    if (TGS.error && !TGS.data) return h('div', { class: 'card' }, title, note('err', TGS.error), h('button', { class: 'btn sm', type: 'button', text: 'Thử lại', onclick: () => loadTelegram(true) }));
+    if (!TGS.data) return h('div', { class: 'card' }, title);
+    const D = TGS.data, busy = !!TGS.busy;
+    const rows = D.groups.map(g => h('div', { class: 'user-row tg-row' },
+      h('label', { class: 'tg-def', title: 'Nhóm mặc định' },
+        h('input', { type: 'radio', name: 'tgDef', checked: g.id === D.def, disabled: busy, 'aria-label': 'Đặt ' + g.name + ' làm nhóm mặc định', onchange: () => act('tgSave', { op: 'default', id: g.id }, 'Đặt mặc định') })),
+      h('span', { class: 'e' }, h('b', { text: g.name }), g.id === D.def ? h('span', { class: 'badge good', style: 'margin-left:6px' }, 'Mặc định') : null,
+        h('span', { class: 'small muted', style: 'display:block', text: 'ID ' + g.chatId + ' · bot ' + g.token })),
+      h('button', { class: 'btn sm', type: 'button', text: TGS.busy === 'Gửi thử ' + g.id ? 'Đang gửi…' : 'Gửi thử', disabled: busy, onclick: () => act('tgTest', { id: g.id }, 'Gửi thử ' + g.id) }),
+      h('button', { class: 'btn sm', type: 'button', text: 'Sửa', disabled: busy || !!TGS.edit, onclick: () => { TGS.edit = { id: g.id, name: g.name, chatId: g.chatId, token: '' }; TGS.chats = null; T.render(); } }),
+      h('button', { class: 'btn sm danger', type: 'button', text: 'Xóa', disabled: busy, onclick: async () => {
+        if (await ask('Xóa nhóm', 'Xóa nhóm "' + g.name + '" khỏi danh sách gửi? (Không ảnh hưởng nhóm trên Telegram.)', { danger: true, ok: 'Xóa' })) act('tgSave', { op: 'remove', id: g.id }, 'Xóa nhóm');
+      } })));
+    const fmts = h('div', { class: 'chips', role: 'group', 'aria-label': 'Định dạng gửi mặc định' }, FMT.map(([k, t]) => {
+      const off = k === 'img' && !IMG_READY;
+      return h('label', { class: 'chip toggle' + (D.formats[k] && !off ? ' on' : '') + (off ? ' off' : '') },
+        h('input', { type: 'checkbox', checked: !!D.formats[k] && !off, disabled: busy || off, onchange: e => {
+          const f = Object.assign({}, D.formats, { [k]: e.target.checked });
+          if (!anyFmt(f)) { e.target.checked = true; toast('Cần ít nhất một định dạng.', true); return; }
+          act('tgSave', { op: 'formats', formats: f }, 'Lưu định dạng');
+        } }), t + (off ? ' (sắp có)' : ''));
+    }));
+    return h('div', { class: 'card' }, title,
+      h('p', { class: 'small muted', text: 'Cách thêm nhóm: (1) tạo bot bằng @BotFather để lấy token; (2) thêm bot vào nhóm Telegram và gửi một tin bất kỳ trong nhóm; (3) bấm Thêm nhóm, dán token, bấm "Tìm nhóm của bot" để chọn ID nhóm. Mỗi nhóm có thể dùng bot riêng.' }),
+      rows.length ? rows : h('p', { class: 'small muted', text: 'Chưa có nhóm nào.' }),
+      TGS.edit ? editForm() : h('button', { class: 'btn', type: 'button', style: 'margin-top:10px', disabled: busy || D.groups.length >= 10,
+        onclick: () => { TGS.edit = { id: '', name: '', chatId: '', token: '' }; TGS.chats = null; T.render(); const f = document.getElementById('tgName'); if (f) f.focus(); } }, ico('plus'), 'Thêm nhóm'),
+      h('div', { class: 'field', style: 'margin:16px 0 0' }, h('label', { text: 'Định dạng gửi mặc định (nút "Gửi mặc định")' }), fmts));
+  }
+
+  window.TTX = { openExport, renderExport, telegramCard, loadTelegram };
+})();
+</script>
