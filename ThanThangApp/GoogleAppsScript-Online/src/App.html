@@ -439,32 +439,37 @@
   const todayIso = () => isoDate(new Date());
   function rangeText(w) {
     if (!w.from && !w.to) return 'Tất cả ngày';
-    if (w.from && !w.to) return vnDate(w.from) + ' → chọn ngày cuối';
+    if (!w.to) return 'Từ ' + vnDate(w.from);
+    if (!w.from) return 'Đến ' + vnDate(w.to);
     return w.from === w.to ? vnDate(w.from) : vnDate(w.from) + ' → ' + vnDate(w.to);
   }
-  // Lịch bung ra: bấm lần 1 chọn ngày đầu, lần 2 chọn ngày cuối (bấm ngày sớm hơn thì đổi ngày đầu).
+  // Lịch bung ra dưới ô Từ ngày / Đến ngày (cal.field). Chọn xong thì đóng; nếu Từ ngày > Đến ngày thì ô kia theo cùng ngày.
   function calendar(w) {
     const cal = w.cal, today = todayIso();
     const first = new Date(cal.y, cal.m, 1), lead = (first.getDay() + 6) % 7, days = new Date(cal.y, cal.m + 1, 0).getDate();
     const move = n => { const t = new Date(cal.y, cal.m + n, 1); cal.y = t.getFullYear(); cal.m = t.getMonth(); render(); };
     const pick = iso => {
-      if (cal.picking === 'from' || !w.from || iso < w.from) { w.from = iso; w.to = ''; cal.picking = 'to'; render(); focusDay(iso); return; }
-      w.to = iso; w.cal = null; render(); const b = document.getElementById('rangeBtn'); if (b) b.focus();
+      const field = cal.field, other = field === 'from' ? 'to' : 'from';
+      w[field] = iso;
+      if (w.from && w.to && w.from > w.to) w[other] = iso;
+      w.cal = null; render();
+      const b = document.getElementById(field === 'from' ? 'dateFrom' : 'dateTo'); if (b) b.focus();
     };
     const cells = [];
     for (let i = 0; i < lead; i++) cells.push(h('span'));
     for (let dd = 1; dd <= days; dd++) {
-      const iso = isoOf(cal.y, cal.m + 1, dd), end = w.to || w.from;
-      const inRange = w.from && iso >= w.from && iso <= end, edge = iso === w.from || iso === w.to;
+      const iso = isoOf(cal.y, cal.m + 1, dd);
+      const inRange = !!(w.from && w.to) && iso >= w.from && iso <= w.to;
+      const edge = iso === w.from || iso === w.to;
       cells.push(h('button', { type: 'button', class: 'day' + (inRange ? ' in' : '') + (edge ? ' edge' : '') + (iso === today ? ' today' : ''),
         'data-iso': iso, 'aria-label': vnDate(iso) + (iso === today ? ' (hôm nay)' : ''), 'aria-pressed': edge ? 'true' : 'false', text: dd, onclick: () => pick(iso) }));
     }
-    return h('div', { class: 'card cal', role: 'group', 'aria-label': 'Chọn khoảng ngày' },
+    return h('div', { class: 'card cal', role: 'group', 'aria-label': cal.field === 'from' ? 'Chọn Từ ngày' : 'Chọn Đến ngày' },
       h('div', { class: 'cal-head' },
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Xem tháng trước', onclick: () => move(-1) }, ico('chevLeft')),
         h('b', { text: 'Tháng ' + (cal.m + 1) + '/' + cal.y }),
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Xem tháng sau', onclick: () => move(1) }, ico('chevron'))),
-      h('p', { class: 'small muted', style: 'margin:0 0 8px', text: cal.picking === 'to' ? 'Chọn ngày cuối.' : 'Chọn ngày đầu.' }),
+      h('p', { class: 'small muted', style: 'margin:0 0 8px', text: cal.field === 'to' ? 'Chọn Đến ngày.' : 'Chọn Từ ngày.' }),
       h('div', { class: 'cal-grid' }, ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(t => h('span', { class: 'dow', text: t })), cells),
       h('div', { class: 'chips', style: 'margin:12px 0 0' }, quickRanges(today).map(([t, r]) => h('button', { type: 'button', class: 'chip', text: t,
         onclick: () => { w.from = r[0]; w.to = r[1]; w.cal = null; render(); } }))));
@@ -509,14 +514,20 @@
     const workers = workerList(d);
     if (w.worker && !workers.some(x => fold(x.name) === fold(w.worker))) workers.push({ name: w.worker, extra: true });
 
-    const rangeBtn = h('button', { id: 'rangeBtn', type: 'button', class: 'btn range-btn', 'aria-expanded': w.cal ? 'true' : 'false',
-      onclick: () => {
-        if (w.cal) { w.cal = null; render(); return; }
-        // Mở ở tháng hiện tại nếu hôm nay nằm trong khoảng đang chọn (hoặc chưa chọn), ngược lại mở ở tháng của ngày đầu.
-        const inside = !w.from || (today >= w.from && today <= (w.to || w.from));
-        const ref = (inside ? today : w.from).split('-').map(Number);
-        w.cal = { y: ref[0], m: ref[1] - 1, picking: 'from' }; render();
-      } }, ico('calendar'), h('span', { class: 'num', text: rangeText(w) }), ico('chevDown'));
+    // Hai ô Từ ngày / Đến ngày; bấm ô nào bung lịch cho ô đó, bấm lại thì đóng. Nút × bỏ trống (không giới hạn phía đó).
+    const dateField = (field, id, label) => {
+      const open = w.cal && w.cal.field === field, val = w[field];
+      return h('div', { class: 'field' }, h('label', { for: id, text: label }),
+        h('div', { class: 'date-box' },
+          h('button', { id, type: 'button', class: 'btn date-btn' + (open ? ' open' : ''), 'aria-expanded': open ? 'true' : 'false', onclick: () => {
+            if (open) { w.cal = null; render(); return; }
+            // Mở ở tháng của ngày trong ô; ô trống thì theo ô kia, cả hai trống thì tháng hiện tại.
+            const ref = (val || w[field === 'from' ? 'to' : 'from'] || today).split('-').map(Number);
+            w.cal = { y: ref[0], m: ref[1] - 1, field }; render();
+          } }, ico('calendar'), h('span', { class: 'num' + (val ? '' : ' muted'), text: val ? vnDate(val) : 'Không giới hạn' })),
+          val ? h('button', { type: 'button', class: 'date-clear', 'aria-label': 'Bỏ ' + label, onclick: () => { w[field] = ''; w.cal = null; render(); } }, ico('x')) : null));
+    };
+    const dates = h('div', { class: 'row date-row' }, dateField('from', 'dateFrom', 'Từ ngày'), dateField('to', 'dateTo', 'Đến ngày'));
     const kinds = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Loại việc' }, WORK_KINDS.map(([k, t]) => {
       const n = base.filter(it => it.kind === k).length;
       return h('button', { type: 'button', role: 'tab', 'aria-selected': w.kind === k ? 'true' : 'false', class: w.kind === k ? 'on' : '',
@@ -546,7 +557,7 @@
     const filtered = w.worker || w.step || w.from || w.to;
 
     return h('div', null,
-      h('div', { class: 'work-filters' }, rangeBtn, w.cal ? calendar(w) : null, kinds,
+      h('div', { class: 'work-filters' }, dates, w.cal ? calendar(w) : null, kinds,
         h('div', { class: 'row' }, worker, step), show),
       h('div', { class: 'card work-sum' },
         h('div', { class: 'small muted', text: kindLabel + ' · ' + rangeText(w) + (w.worker ? ' · ' + w.worker : '') + (w.step ? ' · B' + w.step : '') }),
