@@ -126,6 +126,12 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 8px; }
 .chip .ico { width: 14px; height: 14px; }
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .list-head p { margin: 0; }
+.cust-filters { display: grid; gap: 10px; margin-bottom: 12px; max-width: 560px; }
+.cust-sum { margin-bottom: 12px; padding: 12px 14px; }
+.cust-sum-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
+.cust-sum-cell b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cust-sum-cell b.debt { color: var(--brand-ink); }
+@media (max-width: 480px) { .cust-sum-grid { grid-template-columns: 1fr; gap: 6px; } .cust-sum-cell { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } }
 .chip.toggle { user-select: none; }
 .chip.toggle input { width: 16px; height: 16px; margin: 0; accent-color: currentColor; cursor: pointer; }
 /* Bảng khách: mỗi khách một hàng; trên điện thoại cuộn ngang trong khung. */
@@ -343,6 +349,25 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
   .work-filters > .seg { grid-column: 2; grid-row: 1; }
   .work-filters > .cal { grid-column: 1; grid-row: 2; align-self: start; }
   .work-filters > .row:not(.date-row), .work-filters > .chips { grid-column: 1 / -1; } }
+
+/* Xuất & gửi Telegram, Cài đặt → Telegram */
+.pick-list { display: grid; gap: 2px; padding: 8px; }
+.pick { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 10px; border-radius: var(--r-sm); cursor: pointer; font-size: 15px; }
+.pick:hover { background: var(--surface-2); }
+.pick.on { background: var(--brand-soft); font-weight: 600; }
+.pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); flex: none; }
+.xf-go { min-height: 52px; font-size: 16px; }
+.xf-opts { margin-bottom: 12px; }
+.xf-opts legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+.xf-opts .chips { margin-bottom: 0; }
+.chip.off { opacity: .55; cursor: not-allowed; }
+.tg-row .e { min-width: 0; }
+.tg-def { display: grid; place-items: center; width: 32px; height: 40px; cursor: pointer; }
+.tg-def input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+.tg-edit { margin-top: 12px; padding: 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); }
+.tg-chats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tg-chats > .small { width: 100%; }
+@media (max-width: 420px) { .hide-xs { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
