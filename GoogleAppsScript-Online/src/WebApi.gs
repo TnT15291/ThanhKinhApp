@@ -132,6 +132,7 @@ const WEB_ACTIONS = Object.freeze({
   users:         { role: 'admin',  read: () => Object.entries(webUsers_()).map(([email, role]) => ({ email, role })).sort((a, b) => a.email.localeCompare(b.email)) },
   trashPreview:  { role: 'admin',  read: ss => webTrashPreview_(ss) },
   newCustomerForm: { role: 'staff', read: ss => webNewCustomerForm_(ss) },
+  workers:       { role: 'admin',  read: ss => webWorkersRead_(ss) },
 
   sync:          { role: 'staff', write: ss => dongBo_(ss), resume: () => !!props_().getProperty(TH23.cycleSig) },
   scan:          { role: 'staff', write: ss => quetKhach_(ss), resume: () => !!props_().getProperty(TH23.scanCursor) },
@@ -154,7 +155,8 @@ const WEB_ACTIONS = Object.freeze({
   removeStep:    { role: 'admin', write: (ss, p) => webStepChange_(ss, p, false) },
   trashConfirm:  { role: 'admin', write: (ss, p) => webTrashConfirm_(ss, p) },
   saveUser:      { role: 'admin', write: (ss, p, u) => webSaveUserCore_(p, u) },
-  removeUser:    { role: 'admin', write: (ss, p, u) => webRemoveUserCore_(p, u) }
+  removeUser:    { role: 'admin', write: (ss, p, u) => webRemoveUserCore_(p, u) },
+  saveWorkers:   { role: 'admin', write: (ss, p, u, c) => webWorkersSaveCore_(ss, p, c) }
 });
 
 /** Điểm vào duy nhất cho google.script.run. Luôn trả chuỗi JSON để tránh lỗi tuần tự hóa Date. */
