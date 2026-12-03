@@ -27,8 +27,8 @@
     hideName: (() => { try { return localStorage.getItem('tt.hideName') === '1'; } catch (e) { return false; } })(),
     running: '', log: [], users: null, trash: null, diag: BOOT.diag || null,
     workers: null, // Cài đặt → danh sách thợ: {loading} | {error} | {data:{list, same, template, files}, draft[]}
-    work: null,   // bộ lọc màn hình Công việc: {from, to, kind, worker, step, show[5], cal}
-    custRange: { from: '', to: '', cal: null }, // lọc ngày tab Khách hàng: khách có bước nào có Ngày trong khoảng
+    work: null,   // bộ lọc màn hình Công việc: {from, to, kind, show[5], cal} (lọc thợ / bước đã chuyển sang tab Khách hàng)
+    custRange: null, // bộ lọc bước tab Khách hàng: {from, to, worker, step, cal} – xem custStepFilter()
     detail: null, // {id, data, error, loading, editing (số bước | 'info' | null), draft, saving}
     create: null  // {form, error, loading, saving, draft} – biểu mẫu Thêm khách mới
   };
@@ -266,21 +266,22 @@
 
   // ---------- Danh sách khách ----------
   const FILTERS = [['all', 'Tất cả'], ['debt', 'Còn nợ'], ['paid', 'Tất toán'], ['incident', 'Sự cố'], ['noprice', 'Chưa có giá']];
-  const clearCustRange = () => { S.custRange = { from: '', to: '', cal: null }; };
-  // Khách "phát sinh" trong khoảng ngày: có ít nhất một bước (không tính Đã hủy) có Ngày nằm trong [from, to].
-  function custInRange(c, r) {
-    if (!r.from && !r.to) return true;
-    return c.steps.some((s, j) => {
-      if (!workKind(s[3])) return false; // Đã hủy
-      const dt = stepDate(c, j);
-      return !!dt && (!r.from || dt >= r.from) && (!r.to || dt <= r.to);
-    });
+  const clearCustRange = () => { S.custRange = { from: '', to: '', worker: '', step: 0, cal: null }; };
+  const custStepFilter = () => { if (!S.custRange) clearCustRange(); return S.custRange; };
+  // Lọc theo bước: khách hiện khi có ÍT NHẤT MỘT bước (có dữ liệu, không tính Đã hủy) khớp CÙNG LÚC
+  // khoảng ngày + thợ + số bước đã chọn (cùng quy tắc với một "việc" ở tab Công việc).
+  // Trả về Set id khách khớp, hoặc null khi không lọc gì. skip = 'step': bỏ điều kiện số bước (để đếm theo bước).
+  function custStepIds(d, r, skip) {
+    if (!r.from && !r.to && !r.worker && !(skip !== 'step' && r.step)) return null;
+    const ids = new Set();
+    workItems(d, todayIso()).forEach(it => { if (matchWork(it, r, skip)) ids.add(it.c.id); });
+    return ids;
   }
-  function filtered() {
-    const d = S.dash, q = fold(S.q);
+  function filtered(skip) {
+    const d = S.dash, q = fold(S.q), ids = custStepIds(d, custStepFilter(), skip);
     let list = d.customers.filter(c => {
       if (q && !fold(c.name + ' ' + c.note).includes(q)) return false;
-      if (!custInRange(c, S.custRange)) return false;
+      if (ids && !ids.has(c.id)) return false;
       if (S.stepFilter !== null && curStep(c, d) !== S.stepFilter) return false;
       switch (S.filter) {
         case 'debt': return c.debt > 0;
@@ -339,26 +340,42 @@
   function viewCustomers() {
     const d = S.dash;
     if (!d) return loadingOrError('list');
-    const r = S.custRange, ranged = !!(r.from || r.to);
+    const r = custStepFilter(), ranged = !!(r.from || r.to), stepFiltered = ranged || !!r.worker || !!r.step;
+    const curLabel = k => 'Hiện tại: ' + stepLabel(k, d); // lọc "bước hiện tại" (bấm biểu đồ ở Tổng quan)
     const list = h('div', { class: 'cust-list' });
     const info = h('p', { class: 'small muted num', role: 'status' });
     const sumCard = h('div', { class: 'card cust-sum' });
-    // Tổng tiền của đúng danh sách đang hiện (khoảng ngày + bộ lọc + ô tìm), cộng từ cột Giá trị / Đã TT / Còn nợ của từng khách.
+    // Tổng tiền của đúng danh sách đang hiện (khoảng ngày, thợ, bước + bộ lọc + ô tìm), cộng từ cột Giá trị / Đã TT / Còn nợ của từng khách.
+    // Khi đang lọc theo ngày / thợ / bước: thêm số khách theo từng bước (bỏ điều kiện bước), bấm để lọc / bỏ lọc.
     const fill = () => {
       const items = filtered();
+      let stepRows = [];
+      if (stepFiltered) {
+        const inList = new Set(filtered('step').map(c => c.id)), per = d.steps.map(() => new Set());
+        workItems(d, todayIso()).forEach(it => { if (inList.has(it.c.id) && matchWork(it, r, 'step')) per[it.j].add(it.c.id); });
+        const byStep = per.map(x => x.size), max = Math.max(1, ...byStep);
+        stepRows = byStep.map((n, i) => n ? h('button', { type: 'button', class: 'dist-row' + (r.step === i + 1 ? ' on' : ''), 'aria-pressed': r.step === i + 1 ? 'true' : 'false',
+          'aria-label': 'B' + (i + 1) + '. ' + d.steps[i] + ': ' + n + ' khách. Bấm để ' + (r.step === i + 1 ? 'bỏ lọc' : 'lọc'),
+          onclick: () => { r.step = r.step === i + 1 ? 0 : i + 1; render(); } },
+          h('span', { class: 'dist-label', text: 'B' + (i + 1) + '. ' + d.steps[i] }),
+          h('span', { class: 'dist-track', 'aria-hidden': 'true' }, h('span', { class: 'dist-bar', style: 'width:' + (n / max * 100) + '%' })),
+          h('span', { class: 'dist-n', text: n })) : null).filter(Boolean);
+      }
       info.textContent = items.length + ' / ' + d.customers.length + ' khách';
       const sum = k => items.reduce((a, c) => a + (isNum(c[k]) ? c[k] : 0), 0);
       const debt = sum('debt'), fLabel = (FILTERS.find(f => f[0] === S.filter) || [, ''])[1];
       const cell = (label, n, cls) => h('div', { class: 'cust-sum-cell' }, h('div', { class: 'small muted', text: label }), h('b', { class: 'num' + (cls ? ' ' + cls : ''), text: money(n) }));
       sumCard.replaceChildren(
-        h('div', { class: 'small muted', text: fLabel + ' · ' + rangeText(r) + (S.stepFilter !== null ? ' · ' + stepLabel(S.stepFilter, d) : '') + (S.q ? ' · "' + S.q + '"' : '') + ' · ' + items.length + ' khách' }),
+        h('div', { class: 'small muted', text: fLabel + ' · ' + rangeText(r) + (r.worker ? ' · ' + r.worker : '') + (r.step ? ' · B' + r.step : '')
+          + (S.stepFilter !== null ? ' · ' + curLabel(S.stepFilter) : '') + (S.q ? ' · "' + S.q + '"' : '') + ' · ' + items.length + ' khách' }),
         h('div', { class: 'cust-sum-grid' },
           cell('Giá trị đơn hàng', sum('total')),
           cell('Đã thanh toán', sum('paid')),
-          cell('Còn nợ', debt, debt > 0 ? 'debt' : '')));
+          cell('Còn nợ', debt, debt > 0 ? 'debt' : '')),
+        stepRows.length ? h('div', { class: 'dist', style: 'margin-top:12px' }, stepRows) : null);
       list.replaceChildren(items.length ? custTable(items, d) : h('div', { class: 'card empty' }, ico('search'), h('div', { text: 'Không có khách phù hợp.' }),
         ranged ? h('div', { class: 'small', text: 'Lưu ý: khi chọn khoảng ngày, chỉ hiện khách có bước đã nhập Ngày trong khoảng đó.' }) : null,
-        S.q || S.filter !== 'all' || S.stepFilter !== null || ranged ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc', onclick: () => { S.q = ''; S.filter = 'all'; S.stepFilter = null; clearCustRange(); render(); } }) : null));
+        S.q || S.filter !== 'all' || S.stepFilter !== null || stepFiltered ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc', onclick: () => { S.q = ''; S.filter = 'all'; S.stepFilter = null; clearCustRange(); render(); } }) : null));
     };
     const hideName = h('label', { class: 'chip toggle' + (S.hideName ? ' on' : '') },
       h('input', { type: 'checkbox', checked: S.hideName, onchange: e => {
@@ -373,12 +390,21 @@
       [['stt', 'Theo thứ tự bảng'], ['name', 'Theo tên'], ['debt', 'Nợ nhiều nhất'], ['step', 'Bước xa nhất']].map(([v, t]) => h('option', { value: v, text: t, selected: S.sort === v })));
     const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Lọc khách' },
       FILTERS.map(([v, t]) => h('button', { type: 'button', class: 'chip' + (S.filter === v ? ' on' : ''), 'aria-pressed': S.filter === v ? 'true' : 'false', text: t, onclick: () => { S.filter = v; render(); } })),
-      S.stepFilter !== null ? h('button', { type: 'button', class: 'chip on', 'aria-label': 'Bỏ lọc ' + stepLabel(S.stepFilter, d), onclick: () => { S.stepFilter = null; render(); } },
-        stepLabel(S.stepFilter, d), ico('x')) : null);
+      S.stepFilter !== null ? h('button', { type: 'button', class: 'chip on', 'aria-label': 'Bỏ lọc ' + curLabel(S.stepFilter), onclick: () => { S.stepFilter = null; render(); } },
+        curLabel(S.stepFilter), ico('x')) : null);
+    // Lọc thợ / bước (chuyển từ tab Công việc): cùng một bước phải khớp khoảng ngày, thợ và số bước.
+    const workers = workerList(d);
+    if (r.worker && !workers.some(x => fold(x.name) === fold(r.worker))) workers.push({ name: r.worker, extra: true });
+    const worker = h('div', { class: 'field' }, h('label', { for: 'cWorker', text: 'Thợ / người phụ trách' }),
+      h('select', { id: 'cWorker', onchange: e => { r.worker = e.target.value; render(); } },
+        h('option', { value: '', text: 'Tất cả', selected: !r.worker }), workers.map(x => h('option', { value: x.name, text: x.name + (x.extra ? ' (ngoài danh sách)' : ''), selected: fold(x.name) === fold(r.worker) }))));
+    const step = h('div', { class: 'field' }, h('label', { for: 'cStep', text: 'Bước' }),
+      h('select', { id: 'cStep', onchange: e => { r.step = Number(e.target.value); render(); } },
+        h('option', { value: 0, text: 'Tất cả bước', selected: !r.step }), d.steps.map((s, i) => h('option', { value: i + 1, text: 'B' + (i + 1) + '. ' + s, selected: r.step === i + 1 }))));
     const add = can('staff') ? h('button', { id: 'addCust', class: 'btn primary', type: 'button', onclick: openCreate }, ico('plus'), 'Thêm khách') : null;
     fill();
     return h('div', null, h('div', { class: 'toolbar' }, search, sort, add),
-      h('div', { class: 'cust-filters' }, dateRow(r), r.cal ? calendar(r) : null),
+      h('div', { class: 'cust-filters' }, dateRow(r), r.cal ? calendar(r) : null, h('div', { class: 'row' }, worker, step)),
       chips, sumCard, h('div', { class: 'list-head' }, info, hideName), list);
   }
 
@@ -460,7 +486,7 @@
   function workState() {
     if (!S.work) {
       const wk = quickRanges(todayIso())[1][1];
-      S.work = { from: wk[0], to: wk[1], kind: 'todo', worker: '', step: 0, show: [true, true, true, true, true], cal: null };
+      S.work = { from: wk[0], to: wk[1], kind: 'todo', show: [true, true, true, true, true], cal: null };
     }
     return S.work;
   }
@@ -555,53 +581,31 @@
     const w = workState(), today = todayIso();
     const all = workItems(d, today);
     const base = all.filter(it => matchWork(it, w, 'kind'));          // để đếm số việc từng tab
-    const forSteps = all.filter(it => matchWork(it, w, 'step'));      // để đếm số việc từng bước
     const list = sortWork(all.filter(it => matchWork(it, w)));
-    const workers = workerList(d);
-    if (w.worker && !workers.some(x => fold(x.name) === fold(w.worker))) workers.push({ name: w.worker, extra: true });
-
     const dates = dateRow(w);
     const kinds = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Loại việc' }, WORK_KINDS.map(([k, t]) => {
       const n = base.filter(it => it.kind === k).length;
       return h('button', { type: 'button', role: 'tab', 'aria-selected': w.kind === k ? 'true' : 'false', class: w.kind === k ? 'on' : '',
         onclick: () => { w.kind = k; render(); } }, h('span', { text: t }), h('span', { class: 'seg-n num', text: n }));
     }));
-    const worker = h('div', { class: 'field' }, h('label', { for: 'wWorker', text: 'Thợ / người phụ trách' }),
-      h('select', { id: 'wWorker', onchange: e => { w.worker = e.target.value; render(); } },
-        h('option', { value: '', text: 'Tất cả', selected: !w.worker }), workers.map(x => h('option', { value: x.name, text: x.name + (x.extra ? ' (ngoài danh sách)' : ''), selected: fold(x.name) === fold(w.worker) }))));
-    const step = h('div', { class: 'field' }, h('label', { for: 'wStep', text: 'Bước' }),
-      h('select', { id: 'wStep', onchange: e => { w.step = Number(e.target.value); render(); } },
-        h('option', { value: 0, text: 'Tất cả bước', selected: !w.step }), d.steps.map((s, i) => h('option', { value: i + 1, text: 'B' + (i + 1) + '. ' + s, selected: w.step === i + 1 }))));
     const show = h('div', { class: 'chips', role: 'group', 'aria-label': 'Thông số hiển thị' },
       WORK_SHOW.map((t, i) => h('label', { class: 'chip toggle' + (w.show[i] ? ' on' : '') },
         h('input', { type: 'checkbox', checked: w.show[i], onchange: e => { w.show[i] = e.target.checked; render(); } }), t)));
 
-    // Đếm theo bước trong bộ lọc hiện tại (bỏ lọc bước), bấm để lọc / bỏ lọc.
-    const byStep = d.steps.map((s, i) => forSteps.filter(it => it.j === i).length);
-    const max = Math.max(1, ...byStep);
-    const stepRows = byStep.map((n, i) => n ? h('button', { type: 'button', class: 'dist-row' + (w.step === i + 1 ? ' on' : ''), 'aria-pressed': w.step === i + 1 ? 'true' : 'false',
-      'aria-label': 'B' + (i + 1) + '. ' + d.steps[i] + ': ' + n + ' việc. Bấm để ' + (w.step === i + 1 ? 'bỏ lọc' : 'lọc'),
-      onclick: () => { w.step = w.step === i + 1 ? 0 : i + 1; render(); } },
-      h('span', { class: 'dist-label', text: 'B' + (i + 1) + '. ' + d.steps[i] }),
-      h('span', { class: 'dist-track', 'aria-hidden': 'true' }, h('span', { class: 'dist-bar', style: 'width:' + (n / max * 100) + '%' })),
-      h('span', { class: 'dist-n', text: n })) : null).filter(Boolean);
     const total = list.reduce((a, it) => a + it.money, 0);
     const kindLabel = (WORK_KINDS.find(k => k[0] === w.kind) || [, ''])[1];
-    const filtered = w.worker || w.step || w.from || w.to;
 
     return h('div', null,
-      h('div', { class: 'work-filters' }, dates, w.cal ? calendar(w) : null, kinds,
-        h('div', { class: 'row' }, worker, step), show),
+      h('div', { class: 'work-filters' }, dates, w.cal ? calendar(w) : null, kinds, show),
       h('div', { class: 'card work-sum' },
-        h('div', { class: 'small muted', text: kindLabel + ' · ' + rangeText(w) + (w.worker ? ' · ' + w.worker : '') + (w.step ? ' · B' + w.step : '') }),
+        h('div', { class: 'small muted', text: kindLabel + ' · ' + rangeText(w) }),
         h('div', { class: 'work-sum-top' },
           h('div', { class: 'work-n' }, h('b', { class: 'num', text: list.length }), ' việc'),
-          w.show[1] ? h('div', { class: 'work-money' }, h('div', { class: 'small muted', text: 'Tổng tiền liên quan' }), h('b', { class: 'num', text: money(total) })) : null),
-        stepRows.length ? h('div', { class: 'dist', style: 'margin-top:12px' }, stepRows) : null),
+          w.show[1] ? h('div', { class: 'work-money' }, h('div', { class: 'small muted', text: 'Tổng tiền liên quan' }), h('b', { class: 'num', text: money(total) })) : null)),
       list.length ? h('ul', { class: 'jobs' }, list.map(it => jobCard(it, d, w.show)))
         : h('div', { class: 'card empty' }, ico('search'), h('div', { text: 'Không có việc nào khớp bộ lọc.' }),
           (w.from || w.to) ? h('div', { class: 'small', text: 'Lưu ý: khi chọn khoảng ngày, các bước chưa nhập Ngày sẽ không hiện.' }) : null,
-          filtered ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc thợ, bước và ngày', onclick: () => { w.worker = ''; w.step = 0; w.from = ''; w.to = ''; w.cal = null; render(); } }) : null));
+          (w.from || w.to) ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc ngày', onclick: () => { w.from = ''; w.to = ''; w.cal = null; render(); } }) : null));
   }
 
   // ---------- Chi tiết khách & sửa dữ liệu bước ----------
