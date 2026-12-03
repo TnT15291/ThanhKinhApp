@@ -293,6 +293,14 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 .date-clear:hover { background: var(--surface-2); color: var(--text); }
 .date-clear .ico { width: 16px; height: 16px; }
 .cal { margin: 0; max-width: 420px; }
+/* Ô ngày trong biểu mẫu: nút lịch nằm trong ô, lịch bung ngay bên dưới */
+.date-wrap { position: relative; }
+.field .date-wrap > input { padding-right: 48px; }
+.date-pick { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-2); display: grid; place-items: center; cursor: pointer; }
+.date-pick:hover, .date-pick.open { background: var(--surface-2); color: var(--text); }
+.date-pick:disabled { cursor: default; opacity: .5; }
+.date-pick .ico { width: 18px; height: 18px; }
+.cal-pop { margin-top: 6px; max-width: 360px; box-shadow: 0 8px 24px rgba(15, 23, 42, .12); }
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .cal-head .icon-btn { width: 40px; height: 40px; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
