@@ -26,6 +26,8 @@
     q: '', filter: 'all', stepFilter: null, sort: 'stt',
     hideName: (() => { try { return localStorage.getItem('tt.hideName') === '1'; } catch (e) { return false; } })(),
     running: '', log: [], users: null, trash: null, diag: BOOT.diag || null,
+    workers: null, // Cài đặt → danh sách thợ: {loading} | {error} | {data:{list, same, template, files}, draft[]}
+    work: null,   // bộ lọc màn hình Công việc: {from, to, kind, worker, step, show[5], cal}
     detail: null, // {id, data, error, loading, editing (số bước | 'info' | null), draft, saving}
     create: null  // {form, error, loading, saving, draft} – biểu mẫu Thêm khách mới
   };
@@ -65,7 +67,11 @@
     x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
     play: '<polygon points="6 3 20 12 6 21 6 3"/>',
     user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
-    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>'
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    work: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>',
+    calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+    chevLeft: '<path d="m15 18-6-6 6-6"/>',
+    chevDown: '<path d="m6 9 6 6 6-6"/>'
   };
   function ico(name, cls) {
     const s = document.createElement('span');
@@ -142,11 +148,12 @@
   // ---------- Khung trang ----------
   const TABS = [
     { id: 'overview', label: 'Tổng quan', role: 'viewer' },
+    { id: 'work', label: 'Công việc', role: 'viewer' },
     { id: 'customers', label: 'Khách hàng', role: 'viewer' },
     { id: 'commands', label: 'Lệnh', role: 'staff' },
     { id: 'settings', label: 'Cài đặt', role: 'admin' }
   ];
-  function go(tab) { S.tab = tab; render(); window.scrollTo(0, 0); if (tab === 'settings' && !S.users) loadUsers(); }
+  function go(tab) { S.tab = tab; render(); window.scrollTo(0, 0); if (tab === 'settings') { if (!S.users) loadUsers(); if (!S.workers || S.workers.error) loadWorkers(); } }
   function render() {
     $tabs.replaceChildren(...(BOOT.role ? TABS.filter(t => can(t.role)).map(t =>
       h('button', { type: 'button', class: S.tab === t.id ? 'on' : '', onclick: () => go(t.id), 'aria-current': S.tab === t.id ? 'page' : null },
@@ -154,6 +161,7 @@
     let v;
     if (!BOOT.role) v = viewNoAccess();
     else if (S.tab === 'customers') v = viewCustomers();
+    else if (S.tab === 'work') v = viewWork();
     else if (S.tab === 'commands') v = viewCommands();
     else if (S.tab === 'settings') v = viewSettings();
     else v = viewOverview();
@@ -214,19 +222,21 @@
     const count = (label, n, filter, cls, icon) => h('button', { type: 'button', class: 'card count', 'aria-label': label + ': ' + n + ' khách. Bấm để xem danh sách',
       onclick: () => { S.filter = filter; S.stepFilter = null; go('customers'); } },
       h('span', { class: 'value', text: n }), cls ? h('span', { class: 'badge ' + cls }, icon ? ico(icon) : null, label) : h('span', { class: 'small muted', text: label }));
-    const buckets = Array.from({ length: d.n + 1 }, () => 0);
-    cs.forEach(c => { buckets[Math.min(c.current, d.n)]++; });
+    // buckets[k]: số khách có bước hiện tại = k (1..n); k = n + 1: đã xong mọi bước. Ô 0 không dùng.
+    const buckets = Array.from({ length: d.n + 2 }, () => 0);
+    cs.forEach(c => { buckets[curStep(c, d)]++; });
     const max = Math.max(1, ...buckets);
     const rows = buckets.map((n, k) => {
-      const label = k === 0 ? 'Chưa bắt đầu' : 'B' + k + '. ' + d.steps[k - 1];
+      if (k === 0) return null;
+      const label = stepLabel(k, d, true);
       return h('button', { type: 'button', class: 'dist-row' + (n ? '' : ' zero'), title: label + ': ' + n + ' khách', 'aria-label': label + ': ' + n + ' khách. Bấm để xem danh sách',
         onclick: () => { S.stepFilter = k; S.filter = 'all'; go('customers'); } },
         h('span', { class: 'dist-label', text: label }),
         h('span', { class: 'dist-track', 'aria-hidden': 'true' }, n ? h('span', { class: 'dist-bar', style: 'width:' + (n / max * 100) + '%' }) : null),
         h('span', { class: 'dist-n', text: n }));
     });
-    const top = buckets.reduce((b, n, k) => n > buckets[b] ? k : b, 0);
-    const summary = cs.length ? 'Nhiều khách nhất ở ' + (top ? 'Bước ' + top : 'chưa bắt đầu') + ' (' + buckets[top] + ' khách).' : 'Chưa có khách nào.';
+    const top = buckets.reduce((b, n, k) => n > buckets[b] ? k : b, 1);
+    const summary = cs.length ? 'Nhiều khách nhất ở ' + stepLabel(top, d) + ' (' + buckets[top] + ' khách).' : 'Chưa có khách nào.';
     return h('div', null,
       h('div', { class: 'grid kpis' },
         kpi('Tổng giá trị đơn hàng', T.total, 'Theo hàng 1 – Tổng Hợp Tháng'),
@@ -243,7 +253,8 @@
       d.blockErrors && d.blockErrors.length ? h('div', { style: 'margin-top:12px' }, note('warn', 'Bảng Tổng Hợp có khối lệch, chưa hiển thị: ' + d.blockErrors.join('; '))) : null,
       h('div', { class: 'overview-split' },
         h('div', null,
-          h('h2', null, 'Số khách theo bước gần nhất', h('span', { class: 'aside', text: 'Bấm một dòng để lọc' })),
+          h('h2', null, 'Số khách theo bước hiện tại', h('span', { class: 'aside', text: 'Bấm một dòng để lọc' })),
+          h('p', { class: 'small muted', style: 'margin:-4px 2px 10px', text: 'Bước hiện tại = bước đầu tiên chưa "Đã xong" (tính cả khách đã tất toán).' }),
           h('div', { class: 'card' }, h('p', { class: 'sr-only', text: summary }), h('div', { class: 'dist' }, rows))),
         h('div', null,
           h('h2', { text: 'Hệ thống' }),
@@ -257,7 +268,7 @@
     const d = S.dash, q = fold(S.q);
     let list = d.customers.filter(c => {
       if (q && !fold(c.name + ' ' + c.note).includes(q)) return false;
-      if (S.stepFilter !== null && Math.min(c.current, d.n) !== S.stepFilter) return false;
+      if (S.stepFilter !== null && curStep(c, d) !== S.stepFilter) return false;
       switch (S.filter) {
         case 'debt': return c.debt > 0;
         case 'paid': return c.paidOff;
@@ -268,7 +279,7 @@
     });
     if (S.sort === 'name') list = list.slice().sort((a, b) => a.name.localeCompare(b.name, 'vi'));
     else if (S.sort === 'debt') list = list.slice().sort((a, b) => (b.debt || 0) - (a.debt || 0));
-    else if (S.sort === 'step') list = list.slice().sort((a, b) => b.current - a.current);
+    else if (S.sort === 'step') list = list.slice().sort((a, b) => curStep(b, d) - curStep(a, d));
     return list;
   }
   function custBadges(c) {
@@ -278,7 +289,10 @@
       !isNum(c.total) ? h('span', { class: 'badge warning' }, ico('tag'), 'Chưa có giá') : null
     ];
   }
-  function stageText(c, d) { return c.current ? 'Bước ' + c.current + '/' + d.n + ': ' + d.steps[c.current - 1] : 'Chưa bắt đầu'; }
+  // Bước hiện tại = bước đầu tiên chưa "Đã xong" (máy chủ tính, bỏ qua "Đã hủy"); n + 1 = đã xong mọi bước.
+  const curStep = (c, d) => Math.min(Math.max(Number(c.current) || 1, 1), d.n + 1);
+  const stepLabel = (k, d, long) => k > d.n ? 'Đã xong mọi bước' : long ? 'B' + k + '. ' + d.steps[k - 1] : 'Bước ' + k;
+  function stageText(c, d) { const k = curStep(c, d); return k > d.n ? 'Đã xong mọi bước' : 'Bước ' + k + '/' + d.n + ': ' + d.steps[k - 1]; }
   // Tên trên Bảng Tổng Hợp có dạng "Tên - Địa chỉ" (giống tên file khách): tách ở dấu " - " đầu tiên.
   function splitName(s) {
     s = String(s || '').trim();
@@ -333,11 +347,217 @@
       [['stt', 'Theo thứ tự bảng'], ['name', 'Theo tên'], ['debt', 'Nợ nhiều nhất'], ['step', 'Bước xa nhất']].map(([v, t]) => h('option', { value: v, text: t, selected: S.sort === v })));
     const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Lọc khách' },
       FILTERS.map(([v, t]) => h('button', { type: 'button', class: 'chip' + (S.filter === v ? ' on' : ''), 'aria-pressed': S.filter === v ? 'true' : 'false', text: t, onclick: () => { S.filter = v; render(); } })),
-      S.stepFilter !== null ? h('button', { type: 'button', class: 'chip on', 'aria-label': 'Bỏ lọc ' + (S.stepFilter ? 'Bước ' + S.stepFilter : 'Chưa bắt đầu'), onclick: () => { S.stepFilter = null; render(); } },
-        S.stepFilter ? 'Bước ' + S.stepFilter : 'Chưa bắt đầu', ico('x')) : null);
+      S.stepFilter !== null ? h('button', { type: 'button', class: 'chip on', 'aria-label': 'Bỏ lọc ' + stepLabel(S.stepFilter, d), onclick: () => { S.stepFilter = null; render(); } },
+        stepLabel(S.stepFilter, d), ico('x')) : null);
     const add = can('staff') ? h('button', { id: 'addCust', class: 'btn primary', type: 'button', onclick: openCreate }, ico('plus'), 'Thêm khách') : null;
     fill();
     return h('div', null, h('div', { class: 'toolbar' }, search, sort, add), chips, h('div', { class: 'list-head' }, info, hideName), list);
+  }
+
+  // ---------- Công việc: hàm thuần (giữ tách riêng để chép sang domain.js của App-Firebase) ----------
+  // Một "việc" = một bước của một khách có ít nhất một ô dữ liệu; bước "Đã hủy" bị bỏ qua.
+  const WORK_KINDS = [['done', 'Đã thực hiện'], ['doing', 'Đang thực hiện'], ['todo', 'Sắp thực hiện']];
+  const NOT_WORKERS = ['ke toan']; // có trong danh sách Người phụ trách nhưng không phải thợ
+  function workKind(status) {
+    const s = fold(status);
+    if (s === 'da huy') return null;
+    if (s === 'da xong') return 'done';
+    if (s === '' || s === 'chua lam') return 'todo';
+    return 'doing'; // Đang làm, Đang chờ, Sự cố (và giá trị gõ tay khác)
+  }
+  const pad2 = n => String(n).padStart(2, '0');
+  const isoOf = (y, m, d) => y + '-' + pad2(m) + '-' + pad2(d);
+  const isoDate = dt => isoOf(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+  const isoAdd = (iso, days) => { const p = iso.split('-').map(Number); return isoDate(new Date(p[0], p[1] - 1, p[2] + days)); };
+  const vnDate = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
+  // Ngày của bước: ưu tiên yyyy-mm-dd máy chủ gửi; dự phòng ô chữ dạng d/m/yyyy.
+  function stepDate(c, j) {
+    if (c.dates && c.dates[j]) return c.dates[j];
+    const m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(String(c.steps[j][0] || '').trim());
+    return m ? isoOf(+m[3], +m[2], +m[1]) : '';
+  }
+  const splitPeople = s => String(s || '').split(/[,;\/+&]|\svà\s/i).map(x => x.trim()).filter(Boolean);
+  function workItems(d, today) {
+    const out = [];
+    d.customers.forEach(c => c.steps.forEach((s, j) => {
+      if (!s.some(x => x !== '' && x !== null)) return;
+      const kind = workKind(s[3]); if (!kind) return;
+      const date = stepDate(c, j);
+      out.push({ c, j, s, kind, date, money: isNum(s[1]) ? s[1] : 0, people: splitPeople(s[2]).map(fold),
+        overdue: kind === 'todo' && !!date && date < today });
+    }));
+    return out;
+  }
+  // f: {from, to, worker, kind, step}; bỏ trống = không lọc. Việc không có ngày bị loại khi đã chọn khoảng ngày.
+  function matchWork(it, f, skip) {
+    if (f.from && !(it.date && it.date >= f.from)) return false;
+    if (f.to && !(it.date && it.date <= f.to)) return false;
+    if (f.worker && !it.people.includes(fold(f.worker))) return false;
+    if (skip !== 'kind' && f.kind && it.kind !== f.kind) return false;
+    if (skip !== 'step' && f.step && it.j + 1 !== f.step) return false;
+    return true;
+  }
+  function sortWork(list) {
+    return list.slice().sort((a, b) => (a.date ? 0 : 1) - (b.date ? 0 : 1) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
+      || (Number(a.c.stt) || 0) - (Number(b.c.stt) || 0) || a.j - b.j);
+  }
+  // Danh sách lọc thợ: theo Cài đặt (d.workers, giữ thứ tự), thêm tên có trong dữ liệu mà ngoài danh sách; bỏ Kế Toán.
+  // Trả về [{name, extra}] (extra = ngoài danh sách Cài đặt).
+  function workerList(d) {
+    const seen = new Set(), out = [];
+    const put = (p, extra) => { const k = fold(p); if (k && !NOT_WORKERS.includes(k) && !seen.has(k)) { seen.add(k); out.push({ name: p, extra }); } };
+    (d.workers || []).forEach(p => put(String(p).trim(), false));
+    const more = [];
+    d.customers.forEach(c => c.steps.forEach(s => splitPeople(s[2]).forEach(p => { if (!seen.has(fold(p)) && !more.some(m => fold(m) === fold(p))) more.push(p); })));
+    more.sort((a, b) => a.localeCompare(b, 'vi')).forEach(p => put(p, !!d.workers));
+    return out;
+  }
+  // Khoảng ngày chọn nhanh: [nhãn, () => [from, to]]
+  function quickRanges(today) {
+    const p = today.split('-').map(Number), t = new Date(p[0], p[1] - 1, p[2]);
+    const mon = isoAdd(today, -((t.getDay() + 6) % 7));
+    const monthEnd = (y, m) => isoDate(new Date(y, m, 0));
+    return [
+      ['Hôm nay', [today, today]],
+      ['Tuần này', [mon, isoAdd(mon, 6)]],
+      ['Tuần sau', [isoAdd(mon, 7), isoAdd(mon, 13)]],
+      ['Tháng này', [isoOf(p[0], p[1], 1), monthEnd(p[0], p[1])]],
+      ['Tháng trước', p[1] === 1 ? [isoOf(p[0] - 1, 12, 1), monthEnd(p[0] - 1, 12)] : [isoOf(p[0], p[1] - 1, 1), monthEnd(p[0], p[1] - 1)]],
+      ['Tất cả ngày', ['', '']]
+    ];
+  }
+
+  // ---------- Công việc: giao diện ----------
+  const WORK_SHOW = ['Ngày', 'Tiền liên quan', 'Người phụ trách', 'Trạng thái', 'Ghi chú'];
+  function workState() {
+    if (!S.work) {
+      const wk = quickRanges(todayIso())[1][1];
+      S.work = { from: wk[0], to: wk[1], kind: 'todo', worker: '', step: 0, show: [true, true, true, true, true], cal: null };
+    }
+    return S.work;
+  }
+  const todayIso = () => isoDate(new Date());
+  function rangeText(w) {
+    if (!w.from && !w.to) return 'Tất cả ngày';
+    if (w.from && !w.to) return vnDate(w.from) + ' → chọn ngày cuối';
+    return w.from === w.to ? vnDate(w.from) : vnDate(w.from) + ' → ' + vnDate(w.to);
+  }
+  // Lịch bung ra: bấm lần 1 chọn ngày đầu, lần 2 chọn ngày cuối (bấm ngày sớm hơn thì đổi ngày đầu).
+  function calendar(w) {
+    const cal = w.cal, today = todayIso();
+    const first = new Date(cal.y, cal.m, 1), lead = (first.getDay() + 6) % 7, days = new Date(cal.y, cal.m + 1, 0).getDate();
+    const move = n => { const t = new Date(cal.y, cal.m + n, 1); cal.y = t.getFullYear(); cal.m = t.getMonth(); render(); };
+    const pick = iso => {
+      if (cal.picking === 'from' || !w.from || iso < w.from) { w.from = iso; w.to = ''; cal.picking = 'to'; render(); focusDay(iso); return; }
+      w.to = iso; w.cal = null; render(); const b = document.getElementById('rangeBtn'); if (b) b.focus();
+    };
+    const cells = [];
+    for (let i = 0; i < lead; i++) cells.push(h('span'));
+    for (let dd = 1; dd <= days; dd++) {
+      const iso = isoOf(cal.y, cal.m + 1, dd), end = w.to || w.from;
+      const inRange = w.from && iso >= w.from && iso <= end, edge = iso === w.from || iso === w.to;
+      cells.push(h('button', { type: 'button', class: 'day' + (inRange ? ' in' : '') + (edge ? ' edge' : '') + (iso === today ? ' today' : ''),
+        'data-iso': iso, 'aria-label': vnDate(iso) + (iso === today ? ' (hôm nay)' : ''), 'aria-pressed': edge ? 'true' : 'false', text: dd, onclick: () => pick(iso) }));
+    }
+    return h('div', { class: 'card cal', role: 'group', 'aria-label': 'Chọn khoảng ngày' },
+      h('div', { class: 'cal-head' },
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Xem tháng trước', onclick: () => move(-1) }, ico('chevLeft')),
+        h('b', { text: 'Tháng ' + (cal.m + 1) + '/' + cal.y }),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Xem tháng sau', onclick: () => move(1) }, ico('chevron'))),
+      h('p', { class: 'small muted', style: 'margin:0 0 8px', text: cal.picking === 'to' ? 'Chọn ngày cuối.' : 'Chọn ngày đầu.' }),
+      h('div', { class: 'cal-grid' }, ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(t => h('span', { class: 'dow', text: t })), cells),
+      h('div', { class: 'chips', style: 'margin:12px 0 0' }, quickRanges(today).map(([t, r]) => h('button', { type: 'button', class: 'chip', text: t,
+        onclick: () => { w.from = r[0]; w.to = r[1]; w.cal = null; render(); } }))));
+  }
+  function focusDay(iso) { const b = $view.querySelector('.day[data-iso="' + iso + '"]'); if (b) b.focus(); }
+  function statusBadge(it) {
+    const st = String(it.s[3] || '').trim(), f = fold(st);
+    const main = it.kind === 'done' ? h('span', { class: 'badge good' }, ico('check'), st)
+      : f === 'su co' ? h('span', { class: 'badge critical' }, ico('alert'), st)
+      : f === 'dang cho' ? h('span', { class: 'badge warning' }, st)
+      : h('span', { class: 'badge', text: st || 'Chưa làm' });
+    return [main, it.overdue ? h('span', { class: 'badge critical' }, ico('alert'), 'Quá hạn') : null];
+  }
+  function jobCard(it, d, show) {
+    const c = it.c, p = splitName(c.name);
+    const who = S.hideName ? 'Khách số ' + (c.stt || '?') : (p.name || '(Chưa có tên)');
+    const vals = [];
+    const add = (i, label, text) => { if (show[i]) vals.push(h('span', { text: label }), h('span', { class: i === 1 ? 'num' : null, text: text })); };
+    add(0, 'Ngày', it.date ? vnDate(it.date) : (String(it.s[0] || '') || '—'));
+    add(1, 'Tiền liên quan', money(it.money));
+    add(2, 'Người phụ trách', String(it.s[2] || '') || '—');
+    add(3, 'Trạng thái', String(it.s[3] || '') || 'Chưa làm');
+    add(4, 'Ghi chú', String(it.s[4] || '') || '—');
+    const open = () => openCustomer(c.id);
+    return h('li', { class: 'job' + (it.overdue ? ' overdue' : ''), tabindex: '0', 'data-id': c.id, 'aria-label': 'Mở chi tiết khách ' + who + ', Bước ' + (it.j + 1),
+      onclick: open, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } },
+      h('div', { class: 'job-top' },
+        h('span', { class: 'job-step', text: 'B' + (it.j + 1) }),
+        h('div', { class: 'job-who' }, h('b', { text: who }), !S.hideName && p.addr ? h('span', { class: 'small muted', text: p.addr }) : null),
+        h('div', { class: 'badges' }, statusBadge(it))),
+      h('div', { class: 'small muted job-desc', text: d.steps[it.j] || '' }),
+      vals.length ? h('div', { class: 'job-vals' }, vals) : null);
+  }
+  function viewWork() {
+    const d = S.dash;
+    if (!d) return loadingOrError('list');
+    const w = workState(), today = todayIso();
+    const all = workItems(d, today);
+    const base = all.filter(it => matchWork(it, w, 'kind'));          // để đếm số việc từng tab
+    const forSteps = all.filter(it => matchWork(it, w, 'step'));      // để đếm số việc từng bước
+    const list = sortWork(all.filter(it => matchWork(it, w)));
+    const workers = workerList(d);
+    if (w.worker && !workers.some(x => fold(x.name) === fold(w.worker))) workers.push({ name: w.worker, extra: true });
+
+    const rangeBtn = h('button', { id: 'rangeBtn', type: 'button', class: 'btn range-btn', 'aria-expanded': w.cal ? 'true' : 'false',
+      onclick: () => {
+        if (w.cal) { w.cal = null; render(); return; }
+        // Mở ở tháng hiện tại nếu hôm nay nằm trong khoảng đang chọn (hoặc chưa chọn), ngược lại mở ở tháng của ngày đầu.
+        const inside = !w.from || (today >= w.from && today <= (w.to || w.from));
+        const ref = (inside ? today : w.from).split('-').map(Number);
+        w.cal = { y: ref[0], m: ref[1] - 1, picking: 'from' }; render();
+      } }, ico('calendar'), h('span', { class: 'num', text: rangeText(w) }), ico('chevDown'));
+    const kinds = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Loại việc' }, WORK_KINDS.map(([k, t]) => {
+      const n = base.filter(it => it.kind === k).length;
+      return h('button', { type: 'button', role: 'tab', 'aria-selected': w.kind === k ? 'true' : 'false', class: w.kind === k ? 'on' : '',
+        onclick: () => { w.kind = k; render(); } }, h('span', { text: t }), h('span', { class: 'seg-n num', text: n }));
+    }));
+    const worker = h('div', { class: 'field' }, h('label', { for: 'wWorker', text: 'Thợ / người phụ trách' }),
+      h('select', { id: 'wWorker', onchange: e => { w.worker = e.target.value; render(); } },
+        h('option', { value: '', text: 'Tất cả', selected: !w.worker }), workers.map(x => h('option', { value: x.name, text: x.name + (x.extra ? ' (ngoài danh sách)' : ''), selected: fold(x.name) === fold(w.worker) }))));
+    const step = h('div', { class: 'field' }, h('label', { for: 'wStep', text: 'Bước' }),
+      h('select', { id: 'wStep', onchange: e => { w.step = Number(e.target.value); render(); } },
+        h('option', { value: 0, text: 'Tất cả bước', selected: !w.step }), d.steps.map((s, i) => h('option', { value: i + 1, text: 'B' + (i + 1) + '. ' + s, selected: w.step === i + 1 }))));
+    const show = h('div', { class: 'chips', role: 'group', 'aria-label': 'Thông số hiển thị' },
+      WORK_SHOW.map((t, i) => h('label', { class: 'chip toggle' + (w.show[i] ? ' on' : '') },
+        h('input', { type: 'checkbox', checked: w.show[i], onchange: e => { w.show[i] = e.target.checked; render(); } }), t)));
+
+    // Đếm theo bước trong bộ lọc hiện tại (bỏ lọc bước), bấm để lọc / bỏ lọc.
+    const byStep = d.steps.map((s, i) => forSteps.filter(it => it.j === i).length);
+    const max = Math.max(1, ...byStep);
+    const stepRows = byStep.map((n, i) => n ? h('button', { type: 'button', class: 'dist-row' + (w.step === i + 1 ? ' on' : ''), 'aria-pressed': w.step === i + 1 ? 'true' : 'false',
+      'aria-label': 'B' + (i + 1) + '. ' + d.steps[i] + ': ' + n + ' việc. Bấm để ' + (w.step === i + 1 ? 'bỏ lọc' : 'lọc'),
+      onclick: () => { w.step = w.step === i + 1 ? 0 : i + 1; render(); } },
+      h('span', { class: 'dist-label', text: 'B' + (i + 1) + '. ' + d.steps[i] }),
+      h('span', { class: 'dist-track', 'aria-hidden': 'true' }, h('span', { class: 'dist-bar', style: 'width:' + (n / max * 100) + '%' })),
+      h('span', { class: 'dist-n', text: n })) : null).filter(Boolean);
+    const total = list.reduce((a, it) => a + it.money, 0);
+    const kindLabel = (WORK_KINDS.find(k => k[0] === w.kind) || [, ''])[1];
+    const filtered = w.worker || w.step || w.from || w.to;
+
+    return h('div', null,
+      h('div', { class: 'work-filters' }, rangeBtn, w.cal ? calendar(w) : null, kinds,
+        h('div', { class: 'row' }, worker, step), show),
+      h('div', { class: 'card work-sum' },
+        h('div', { class: 'small muted', text: kindLabel + ' · ' + rangeText(w) + (w.worker ? ' · ' + w.worker : '') + (w.step ? ' · B' + w.step : '') }),
+        h('div', { class: 'work-sum-top' },
+          h('div', { class: 'work-n' }, h('b', { class: 'num', text: list.length }), ' việc'),
+          w.show[1] ? h('div', { class: 'work-money' }, h('div', { class: 'small muted', text: 'Tổng tiền liên quan' }), h('b', { class: 'num', text: money(total) })) : null),
+        stepRows.length ? h('div', { class: 'dist', style: 'margin-top:12px' }, stepRows) : null),
+      list.length ? h('ul', { class: 'jobs' }, list.map(it => jobCard(it, d, w.show)))
+        : h('div', { class: 'card empty' }, ico('search'), h('div', { text: 'Không có việc nào khớp bộ lọc.' }),
+          (w.from || w.to) ? h('div', { class: 'small', text: 'Lưu ý: khi chọn khoảng ngày, các bước chưa nhập Ngày sẽ không hiện.' }) : null,
+          filtered ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc thợ, bước và ngày', onclick: () => { w.worker = ''; w.step = 0; w.from = ''; w.to = ''; w.cal = null; render(); } }) : null));
   }
 
   // ---------- Chi tiết khách & sửa dữ liệu bước ----------
@@ -355,7 +575,7 @@
     const id = S.detail && S.detail.id, wasCreate = !!S.create;
     S.detail = null; S.create = null; $sheet.hidden = true; $scrim.hidden = true; document.body.style.overflow = ''; $sheet.replaceChildren();
     // Trả focus về thẻ khách vừa mở / nút Thêm khách (danh sách có thể đã vẽ lại).
-    const back = wasCreate ? document.getElementById('addCust') : id && Array.prototype.find.call($view.querySelectorAll('.cust'), el => el.getAttribute('data-id') === id);
+    const back = wasCreate ? document.getElementById('addCust') : id && Array.prototype.find.call($view.querySelectorAll('.cust, .job'), el => el.getAttribute('data-id') === id);
     if (back) back.focus();
   }
   const hasDraft = dr => !!dr && Object.keys(dr).some(k => String(dr[k] || '').trim() !== '');
@@ -729,6 +949,52 @@
           } }))),
       h('div', { class: 'row', style: 'margin-top:10px' }, email, role, add));
   }
+  // Danh sách thợ / người phụ trách: đọc từ ô chọn hàng 7 của File Mẫu; lưu thì ghi File Mẫu rồi chép sang mọi file khách.
+  async function loadWorkers() {
+    S.workers = { loading: true };
+    if (S.tab === 'settings') render();
+    try { const r = await api('workers'); S.workers = { data: r.data, draft: r.data.list.slice() }; }
+    catch (e) { S.workers = { error: e.message }; }
+    if (S.tab === 'settings') render();
+  }
+  function workersCard() {
+    const W = S.workers, title = h('h3', { text: 'Danh sách thợ / người phụ trách' });
+    if (!W || W.loading) return h('div', { class: 'card' }, title, h('div', { class: 'small muted', text: 'Đang đọc File Mẫu…' }));
+    if (W.error) return h('div', { class: 'card' }, title, note('err', W.error), h('button', { class: 'btn sm', type: 'button', text: 'Thử lại', onclick: loadWorkers }));
+    const x = W.data, dr = W.draft;
+    const dirty = dr.join('\n') !== x.list.join('\n') || !x.same;
+    const name = h('input', { id: 'wkName', class: 'search', placeholder: 'Tên thợ mới', autocomplete: 'off', maxlength: 40, value: W.name || '',
+      oninput: e => { W.name = e.target.value; },
+      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); add.click(); } } });
+    const add = h('button', { class: 'btn', type: 'button', disabled: !!S.running, onclick: () => {
+      const v = name.value.replace(/\s+/g, ' ').trim();
+      if (!v) { name.focus(); return; }
+      if (/[,;\/+&]/.test(v)) { toast('Mỗi lần thêm một tên; không dùng , ; / + &', true); name.focus(); return; }
+      if (dr.some(o => fold(o) === fold(v))) { toast('Đã có "' + v + '" trong danh sách.', true); name.focus(); return; }
+      dr.push(v); W.name = ''; render(); const el = document.getElementById('wkName'); if (el) el.focus();
+    } }, ico('plus'), 'Thêm');
+    const move = (i, k) => { const t = dr[i]; dr[i] = dr[i + k]; dr[i + k] = t; render(); };
+    const rows = dr.map((n, i) => h('div', { class: 'user-row' },
+      h('span', { class: 'e', text: n + (NOT_WORKERS.includes(fold(n)) ? ' (không hiện ở lọc thợ)' : '') + (x.list.includes(n) ? '' : ' · mới') }),
+      h('button', { class: 'btn sm', type: 'button', 'aria-label': 'Đưa ' + n + ' lên', disabled: !i || !!S.running, onclick: () => move(i, -1), text: '↑' }),
+      h('button', { class: 'btn sm danger', type: 'button', text: 'Gỡ', 'aria-label': 'Gỡ ' + n, disabled: !!S.running, onclick: () => { dr.splice(i, 1); render(); } })));
+    const removed = x.list.filter(n => !dr.includes(n));
+    const save = h('button', { class: 'btn primary', type: 'button', disabled: !!S.running || !dirty || !dr.length, onclick: async () => {
+      const msg = 'Ghi danh sách mới vào File Mẫu và chép ô chọn "Người phụ trách" sang ' + x.files + ' file khách. Có thể mất vài phút.'
+        + (removed.length ? '\n\nGỡ: ' + removed.join(', ') + '. Các bước đã chọn những tên này vẫn giữ nguyên giá trị.' : '');
+      if (!(await ask('Lưu danh sách thợ', msg, { ok: 'Lưu & cập nhật' }))) return;
+      const r = await runCmd('saveWorkers', 'Lưu danh sách thợ', { list: dr.slice(), old: x.list.slice() });
+      // Thành công hoặc xung đột: đọc lại từ File Mẫu. Lỗi khác (đang bận…): giữ bản nháp để thử lại.
+      if (r || (S.log[0] && /^XUNG ĐỘT/.test(S.log[0].msg))) loadWorkers();
+    } }, S.running === 'Lưu danh sách thợ' ? 'Đang lưu… (có thể vài phút)' : 'Lưu & cập nhật mọi file');
+    return h('div', { class: 'card' }, title,
+      h('p', { class: 'small muted', text: 'Đây là danh sách ô chọn "Người phụ trách" ở File Mẫu (' + x.template + '). Lưu sẽ cập nhật File Mẫu và mọi file khách; màn hình Công việc dùng danh sách này để lọc thợ.' }),
+      x.same ? null : note('warn', 'Các bước trên File Mẫu đang có danh sách khác nhau; lưu sẽ đưa tất cả về danh sách dưới đây.'),
+      rows.length ? rows : h('p', { class: 'small muted', text: 'Danh sách trống.' }),
+      h('div', { class: 'row', style: 'margin-top:10px' }, name, add),
+      h('div', { class: 'row form-acts', style: 'margin-top:12px' },
+        dirty ? h('button', { class: 'btn', type: 'button', text: 'Hoàn tác', disabled: !!S.running, onclick: () => { W.draft = x.list.slice(); render(); } }) : null, save));
+  }
   function sourceCard() {
     const folder = h('input', { id: 'srcFolder', placeholder: 'Link hoặc ID thư mục khách hàng chung' });
     const tpl = h('input', { id: 'srcTpl', placeholder: 'Link hoặc ID File Mẫu chuẩn' });
@@ -794,7 +1060,7 @@
   }
   function viewSettings() {
     return h('div', null,
-      usersCard(), sourceCard(), stepsCard(), trashCard(),
+      usersCard(), workersCard(), sourceCard(), stepsCard(), trashCard(),
       S.diag ? diagCard(S.diag) : h('div', { class: 'card' }, h('h3', { text: 'Chẩn đoán môi trường' }),
         h('button', { class: 'btn', type: 'button', text: 'Chạy chẩn đoán', onclick: async () => { try { const r = await api('diag'); S.diag = r.data; } catch (e) { toast(e.message, true); } render(); } })),
       logCard());

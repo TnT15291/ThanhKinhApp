@@ -31,29 +31,33 @@ function webDashboard_(ss) {
   if (blocks.length) {
     const first = blocks[0][1], end = blocks[blocks.length - 1][1] + 4;
     const rg = sh.getRange(first, 1, end - first + 1, l.width), v = rg.getValues(), d = rg.getDisplayValues();
-    customers = blocks.map(([id, row]) => webBlock_(id, row - first, v, d, l));
+    const tz = ss.getSpreadsheetTimeZone();
+    customers = blocks.map(([id, row]) => webBlock_(id, row - first, v, d, l, tz));
   }
   return {
     steps: l.desc, n: l.n, signature: layoutSignature_(l),
     totals: { total: webNum_(top[l.colGiaTri - 1]), paid: webNum_(top[l.colDaTT - 1]), debt: webNum_(top[l.colConNo - 1]) },
-    customers, blockErrors: idx.errors, status: webStatus_(ss), at: new Date().toISOString()
+    customers, blockErrors: idx.errors, workers: webWorkersCached_(), status: webStatus_(ss), at: new Date().toISOString()
   };
 }
 // Mỗi bước gửi dạng mảng [ngày, tiền, người, trạng thái, ghi chú] (chuỗi hiển thị; tiền là số nếu có) để gói dữ liệu nhỏ.
-function webBlock_(id, o, v, d, l) {
-  const c0 = CFG.colBuoc1 - 1, steps = [];
+// dates[j]: ngày của bước dạng yyyy-MM-dd (chỉ khi ô là ngày thật) để lọc theo khoảng ngày.
+// current: bước đầu tiên chưa "Đã xong" (bỏ qua "Đã hủy"); n + 1 = đã xong mọi bước.
+function webBlock_(id, o, v, d, l, tz) {
+  const c0 = CFG.colBuoc1 - 1, steps = [], dates = [];
   let current = 0, incident = false;
   for (let j = 0; j < l.n; j++) {
-    const c = c0 + j, money = v[o + 1][c];
-    const s = [d[o][c], typeof money === 'number' ? money : d[o + 1][c], d[o + 2][c], d[o + 3][c], d[o + 4][c]];
-    if (s.some(x => x !== '' && x !== null)) current = j + 1;
-    if (norm_(d[o + 3][c]) === 'su co') incident = true;
-    steps.push(s);
+    const c = c0 + j, money = v[o + 1][c], st = norm_(d[o + 3][c]);
+    steps.push([d[o][c], typeof money === 'number' ? money : d[o + 1][c], d[o + 2][c], d[o + 3][c], d[o + 4][c]]);
+    dates.push(webIsDate_(v[o][c]) ? Utilities.formatDate(v[o][c], tz, 'yyyy-MM-dd') : '');
+    if (st === 'su co') incident = true;
+    if (!current && st !== 'da xong' && st !== 'da huy') current = j + 1;
   }
+  if (!current) current = l.n + 1;
   const m = o + 1, total = v[m][l.colGiaTri - 1], paid = v[m][l.colDaTT - 1], debt = v[m][l.colConNo - 1];
   const notes = [0, 1, 2, 3, 4].map(i => d[o + i][l.colGhiChu - 1]).filter(Boolean);
   return {
-    id, stt: d[o][0], name: chuanHoaChuoi1Dong_(v[o][CFG.colKhach - 1]), steps, current, incident,
+    id, stt: d[o][0], name: chuanHoaChuoi1Dong_(v[o][CFG.colKhach - 1]), steps, dates, current, incident,
     total: webNum_(total), paid: webNum_(paid), debt: webNum_(debt),
     debtText: typeof debt === 'number' ? '' : d[m][l.colConNo - 1],
     paidOff: th23IsPaid_(total, debt), note: [...new Set(notes)].join(' · '), url: webUrl_(id)
@@ -443,4 +447,52 @@ function webParseValue_(i, raw, rule, tz, label) {
     if (ch && ch.strict && !ch.list.includes(t)) throw Error(label + ': "' + t + '" không có trong danh sách chọn.');
   }
   return literal_(t);
+}
+
+// 7. Danh sách Người phụ trách = ô chọn hàng 7 (Người phụ trách) của các bước trên "Bảng Số Liệu Gốc" ở File Mẫu.
+//    Lưu: ghi ô chọn mới vào File Mẫu, rồi chép sang mọi file khách bằng th23SyncDropdownCore_ có sẵn
+//    (giá trị đã chọn nay nằm ngoài danh sách vẫn giữ nguyên). Bản sao để ở Document Property cho màn hình Công việc đọc nhanh.
+const WEB_WORKERS = Object.freeze({ key: 'TH_WEB_WORKERS', max: 40, maxLen: 40 });
+function webWorkersTpl_(ss) {
+  const main = layoutTongHop_(sheet_(ss, CFG.shTongHop)), t = th23Template_(ss, main);
+  const rg = t.sh.getRange(7, CFG.gocColBuoc1, 1, main.n), rules = rg.getDataValidations()[0];
+  const lists = rules.map(r => { const c = webChoices_(r); return c && c.list ? c.list : null; });
+  if (lists.some(x => !x)) throw Error('File Mẫu: hàng Người phụ trách có bước không phải ô chọn danh sách. Sửa trực tiếp trên File Mẫu trước.');
+  return { t, rg, rules, list: lists[0], same: lists.every(x => x.join('\n') === lists[0].join('\n')) };
+}
+function webWorkersCached_() {
+  try { const x = readJson_(WEB_WORKERS.key, null); return Array.isArray(x) ? x.map(String) : null; } catch (e) { return null; }
+}
+function webWorkersRead_(ss) {
+  const w = webWorkersTpl_(ss);
+  try { th23Json_(WEB_WORKERS.key, w.list); } catch (e) { console.warn('Không lưu được bản sao danh sách thợ: ' + msg_(e)); }
+  return { list: w.list, same: w.same, template: w.t.f.getName(), files: layRegIds_().length };
+}
+function webWorkerName_(raw) {
+  const name = chuanHoaChuoi1Dong_(raw);
+  if (name.length > WEB_WORKERS.maxLen) throw Error('Tên quá dài (tối đa ' + WEB_WORKERS.maxLen + ' ký tự): ' + name);
+  if (/[,;\/+&]/.test(name) || /^[=+\-@']/.test(name)) throw Error('Tên không được chứa , ; / + & và không bắt đầu bằng = + - @ \': ' + name);
+  return name;
+}
+function webWorkersSaveCore_(ss, p, audit) {
+  th23NoPending_();
+  if (!Array.isArray(p.list) || !Array.isArray(p.old)) throw Error('Dữ liệu danh sách không hợp lệ; tải lại trang.');
+  const seen = new Set(), list = [];
+  p.list.map(webWorkerName_).filter(Boolean).forEach(name => {
+    const k = norm_(name);
+    if (seen.has(k)) throw Error('Trùng tên: ' + name);
+    seen.add(k); list.push(name);
+  });
+  if (!list.length) throw Error('Danh sách phải có ít nhất một người.');
+  if (list.length > WEB_WORKERS.max) throw Error('Tối đa ' + WEB_WORKERS.max + ' người.');
+  const w = webWorkersTpl_(ss);
+  if (w.list.join('\n') !== p.old.map(String).join('\n')) throw Error('XUNG ĐỘT: Danh sách trên File Mẫu vừa bị đổi ở nơi khác. Đã tải lại danh sách mới, hãy sửa lại.');
+  audit.detail = 'Cũ: ' + w.list.join(', ') + ' | Mới: ' + list.join(', ');
+  if (w.list.join('\n') === list.join('\n') && w.same) return 'Danh sách không thay đổi.';
+  th23CheckRange_(w.rg, 'File Mẫu');
+  // copy() giữ nguyên "cho phép giá trị khác", ghi chú trợ giúp; chỉ thay danh sách lựa chọn.
+  w.rg.setDataValidations([w.rules.map(r => r.copy().requireValueInList(list, r.getCriteriaValues()[1] !== false).build())]);
+  SpreadsheetApp.flush();
+  th23Json_(WEB_WORKERS.key, list);
+  return 'Đã lưu ' + list.length + ' người trên File Mẫu. ' + th23SyncDropdownCore_(ss);
 }
