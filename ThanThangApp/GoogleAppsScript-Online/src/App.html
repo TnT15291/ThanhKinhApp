@@ -27,7 +27,7 @@
     hideName: (() => { try { return localStorage.getItem('tt.hideName') === '1'; } catch (e) { return false; } })(),
     running: '', log: [], users: null, trash: null, diag: BOOT.diag || null,
     workers: null, // Cài đặt → danh sách thợ: {loading} | {error} | {data:{list, same, template, files}, draft[]}
-    work: null,   // bộ lọc màn hình Công việc: {from, to, kind, show[5], cal} (lọc thợ / bước nằm ở tab Bảng TH)
+    work: null,   // bộ lọc màn hình Công việc: {from, to, kind, worker, pay, cal} – xem workState()
     board: null, // tab Bảng TH: {lens, from, to, worker, step, chip, q, open, cal} – xem boardState()
     detail: null, // {id, data, error, loading, editing (số bước | 'info' | null), draft, saving}
     create: null  // {form, error, loading, saving, draft} – biểu mẫu Thêm khách mới
@@ -471,13 +471,38 @@
   }
 
   // ---------- Công việc: giao diện ----------
-  const WORK_SHOW = ['Ngày', 'Tiền liên quan', 'Người phụ trách', 'Trạng thái', 'Ghi chú'];
+  // Thợ đã chọn được nhớ trên máy này (localStorage) để mỗi người chỉ chọn tên mình một lần.
+  const WORK_WORKER_KEY = 'tt.workWorker';
   function workState() {
     if (!S.work) {
       const wk = quickRanges(todayIso())[1][1];
-      S.work = { from: wk[0], to: wk[1], kind: 'todo', show: [true, true, true, true, true], pay: false, cal: null };
+      let worker = ''; try { worker = localStorage.getItem(WORK_WORKER_KEY) || ''; } catch (e) { /* iframe chặn lưu */ }
+      S.work = { from: wk[0], to: wk[1], kind: 'todo', worker, pay: false, cal: null };
     }
     return S.work;
+  }
+  function setWorkWorker(w, name) {
+    w.worker = name;
+    try { localStorage.setItem(WORK_WORKER_KEY, name); } catch (e) { /* chỉ nhớ trong phiên */ }
+  }
+  const DOW = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+  function dayLabel(iso, today) {
+    if (iso === today) return 'Hôm nay';
+    if (iso === isoAdd(today, 1)) return 'Ngày mai';
+    if (iso === isoAdd(today, -1)) return 'Hôm qua';
+    const p = iso.split('-').map(Number);
+    return DOW[new Date(p[0], p[1] - 1, p[2]).getDay()] + ', ' + vnDate(iso);
+  }
+  // Nhóm việc theo ngày → [{key, label, items, late}]: "Quá hạn" (chưa làm, ngày đã qua) lên đầu, việc chưa có ngày xuống cuối.
+  // desc = true (tab Đã thực hiện): ngày mới nhất trước. Trong một ngày giữ thứ tự sortWork (STT khách, số bước).
+  function groupWork(list, today, desc) {
+    const groups = [], late = list.filter(it => it.overdue), by = new Map();
+    if (late.length) groups.push({ key: 'late', label: 'Quá hạn', items: late, late: true });
+    list.forEach(it => { if (it.overdue) return; const k = it.date || ''; if (!by.has(k)) by.set(k, []); by.get(k).push(it); });
+    const keys = [...by.keys()].filter(Boolean).sort(); if (desc) keys.reverse();
+    keys.forEach(k => groups.push({ key: k, label: dayLabel(k, today), items: by.get(k), today: k === today }));
+    if (by.has('')) groups.push({ key: 'nodate', label: 'Chưa có ngày', items: by.get('') });
+    return groups;
   }
   const todayIso = () => isoDate(new Date());
   function rangeText(w) {
@@ -544,11 +569,11 @@
       : h('span', { class: 'badge', text: st || 'Chưa làm' });
     return [main, it.overdue ? h('span', { class: 'badge critical' }, ico('alert'), 'Quá hạn') : null];
   }
-  function jobCard(it, d, show) {
+  function jobCard(it, d) {
     const c = it.c, p = splitName(c.name);
     const who = S.hideName ? 'Khách số ' + (c.stt || '?') : (p.name || '(Chưa có tên)');
     const vals = [];
-    const add = (i, label, text) => { if (show[i]) vals.push(h('span', { text: label }), h('span', { class: i === 1 ? 'num' : null, text: text })); };
+    const add = (i, label, text) => { vals.push(h('span', { text: label }), h('span', { class: i === 1 ? 'num' : null, text: text })); };
     add(0, 'Ngày', it.date ? vnDate(it.date) : (String(it.s[0] || '') || '—'));
     add(1, 'Tiền liên quan', money(it.money));
     add(2, 'Người phụ trách', String(it.s[2] || '') || '—');
@@ -577,9 +602,14 @@
       return h('button', { type: 'button', role: 'tab', 'aria-selected': w.kind === k ? 'true' : 'false', class: w.kind === k ? 'on' : '',
         onclick: () => { w.kind = k; render(); } }, h('span', { text: t }), h('span', { class: 'seg-n num', text: n }));
     }));
-    const show = h('div', { class: 'chips', role: 'group', 'aria-label': 'Thông số hiển thị' },
-      WORK_SHOW.map((t, i) => h('label', { class: 'chip toggle' + (w.show[i] ? ' on' : '') },
-        h('input', { type: 'checkbox', checked: w.show[i], onchange: e => { w.show[i] = e.target.checked; render(); } }), t)),
+    // Lọc thợ: cùng danh sách với Bảng TH; tên đã chọn được nhớ trên máy (setWorkWorker).
+    const workers = workerList(d);
+    if (w.worker && !workers.some(x => fold(x.name) === fold(w.worker))) workers.push({ name: w.worker, extra: true });
+    const worker = h('div', { class: 'field' }, h('label', { for: 'wWorker', text: 'Thợ / người phụ trách' }),
+      h('select', { id: 'wWorker', onchange: e => { setWorkWorker(w, e.target.value); render(); } },
+        h('option', { value: '', text: 'Tất cả', selected: !w.worker }),
+        workers.map(x => h('option', { value: x.name, text: x.name + (x.extra ? ' (ngoài danh sách)' : ''), selected: fold(x.name) === fold(w.worker) }))));
+    const show = h('div', { class: 'chips', role: 'group', 'aria-label': 'Lọc thêm' },
       h('label', { class: 'chip toggle' + (w.pay ? ' on' : '') },
         h('input', { type: 'checkbox', checked: w.pay, onchange: e => { w.pay = e.target.checked; render(); } }), 'Chỉ bước thu tiền'));
 
@@ -588,12 +618,12 @@
     const kindLabel = (WORK_KINDS.find(k => k[0] === w.kind) || [, ''])[1];
     const withMoney = list.filter(it => it.money), total = withMoney.reduce((a, it) => a + it.money, 0);
     let moneyBox = null, moneyMore = null;
-    if (w.show[1] && w.kind === 'done') {
+    if (w.kind === 'done') {
       moneyBox = h('div', { class: 'work-money' }, h('div', { class: 'small muted', text: 'Đã thu trong kỳ' }), h('b', { class: 'num', text: money(total) }));
       const people = moneyByPerson(withMoney);
       if (people.length) moneyMore = h('div', { class: 'work-people' }, h('div', { class: 'small muted', text: 'Theo người phụ trách bước thu' }),
         people.map(p => h('div', { class: 'work-person' }, h('span', { text: p.name }), h('span', { class: 'small muted num', text: p.n + ' khoản' }), h('b', { class: 'num', text: money(p.sum) }))));
-    } else if (w.show[1]) {
+    } else {
       const pay = list.filter(it => isPayStep(d.steps[it.j])), late = pay.filter(it => it.overdue).length;
       moneyBox = h('div', { class: 'work-money' }, h('div', { class: 'small muted', text: 'Bước thu tiền' }),
         h('b', { class: 'num', text: pay.length }), late ? h('span', { class: 'badge critical' }, ico('alert'), late + ' quá hạn') : null);
@@ -602,17 +632,20 @@
     }
 
     return h('div', null,
-      h('div', { class: 'work-filters' }, dates, w.cal ? calendar(w) : null, kinds, show),
+      h('div', { class: 'work-filters' }, dates, w.cal ? calendar(w) : null, h('div', { class: 'row' }, worker), kinds, show),
       h('div', { class: 'card work-sum' },
-        h('div', { class: 'small muted', text: kindLabel + (w.pay ? ' · Bước thu tiền' : '') + ' · ' + rangeText(w) }),
+        h('div', { class: 'small muted', text: kindLabel + (w.worker ? ' · ' + w.worker : '') + (w.pay ? ' · Bước thu tiền' : '') + ' · ' + rangeText(w) }),
         h('div', { class: 'work-sum-top' },
           h('div', { class: 'work-n' }, h('b', { class: 'num', text: list.length }), ' việc'),
           moneyBox),
         moneyMore),
-      list.length ? h('ul', { class: 'jobs' }, list.map(it => jobCard(it, d, w.show)))
+      list.length ? groupWork(list, today, w.kind === 'done').map(g => h('section', { class: 'work-day', 'aria-label': g.label + ': ' + g.items.length + ' việc' },
+          h('h3', { class: 'work-day-h' + (g.late ? ' late' : '') + (g.today ? ' today' : '') }, g.late ? ico('alert') : null, h('span', { text: g.label }), h('span', { class: 'muted num', text: g.items.length + ' việc' })),
+          h('ul', { class: 'jobs' }, g.items.map(it => jobCard(it, d)))))
         : h('div', { class: 'card empty' }, ico('search'), h('div', { text: 'Không có việc nào khớp bộ lọc.' }),
           (w.from || w.to) ? h('div', { class: 'small', text: 'Lưu ý: khi chọn khoảng ngày, các bước chưa nhập Ngày sẽ không hiện.' }) : null,
-          (w.from || w.to) ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc ngày', onclick: () => { w.from = ''; w.to = ''; w.cal = null; render(); } }) : null));
+          (w.from || w.to) ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc ngày', onclick: () => { w.from = ''; w.to = ''; w.cal = null; render(); } }) : null,
+          w.worker ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc thợ', onclick: () => { setWorkWorker(w, ''); render(); } }) : null));
   }
 
   // ---------- Bảng TH: khách × bước, xem theo MỘT thông số (như lọc cột C trên Tổng Hợp Tháng) ----------
@@ -1273,7 +1306,7 @@
       if (r || (S.log[0] && /^XUNG ĐỘT/.test(S.log[0].msg))) loadWorkers();
     } }, S.running === 'Lưu danh sách thợ' ? 'Đang lưu… (có thể vài phút)' : 'Lưu & cập nhật mọi file');
     return h('div', { class: 'card' }, title,
-      h('p', { class: 'small muted', text: 'Đây là danh sách ô chọn "Người phụ trách" ở File Mẫu (' + x.template + '). Lưu sẽ cập nhật File Mẫu và mọi file khách; tab Bảng TH dùng danh sách này để lọc thợ.' }),
+      h('p', { class: 'small muted', text: 'Đây là danh sách ô chọn "Người phụ trách" ở File Mẫu (' + x.template + '). Lưu sẽ cập nhật File Mẫu và mọi file khách; tab Công việc và Bảng TH dùng danh sách này để lọc thợ.' }),
       x.same ? null : note('warn', 'Các bước trên File Mẫu đang có danh sách khác nhau; lưu sẽ đưa tất cả về danh sách dưới đây.'),
       rows.length ? rows : h('p', { class: 'small muted', text: 'Danh sách trống.' }),
       h('div', { class: 'row', style: 'margin-top:10px' }, name, add),

@@ -363,6 +363,13 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 .work-person { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: baseline; padding: 3px 0; }
 .work-person b { font-variant-numeric: tabular-nums; min-width: 9ch; text-align: right; }
 .dist-row.on { background: var(--brand-soft); }
+.work-filters > .row > .field { flex: 1 1 220px; max-width: 360px; margin-bottom: 0; }
+.work-day { margin-bottom: 16px; }
+.work-day-h { display: flex; align-items: center; gap: 8px; margin: 0 2px 8px; font-size: 14px; }
+.work-day-h .muted { font-weight: 500; font-size: 12px; margin-left: auto; }
+.work-day-h.today { color: var(--brand-ink); }
+.work-day-h.late { color: var(--critical-ink); }
+.work-day-h .ico { width: 16px; height: 16px; }
 .jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .job { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh-1); padding: 12px 14px; cursor: pointer; transition: border-color var(--t-fast), background var(--t-fast); }
 .job:hover { border-color: var(--line-strong); }
