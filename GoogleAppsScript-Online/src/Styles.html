@@ -242,6 +242,12 @@ input[type="radio"]:focus-visible { outline: 2px solid var(--focus); outline-off
 .btn.block { width: 100%; }
 .btn .ico { width: 16px; height: 16px; }
 .btns { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+/* Hệ thống → Lệnh: khu Bảo trì (lệnh sửa hàng loạt file) */
+h2.danger-h { color: var(--critical-ink); }
+h2.danger-h > span { display: inline-flex; align-items: center; gap: 6px; }
+h2.danger-h .ico { width: 16px; height: 16px; }
+.danger-zone { border-color: color-mix(in srgb, var(--critical) 45%, var(--line)); background: color-mix(in srgb, var(--critical) 4%, var(--surface)); }
+.danger-intro { margin: 0 0 12px; color: var(--critical-ink); }
 .field { display: grid; gap: 6px; margin-bottom: 12px; }
 .field label { font-size: 13px; font-weight: 600; color: var(--text-2); }
 .field input, .field select, .field textarea { width: 100%; min-height: 44px; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--surface); font-size: 16px; }
