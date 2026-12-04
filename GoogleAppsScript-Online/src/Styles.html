@@ -58,6 +58,9 @@ a { color: var(--brand-ink); text-underline-offset: 2px; }
 .brand-t { min-width: 0; line-height: 1.2; }
 .brand-t b { display: block; font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
 .brand-t span { display: block; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Điện thoại: dòng phụ không đủ chỗ (bị cắt "…") nên ẩn; tên giữ một dòng. */
+@media (max-width: 480px) { .brand-t span { display: none; } .brand-t b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 360px) { .top { gap: 8px; padding: 0 12px; } .brand { gap: 8px; } .who { padding: 4px 8px; } .who .ico { display: none; } }
 .who { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-2); padding: 4px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); white-space: nowrap; }
 .who .ico { width: 14px; height: 14px; }
 .who-mail { display: none; font-weight: 500; }
