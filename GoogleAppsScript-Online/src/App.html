@@ -365,12 +365,20 @@
       const sum = k => items.reduce((a, c) => a + (isNum(c[k]) ? c[k] : 0), 0);
       const debt = sum('debt'), fLabel = (FILTERS.find(f => f[0] === S.filter) || [, ''])[1];
       const cell = (label, n, cls) => h('div', { class: 'cust-sum-cell' }, h('div', { class: 'small muted', text: label }), h('b', { class: 'num' + (cls ? ' ' + cls : ''), text: money(n) }));
+      // Đang lọc ngày / thợ / bước: thêm "Đã thu trong kỳ" = Tiền liên quan của các bước Đã xong khớp bộ lọc (cùng quy tắc tab Công việc).
+      // Ba ô kia vẫn là số cả đơn của các khách đang hiện.
+      let inRange = null;
+      if (stepFiltered) {
+        const shown = new Set(items.map(c => c.id));
+        inRange = workItems(d, todayIso()).filter(it => it.kind === 'done' && it.money && shown.has(it.c.id) && matchWork(it, r)).reduce((a, it) => a + it.money, 0);
+      }
       sumCard.replaceChildren(
         h('div', { class: 'small muted', text: fLabel + ' · ' + rangeText(r) + (r.worker ? ' · ' + r.worker : '') + (r.step ? ' · B' + r.step : '')
           + (S.stepFilter !== null ? ' · ' + curLabel(S.stepFilter) : '') + (S.q ? ' · "' + S.q + '"' : '') + ' · ' + items.length + ' khách' }),
-        h('div', { class: 'cust-sum-grid' },
-          cell('Giá trị đơn hàng', sum('total')),
-          cell('Đã thanh toán', sum('paid')),
+        h('div', { class: 'cust-sum-grid' + (inRange !== null ? ' four' : '') },
+          inRange !== null ? cell('Đã thu trong kỳ', inRange, 'in-range') : null,
+          cell('Giá trị đơn hàng' + (inRange !== null ? ' (cả đơn)' : ''), sum('total')),
+          cell('Đã thanh toán' + (inRange !== null ? ' (cả đơn)' : ''), sum('paid')),
           cell('Còn nợ', debt, debt > 0 ? 'debt' : '')),
         stepRows.length ? h('div', { class: 'dist', style: 'margin-top:12px' }, stepRows) : null);
       list.replaceChildren(items.length ? custTable(items, d) : h('div', { class: 'card empty' }, ico('search'), h('div', { text: 'Không có khách phù hợp.' }),
@@ -451,6 +459,20 @@
     if (skip !== 'step' && f.step && it.j + 1 !== f.step) return false;
     return true;
   }
+  // "Tiền liên quan" = tiền khách ĐÃ trả ở bước đó: cột "Tổng đã thanh toán" của Bảng Tổng Hợp = tổng hàng này.
+  // Bước thu tiền nhận theo tên bước (nhận cọc / thanh toán / nhận tiền); "Nhắc khách ngày tất toán" không tính.
+  const isPayStep = name => /nhan coc|thanh toan|nhan tien/.test(fold(name));
+  // Cộng tiền theo người phụ trách đúng như ghi trong ô (ô ghi 2 người thì giữ nguyên cả cụm). → [{name, sum, n}], nhiều tiền trước.
+  function moneyByPerson(items) {
+    const m = new Map();
+    items.forEach(it => {
+      if (!it.money) return;
+      const name = String(it.s[2] || '').trim() || '(Chưa ghi người)', k = fold(name);
+      const x = m.get(k) || m.set(k, { name, sum: 0, n: 0 }).get(k);
+      x.sum += it.money; x.n++;
+    });
+    return [...m.values()].sort((a, b) => b.sum - a.sum || a.name.localeCompare(b.name, 'vi'));
+  }
   function sortWork(list) {
     return list.slice().sort((a, b) => (a.date ? 0 : 1) - (b.date ? 0 : 1) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
       || (Number(a.c.stt) || 0) - (Number(b.c.stt) || 0) || a.j - b.j);
@@ -486,7 +508,7 @@
   function workState() {
     if (!S.work) {
       const wk = quickRanges(todayIso())[1][1];
-      S.work = { from: wk[0], to: wk[1], kind: 'todo', show: [true, true, true, true, true], cal: null };
+      S.work = { from: wk[0], to: wk[1], kind: 'todo', show: [true, true, true, true, true], pay: false, cal: null };
     }
     return S.work;
   }
@@ -579,7 +601,7 @@
     const d = S.dash;
     if (!d) return loadingOrError('list');
     const w = workState(), today = todayIso();
-    const all = workItems(d, today);
+    const all = workItems(d, today).filter(it => !w.pay || isPayStep(d.steps[it.j]));
     const base = all.filter(it => matchWork(it, w, 'kind'));          // để đếm số việc từng tab
     const list = sortWork(all.filter(it => matchWork(it, w)));
     const dates = dateRow(w);
@@ -590,18 +612,36 @@
     }));
     const show = h('div', { class: 'chips', role: 'group', 'aria-label': 'Thông số hiển thị' },
       WORK_SHOW.map((t, i) => h('label', { class: 'chip toggle' + (w.show[i] ? ' on' : '') },
-        h('input', { type: 'checkbox', checked: w.show[i], onchange: e => { w.show[i] = e.target.checked; render(); } }), t)));
+        h('input', { type: 'checkbox', checked: w.show[i], onchange: e => { w.show[i] = e.target.checked; render(); } }), t)),
+      h('label', { class: 'chip toggle' + (w.pay ? ' on' : '') },
+        h('input', { type: 'checkbox', checked: w.pay, onchange: e => { w.pay = e.target.checked; render(); } }), 'Chỉ bước thu tiền'));
 
-    const total = list.reduce((a, it) => a + it.money, 0);
+    // Tiền: tab Đã TH = tiền đã thu trong kỳ (+ theo người thu). Tab Đang / Sắp TH: chưa thu nên không cộng tiền,
+    // chỉ đếm bước thu tiền (và quá hạn); bước chưa xong mà đã ghi tiền thì cảnh báo vì cột Đã thanh toán đã tính nó.
     const kindLabel = (WORK_KINDS.find(k => k[0] === w.kind) || [, ''])[1];
+    const withMoney = list.filter(it => it.money), total = withMoney.reduce((a, it) => a + it.money, 0);
+    let moneyBox = null, moneyMore = null;
+    if (w.show[1] && w.kind === 'done') {
+      moneyBox = h('div', { class: 'work-money' }, h('div', { class: 'small muted', text: 'Đã thu trong kỳ' }), h('b', { class: 'num', text: money(total) }));
+      const people = moneyByPerson(withMoney);
+      if (people.length) moneyMore = h('div', { class: 'work-people' }, h('div', { class: 'small muted', text: 'Theo người phụ trách bước thu' }),
+        people.map(p => h('div', { class: 'work-person' }, h('span', { text: p.name }), h('span', { class: 'small muted num', text: p.n + ' khoản' }), h('b', { class: 'num', text: money(p.sum) }))));
+    } else if (w.show[1]) {
+      const pay = list.filter(it => isPayStep(d.steps[it.j])), late = pay.filter(it => it.overdue).length;
+      moneyBox = h('div', { class: 'work-money' }, h('div', { class: 'small muted', text: 'Bước thu tiền' }),
+        h('b', { class: 'num', text: pay.length }), late ? h('span', { class: 'badge critical' }, ico('alert'), late + ' quá hạn') : null);
+      if (withMoney.length) moneyMore = note('warn', withMoney.length + ' bước chưa "Đã xong" đã ghi Tiền liên quan ' + money(total)
+        + ' – số này đang được tính vào "Đã thanh toán". Chỉ ghi Tiền liên quan khi đã nhận tiền.');
+    }
 
     return h('div', null,
       h('div', { class: 'work-filters' }, dates, w.cal ? calendar(w) : null, kinds, show),
       h('div', { class: 'card work-sum' },
-        h('div', { class: 'small muted', text: kindLabel + ' · ' + rangeText(w) }),
+        h('div', { class: 'small muted', text: kindLabel + (w.pay ? ' · Bước thu tiền' : '') + ' · ' + rangeText(w) }),
         h('div', { class: 'work-sum-top' },
           h('div', { class: 'work-n' }, h('b', { class: 'num', text: list.length }), ' việc'),
-          w.show[1] ? h('div', { class: 'work-money' }, h('div', { class: 'small muted', text: 'Tổng tiền liên quan' }), h('b', { class: 'num', text: money(total) })) : null)),
+          moneyBox),
+        moneyMore),
       list.length ? h('ul', { class: 'jobs' }, list.map(it => jobCard(it, d, w.show)))
         : h('div', { class: 'card empty' }, ico('search'), h('div', { text: 'Không có việc nào khớp bộ lọc.' }),
           (w.from || w.to) ? h('div', { class: 'small', text: 'Lưu ý: khi chọn khoảng ngày, các bước chưa nhập Ngày sẽ không hiện.' }) : null,

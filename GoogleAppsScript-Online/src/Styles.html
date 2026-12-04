@@ -133,7 +133,10 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 8px; }
 .cust-sum-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
 .cust-sum-cell b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .cust-sum-cell b.debt { color: var(--brand-ink); }
-@media (max-width: 480px) { .cust-sum-grid { grid-template-columns: 1fr; gap: 6px; } .cust-sum-cell { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } }
+.cust-sum-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cust-sum-cell b.in-range { color: var(--good-ink); }
+@media (max-width: 760px) { .cust-sum-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .cust-sum-grid, .cust-sum-grid.four { grid-template-columns: 1fr; gap: 6px; } .cust-sum-cell { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } }
 .chip.toggle { user-select: none; }
 /* Ô tick tự vẽ thay ô gốc của trình duyệt: viền và dấu tick nét ~1.5px, cùng độ mảnh với bộ icon nét. */
 input[type="checkbox"] { -webkit-appearance: none; appearance: none; flex: none; display: inline-grid; place-content: center;
@@ -354,6 +357,11 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 .work-n b { font-size: 26px; color: var(--text); margin-right: 2px; }
 .work-money { text-align: right; }
 .work-money b { font-size: 18px; }
+.work-money .badge { margin-left: 6px; vertical-align: middle; }
+.work-sum .note { margin: 10px 0 0; }
+.work-people { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.work-person { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: baseline; padding: 3px 0; }
+.work-person b { font-variant-numeric: tabular-nums; min-width: 9ch; text-align: right; }
 .dist-row.on { background: var(--brand-soft); }
 .jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .job { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh-1); padding: 12px 14px; cursor: pointer; transition: border-color var(--t-fast), background var(--t-fast); }
