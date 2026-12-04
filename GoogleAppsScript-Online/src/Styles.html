@@ -135,7 +135,23 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 8px; }
 .cust-sum-cell b.debt { color: var(--brand-ink); }
 @media (max-width: 480px) { .cust-sum-grid { grid-template-columns: 1fr; gap: 6px; } .cust-sum-cell { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } }
 .chip.toggle { user-select: none; }
-.chip.toggle input { width: 16px; height: 16px; margin: 0; accent-color: currentColor; cursor: pointer; }
+/* Ô tick tự vẽ thay ô gốc của trình duyệt: viền và dấu tick nét ~1.5px, cùng độ mảnh với bộ icon nét. */
+input[type="checkbox"] { -webkit-appearance: none; appearance: none; flex: none; display: inline-grid; place-content: center;
+  width: 18px; height: 18px; margin: 0; border: 1.5px solid var(--text-3); border-radius: 5px; background: var(--surface); color: inherit;
+  cursor: pointer; transition: background-color var(--t-fast), border-color var(--t-fast); }
+input[type="checkbox"]::before { content: ""; width: 12px; height: 12px; background: var(--on-ink);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.6 6.3 4.9 8.6 9.5 3.7'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.6 6.3 4.9 8.6 9.5 3.7'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0; transform: scale(.6); transition: opacity var(--t-fast), transform var(--t-fast) var(--ease-out); }
+input[type="checkbox"]:checked { background: var(--ink); border-color: var(--ink); }
+input[type="checkbox"]:checked::before { opacity: 1; transform: none; }
+input[type="checkbox"]:disabled { opacity: .45; cursor: not-allowed; }
+input[type="checkbox"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 5px; }
+/* Trong chip: ô đặc theo màu chữ chip, dấu tick lấy màu nền chip nên trông như khoét rỗng, đúng cả nền sáng lẫn tối. */
+.chip.toggle input[type="checkbox"] { width: 16px; height: 16px; border-radius: 4px; background: transparent; }
+.chip.toggle input[type="checkbox"]::before { width: 11px; height: 11px; background: var(--ink); }
+.chip.toggle input[type="checkbox"]:checked { background: currentColor; border-color: currentColor; }
+.chip.toggle input[type="checkbox"]:disabled { opacity: 1; } /* .chip.off đã làm mờ cả chip */
 /* Bảng khách: mỗi khách một hàng; trên điện thoại cuộn ngang trong khung. */
 .tbl-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh-1); -webkit-overflow-scrolling: touch; }
 .cust-table { width: 100%; min-width: 880px; border-collapse: collapse; font-size: 14px; }
