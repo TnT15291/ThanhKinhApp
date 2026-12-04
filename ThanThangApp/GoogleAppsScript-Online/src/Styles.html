@@ -152,6 +152,16 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--focus); outline-
 .chip.toggle input[type="checkbox"]::before { width: 11px; height: 11px; background: var(--ink); }
 .chip.toggle input[type="checkbox"]:checked { background: currentColor; border-color: currentColor; }
 .chip.toggle input[type="checkbox"]:disabled { opacity: 1; } /* .chip.off đã làm mờ cả chip */
+/* Nút chọn tròn cùng bộ: viền 1.5px; khi chọn viền đậm màu chữ + chấm tròn giữa. */
+input[type="radio"] { -webkit-appearance: none; appearance: none; flex: none; display: inline-grid; place-content: center;
+  width: 18px; height: 18px; margin: 0; border: 1.5px solid var(--text-3); border-radius: 50%; background: var(--surface);
+  cursor: pointer; transition: border-color var(--t-fast); }
+input[type="radio"]::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink);
+  transform: scale(0); transition: transform var(--t-fast) var(--ease-out); }
+input[type="radio"]:checked { border-color: var(--ink); }
+input[type="radio"]:checked::before { transform: scale(1); }
+input[type="radio"]:disabled { opacity: .45; cursor: not-allowed; }
+input[type="radio"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 50%; }
 /* Bảng khách: mỗi khách một hàng; trên điện thoại cuộn ngang trong khung. */
 .tbl-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh-1); -webkit-overflow-scrolling: touch; }
 .cust-table { width: 100%; min-width: 880px; border-collapse: collapse; font-size: 14px; }
@@ -373,7 +383,8 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 .pick { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 10px; border-radius: var(--r-sm); cursor: pointer; font-size: 15px; }
 .pick:hover { background: var(--surface-2); }
 .pick.on { background: var(--brand-soft); font-weight: 600; }
-.pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); flex: none; }
+.pick input[type="radio"] { width: 20px; height: 20px; }
+.pick input[type="radio"]::before { width: 9px; height: 9px; }
 .xf-go { min-height: 52px; font-size: 16px; }
 .xf-opts { margin-bottom: 12px; }
 .xf-opts legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
@@ -381,7 +392,6 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 .chip.off { opacity: .55; cursor: not-allowed; }
 .tg-row .e { min-width: 0; }
 .tg-def { display: grid; place-items: center; width: 32px; height: 40px; cursor: pointer; }
-.tg-def input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
 .tg-edit { margin-top: 12px; padding: 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); }
 .tg-chats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .tg-chats > .small { width: 100%; }
