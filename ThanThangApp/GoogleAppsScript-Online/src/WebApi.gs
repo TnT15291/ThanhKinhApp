@@ -9,6 +9,7 @@
  */
 const WEB = Object.freeze({
   users: 'TH_WEB_USERS',          // Document Property: {"email": "viewer|staff|admin"}
+  userWorker: 'TH_WEB_USER_WORKER', // Document Property: {"email": "tên thợ"} – cho "Việc của tôi" ở tab Công việc
   roles: Object.freeze(['viewer', 'staff', 'admin']),
   roleLabel: Object.freeze({ viewer: 'Xem', staff: 'Nhân viên', admin: 'Quản trị' }),
   audit: 'Nhật ký Web App',
@@ -22,7 +23,9 @@ function doGet(e) {
     try { email = webEmail_(); role = webRole_(email); } catch (err) { error = msg_(err); }
     const wantDiag = !!(e && e.parameter && e.parameter.diag === '1');
     const t = HtmlService.createTemplateFromFile('Index');
-    t.boot = webSafeJson_({ email, role, roleLabel: role ? WEB.roleLabel[role] : '', error, diag: (wantDiag || !role) ? webDiag_() : null });
+    let worker = '';
+    try { if (role) worker = webUserWorkers_()[email] || ''; } catch (err) { /* lỗi bộ nhớ thợ không chặn mở trang */ }
+    t.boot = webSafeJson_({ email, role, roleLabel: role ? WEB.roleLabel[role] : '', worker, error, diag: (wantDiag || !role) ? webDiag_() : null });
     return t.evaluate()
       .setTitle(WEB.title)
       .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
@@ -46,6 +49,24 @@ function webUsers_() {
   const out = {};
   for (const [k, v] of Object.entries(m)) if (WEB.roles.includes(v)) out[String(k).toLowerCase()] = v;
   return out;
+}
+// Tên thợ gắn với từng email (tách khỏi TH_WEB_USERS để không đổi định dạng danh sách quyền).
+function webUserWorkers_() {
+  const m = readJson_(WEB.userWorker, {});
+  if (!m || typeof m !== 'object' || Array.isArray(m)) throw Error('Danh sách gắn email – thợ bị lỗi; không tự xóa.');
+  const out = {};
+  for (const [k, v] of Object.entries(m)) { const n = String(v || '').replace(/\s+/g, ' ').trim(); if (n) out[String(k).toLowerCase()] = n.slice(0, 40); }
+  return out;
+}
+function webSaveUserWorkerCore_(p, u) {
+  const email = webCheckEmail_(p.email), users = webUsers_();
+  if (!users[email]) throw Error('Không có người dùng ' + email + '.');
+  const worker = String(p.worker || '').replace(/\s+/g, ' ').trim();
+  if (worker.length > 40 || /[,;\/+&]/.test(worker)) throw Error('Tên thợ không hợp lệ (tối đa 40 ký tự, không dùng , ; / + &).');
+  const m = webUserWorkers_();
+  if (worker) m[email] = worker; else delete m[email];
+  th23Json_(WEB.userWorker, m);
+  return worker ? email + ' → thợ ' + worker + ' ("Việc của tôi" ở tab Công việc).' : 'Đã bỏ gắn thợ cho ' + email + '.';
 }
 function webRole_(email) { const r = webUsers_()[email]; return WEB.roles.includes(r) ? r : null; }
 function webRank_(role) { return WEB.roles.indexOf(role); }
@@ -125,12 +146,12 @@ function webStatus_(ss) {
 // 4. Danh sách lệnh. read: chỉ đọc, không lấy khóa. write: chạy trong run_() và trả về chuỗi kết quả.
 //    run: việc dài không ghi Bảng Tổng Hợp (xuất file, gọi Telegram): không lấy khóa nhưng vẫn ghi nhật ký như write.
 const WEB_ACTIONS = Object.freeze({
-  me:            { role: 'viewer', read: (ss, p, u) => ({ email: u.email, role: u.role, roleLabel: WEB.roleLabel[u.role] }) },
+  me:            { role: 'viewer', read: (ss, p, u) => ({ email: u.email, role: u.role, roleLabel: WEB.roleLabel[u.role], worker: webUserWorkers_()[u.email] || '' }) },
   dashboard:     { role: 'viewer', read: ss => webDashboard_(ss) },
   customer:      { role: 'viewer', read: (ss, p) => webCustomer_(ss, p) },
   status:        { role: 'viewer', read: ss => webStatus_(ss) },
   diag:          { role: 'admin',  read: () => webDiag_() },
-  users:         { role: 'admin',  read: () => Object.entries(webUsers_()).map(([email, role]) => ({ email, role })).sort((a, b) => a.email.localeCompare(b.email)) },
+  users:         { role: 'admin',  read: () => { const wk = webUserWorkers_(); return Object.entries(webUsers_()).map(([email, role]) => ({ email, role, worker: wk[email] || '' })).sort((a, b) => a.email.localeCompare(b.email)); } },
   trashPreview:  { role: 'admin',  read: ss => webTrashPreview_(ss) },
   newCustomerForm: { role: 'staff', read: ss => webNewCustomerForm_(ss) },
   workers:       { role: 'admin',  read: ss => webWorkersRead_(ss) },
@@ -163,6 +184,7 @@ const WEB_ACTIONS = Object.freeze({
   trashConfirm:  { role: 'admin', write: (ss, p) => webTrashConfirm_(ss, p) },
   saveUser:      { role: 'admin', write: (ss, p, u) => webSaveUserCore_(p, u) },
   removeUser:    { role: 'admin', write: (ss, p, u) => webRemoveUserCore_(p, u) },
+  saveUserWorker: { role: 'admin', write: (ss, p, u) => webSaveUserWorkerCore_(p, u) },
   saveWorkers:   { role: 'admin', write: (ss, p, u, c) => webWorkersSaveCore_(ss, p, c) },
   tgSave:        { role: 'admin', write: (ss, p, u, c) => tgSaveCore_(p, c) }
 });
@@ -268,5 +290,6 @@ function webRemoveUserCore_(p, u) {
   if (!users[email]) return 'Không có người dùng ' + email + '.';
   delete users[email];
   webSaveUsers_(users);
+  const wk = webUserWorkers_(); if (wk[email]) { delete wk[email]; th23Json_(WEB.userWorker, wk); }
   return 'Đã gỡ quyền Web App của ' + email + '. Quyền Drive không thay đổi.';
 }
