@@ -1,0 +1,72 @@
+rules_version = '2';
+// Quyền truy cập Firestore. Đây là ranh giới bảo mật thật: giao diện chỉ ẩn nút, còn rules mới chặn.
+// Vai trò nằm ở users/{email viết thường}: viewer (xem), staff (sửa khách), admin (sửa cả cấu hình, người dùng).
+// Test: npm run test:rules (cần Java + Firebase CLI).
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function email() {
+      return request.auth.token.email.lower();
+    }
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function userPath() {
+      return /databases/$(db)/documents/users/$(email());
+    }
+    function role() {
+      return signedIn() && exists(userPath()) ? get(userPath()).data.role : '';
+    }
+    function isViewer() { return role() in ['viewer', 'staff', 'admin']; }
+    function isStaff() { return role() in ['staff', 'admin']; }
+    function isAdmin() { return role() == 'admin'; }
+
+    match /users/{userEmail} {
+      allow read: if signedIn() && (userEmail == email() || isAdmin());
+      allow write: if isAdmin()
+        && (request.resource == null || request.resource.data.role in ['viewer', 'staff', 'admin']);
+    }
+
+    match /config/{id} {
+      allow read: if isViewer();
+      allow write: if isAdmin();
+    }
+
+    // Mỗi lần ghi khách phải: tăng version đúng 1, ghi đúng người/giờ, và kèm dòng nhật ký auditLog/{id}_v{version}.
+    match /customers/{id} {
+      function stamped() {
+        return request.resource.data.updatedBy == email()
+          && request.resource.data.updatedAt == request.time;
+      }
+      function audited() {
+        return existsAfter(/databases/$(db)/documents/auditLog/$(id + '_v' + string(request.resource.data.version)));
+      }
+      function validName() {
+        return request.resource.data.info.name is string && request.resource.data.info.name.size() > 0;
+      }
+
+      allow read: if isViewer();
+      allow create: if isStaff() && validName() && stamped() && audited()
+        && request.resource.data.version == 1
+        && request.resource.data.createdBy == email()
+        && request.resource.data.createdAt == request.time;
+      allow update: if isStaff() && validName() && stamped() && audited()
+        && request.resource.data.version == resource.data.version + 1
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false; // ẩn khách bằng archived = true, không xóa
+    }
+
+    // Nhật ký chỉ thêm, không sửa, không xóa. Phải khớp đúng version mới của khách trong cùng lần ghi.
+    match /auditLog/{logId} {
+      allow read: if isAdmin();
+      allow create: if isStaff()
+        && request.resource.data.by == email()
+        && request.resource.data.at == request.time
+        && logId == request.resource.data.customerId + '_v' + string(request.resource.data.version)
+        && getAfter(/databases/$(db)/documents/customers/$(request.resource.data.customerId)).data.version
+           == request.resource.data.version;
+      allow update, delete: if false;
+    }
+  }
+}
