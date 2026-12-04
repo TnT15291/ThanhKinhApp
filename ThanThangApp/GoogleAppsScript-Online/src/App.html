@@ -317,7 +317,7 @@
   // Mỗi khách một hàng; bấm (hoặc Enter/Space khi đang chọn) để mở chi tiết.
   function custRow(c, d) {
     const p = splitName(c.name), pct = isNum(c.total) && c.total > 0 && isNum(c.paid) ? Math.max(0, Math.min(100, c.paid / c.total * 100)) : null;
-    const open = () => openCustomer(c.id);
+    const open = () => openCustomer(c.id), badges = custBadges(c).filter(Boolean);
     return h('tr', { class: 'cust', 'data-id': c.id, tabindex: '0', 'aria-label': 'Mở chi tiết khách ' + (S.hideName ? (c.stt || '') : (p.name || '')),
       onclick: open, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } },
       h('td', { class: 'c-stt num', text: c.stt || '' }),
@@ -325,10 +325,10 @@
       h('td', { class: 'c-addr', text: p.addr || '—' }),
       h('td', { class: 'c-stage' }, h('div', { text: stageText(c, d) }),
         pct !== null ? h('div', { class: 'progress', role: 'img', 'aria-label': 'Đã thanh toán ' + Math.round(pct) + '%' }, h('div', { style: 'width:' + pct + '%' })) : null),
-      h('td', { class: 'c-badges' }, h('div', { class: 'badges' }, custBadges(c))),
-      h('td', { class: 'c-money num', text: money(c.total) }),
-      h('td', { class: 'c-money num', text: money(c.paid) }),
-      h('td', { class: 'c-money num' + (c.debt > 0 ? ' debt' : ''), text: isNum(c.debt) ? money(c.debt) : (c.debtText || '—') }));
+      h('td', { class: 'c-badges' + (badges.length ? '' : ' none') }, h('div', { class: 'badges' }, badges)),
+      h('td', { class: 'c-money c-total num', text: money(c.total) }),
+      h('td', { class: 'c-money c-paid num', text: money(c.paid) }),
+      h('td', { class: 'c-money c-debt num' + (c.debt > 0 ? ' debt' : ''), 'data-label': 'Còn nợ', text: isNum(c.debt) ? money(c.debt) : (c.debtText || '—') }));
   }
   function custTable(items, d) {
     const th = (t, cls) => h('th', { scope: 'col', class: cls || null, text: t });
@@ -482,7 +482,8 @@
       let saved = null; try { saved = localStorage.getItem(WORK_WORKER_KEY); } catch (e) { /* iframe chặn lưu */ }
       let worker = saved === null ? (BOOT.worker ? ME : '') : saved;
       if (worker === ME && !BOOT.worker) worker = '';
-      S.work = { from: wk[0], to: wk[1], kind: 'todo', worker, pay: false, cal: null };
+      // open: khung chọn ngày / thợ; điện thoại mặc định thu gọn thành một dòng tóm tắt (giống Bộ lọc ở Bảng TH).
+      S.work = { from: wk[0], to: wk[1], kind: 'todo', worker, pay: false, cal: null, open: window.innerWidth >= 900 };
     }
     return S.work;
   }
@@ -576,25 +577,28 @@
       : h('span', { class: 'badge', text: st || 'Chưa làm' });
     return [main, it.overdue ? h('span', { class: 'badge critical' }, ico('alert'), 'Quá hạn') : null];
   }
-  function jobCard(it, d) {
+  // Thẻ việc gọn: khách / tên bước / một dòng (trạng thái · người · tiền · ngày) / ghi chú nếu có.
+  // Trạng thái chỉ hiện ở nhãn màu. Ngày đã có ở tiêu đề nhóm nên chỉ hiện khi tiêu đề không phải là ngày
+  // (nhóm Quá hạn, hoặc ô Ngày không đọc được là ngày). Tiền: bước thu tiền luôn hiện (trống = 0 đ),
+  // bước khác chỉ hiện khi đã ghi tiền.
+  function jobCard(it, d, showDate) {
     const c = it.c, p = splitName(c.name);
     const who = S.hideName ? 'Khách số ' + (c.stt || '?') : (p.name || '(Chưa có tên)');
-    const vals = [];
-    const add = (i, label, text) => { vals.push(h('span', { text: label }), h('span', { class: i === 1 ? 'num' : null, text: text })); };
-    add(0, 'Ngày', it.date ? vnDate(it.date) : (String(it.s[0] || '') || '—'));
-    add(1, 'Tiền liên quan', money(it.money));
-    add(2, 'Người phụ trách', String(it.s[2] || '') || '—');
-    add(3, 'Trạng thái', String(it.s[3] || '') || 'Chưa làm');
-    add(4, 'Ghi chú', String(it.s[4] || '') || '—');
+    const person = String(it.s[2] || '').trim(), noteText = String(it.s[4] || '').trim();
+    const dateText = it.date ? (showDate ? vnDate(it.date) : '') : String(it.s[0] || '').trim();
+    const pay = isPayStep(d.steps[it.j]);
     const open = () => openCustomer(c.id);
     return h('li', { class: 'job' + (it.overdue ? ' overdue' : ''), tabindex: '0', 'data-id': c.id, 'aria-label': 'Mở chi tiết khách ' + who + ', Bước ' + (it.j + 1),
       onclick: open, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } },
-      h('div', { class: 'job-top' },
-        h('span', { class: 'job-step', text: 'B' + (it.j + 1) }),
-        h('div', { class: 'job-who' }, h('b', { text: who }), !S.hideName && p.addr ? h('span', { class: 'small muted', text: p.addr }) : null),
-        h('div', { class: 'badges' }, statusBadge(it))),
-      h('div', { class: 'small muted job-desc', text: d.steps[it.j] || '' }),
-      vals.length ? h('div', { class: 'job-vals' }, vals) : null);
+      h('span', { class: 'job-step', text: 'B' + (it.j + 1) }),
+      h('div', { class: 'job-body' },
+        h('div', { class: 'job-who' }, h('b', { text: who }), !S.hideName && p.addr ? h('span', { class: 'muted', text: ' · ' + p.addr }) : null),
+        h('div', { class: 'small muted job-desc', text: d.steps[it.j] || '' }),
+        h('div', { class: 'job-meta' }, statusBadge(it),
+          h('span', { class: 'job-m' + (person ? '' : ' muted') }, ico('user'), person || 'Chưa giao'),
+          pay || it.money ? h('span', { class: 'job-m num' + (it.money ? ' money' : '') }, ico('tag'), money(it.money)) : null,
+          dateText ? h('span', { class: 'job-m num' }, ico('calendar'), dateText) : null),
+        noteText ? h('div', { class: 'job-note', text: noteText }) : null));
   }
   function viewWork() {
     const d = S.dash;
@@ -640,8 +644,15 @@
         + ' – số này đang được tính vào "Đã thanh toán". Chỉ ghi Tiền liên quan khi đã nhận tiền.');
     }
 
+    // Dòng tóm tắt bộ lọc: bấm để mở / thu khung chọn ngày, thợ, bước thu tiền.
+    const sumText = rangeText(w) + ' · ' + (w.worker ? workerText(w) : 'Tất cả thợ') + (w.pay ? ' · Bước thu tiền' : '');
+    const toggle = h('button', { type: 'button', class: 'work-toggle', 'aria-expanded': w.open ? 'true' : 'false', 'aria-controls': 'workFilters',
+      onclick: () => { w.open = !w.open; if (!w.open) w.cal = null; render(); } },
+      ico('filter'), h('span', { class: 'num', text: sumText }), h('span', { class: 'work-toggle-act', text: w.open ? 'Thu gọn' : 'Đổi' }), ico('chevDown'));
+    const panel = w.open ? h('div', { id: 'workFilters', class: 'work-panel' }, dates, w.cal ? calendar(w) : null, h('div', { class: 'row' }, worker), show) : null;
+
     return h('div', null,
-      h('div', { class: 'work-filters' }, dates, w.cal ? calendar(w) : null, h('div', { class: 'row' }, worker), kinds, show),
+      h('div', { class: 'work-filters' + (w.open ? ' open' : '') }, toggle, panel, kinds),
       h('div', { class: 'card work-sum' },
         h('div', { class: 'small muted', text: kindLabel + (w.worker ? ' · ' + workerText(w) : '') + (w.pay ? ' · Bước thu tiền' : '') + ' · ' + rangeText(w) }),
         h('div', { class: 'work-sum-top' },
@@ -650,7 +661,7 @@
         moneyMore),
       list.length ? groupWork(list, today, w.kind === 'done').map(g => h('section', { class: 'work-day', 'aria-label': g.label + ': ' + g.items.length + ' việc' },
           h('h3', { class: 'work-day-h' + (g.late ? ' late' : '') + (g.today ? ' today' : '') }, g.late ? ico('alert') : null, h('span', { text: g.label }), h('span', { class: 'muted num', text: g.items.length + ' việc' })),
-          h('ul', { class: 'jobs' }, g.items.map(it => jobCard(it, d)))))
+          h('ul', { class: 'jobs' }, g.items.map(it => jobCard(it, d, !!g.late)))))
         : h('div', { class: 'card empty' }, ico('search'), h('div', { text: 'Không có việc nào khớp bộ lọc.' }),
           (w.from || w.to) ? h('div', { class: 'small', text: 'Lưu ý: khi chọn khoảng ngày, các bước chưa nhập Ngày sẽ không hiện.' }) : null,
           (w.from || w.to) ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc ngày', onclick: () => { w.from = ''; w.to = ''; w.cal = null; render(); } }) : null,
