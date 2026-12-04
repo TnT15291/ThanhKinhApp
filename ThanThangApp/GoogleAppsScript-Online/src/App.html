@@ -1201,8 +1201,7 @@
   const CMDS = [
     { group: 'Đồng bộ dữ liệu', items: [
       { a: 'sync', label: 'Đồng bộ toàn bộ dữ liệu', role: 'staff', desc: 'Đọc lại mọi file khách và cập nhật Bảng Tổng Hợp.' },
-      { a: 'scan', label: 'Quét khách hàng mới', role: 'staff', desc: 'Tìm file khách mới trong thư mục chung.' },
-      { a: 'upgradeScan', label: 'Nâng cấp & Quét khách hàng cũ', role: 'admin', confirm: 'Nâng cấp cấu trúc các file khách chưa đạt chuẩn theo File Mẫu, rồi quét lại toàn bộ thư mục. Tiếp tục?' } ] },
+      { a: 'scan', label: 'Quét khách hàng mới', role: 'staff', desc: 'Tìm file khách mới trong thư mục chung.' } ] },
     { group: 'Hiển thị trên Bảng Tổng Hợp', items: [
       { a: 'collapse', label: 'Thu gọn tất cả nhóm khách', role: 'admin' },
       { a: 'expand', label: 'Mở rộng tất cả nhóm khách', role: 'admin' },
@@ -1211,10 +1210,14 @@
     { group: 'Đồng bộ tự động', items: [
       { a: 'autoOn', label: 'Bật đồng bộ tự động 5 phút', role: 'admin', desc: 'Trigger được tạo dưới tài khoản của bạn.' },
       { a: 'autoOff', label: 'Tắt đồng bộ tự động', role: 'admin' } ] },
-    { group: 'Bảo trì', items: [
-      { a: 'dropdown', label: 'Đồng bộ Dropdown quy trình', role: 'admin', confirm: 'Chép danh sách chọn (hàng 7–8) từ File Mẫu sang mọi file khách. Tiếp tục?' },
-      { a: 'repairFinance', label: 'Chuẩn hóa tài chính File Mẫu và khách', role: 'admin', confirm: 'Sửa lại công thức tài chính trên File Mẫu và mọi file khách. Tiếp tục?' },
-      { a: 'checkStructure', label: 'Kiểm tra file lệch cấu trúc', role: 'admin', confirm: 'Bạn đã kiểm tra dữ liệu từng bước ở các file từng lỗi? Chỉ xóa dấu lỗi của file có cấu trúc khớp.' } ] }
+    // Khu nguy hiểm: các lệnh SỬA nhiều file khách cùng lúc – tách riêng, viền cảnh báo, nút đỏ, luôn hỏi lại trước khi chạy.
+    { group: 'Bảo trì – sửa hàng loạt file', danger: true,
+      intro: 'Các lệnh dưới đây sửa trực tiếp File Mẫu và nhiều file khách cùng lúc, không hoàn tác được bằng Web App. Chỉ chạy khi biết rõ cần sửa gì.',
+      items: [
+      { a: 'upgradeScan', label: 'Nâng cấp & Quét khách hàng cũ', role: 'admin', desc: 'Sửa cấu trúc các file khách chưa đạt chuẩn theo File Mẫu, rồi quét lại thư mục.', confirm: 'Nâng cấp cấu trúc các file khách chưa đạt chuẩn theo File Mẫu, rồi quét lại toàn bộ thư mục. Tiếp tục?' },
+      { a: 'dropdown', label: 'Đồng bộ Dropdown quy trình', role: 'admin', desc: 'Chép danh sách chọn (hàng 7–8) từ File Mẫu sang mọi file khách.', confirm: 'Chép danh sách chọn (hàng 7–8) từ File Mẫu sang mọi file khách. Tiếp tục?' },
+      { a: 'repairFinance', label: 'Chuẩn hóa tài chính File Mẫu và khách', role: 'admin', desc: 'Ghi lại công thức tài chính trên File Mẫu và mọi file khách.', confirm: 'Sửa lại công thức tài chính trên File Mẫu và mọi file khách. Tiếp tục?' },
+      { a: 'checkStructure', label: 'Kiểm tra file lệch cấu trúc', role: 'admin', desc: 'Xóa dấu lỗi của các file đã có cấu trúc khớp File Mẫu.', confirm: 'Bạn đã kiểm tra dữ liệu từng bước ở các file từng lỗi? Chỉ xóa dấu lỗi của file có cấu trúc khớp.' } ] }
   ];
   async function runCmd(a, label, payload, after) {
     if (S.running) { toast('Đang chạy "' + S.running + '". Chờ xong rồi chạy lệnh khác.', true); return null; }
@@ -1237,11 +1240,14 @@
       S.running = ''; render();
     }
   }
-  function cmdButton(c) {
+  function cmdButton(c, danger) {
     const running = S.running === c.label;
     return h('div', null,
-      h('button', { class: 'btn block' + (c.a === 'sync' ? ' primary' : ''), type: 'button', disabled: !!S.running, text: running ? 'Đang chạy… (có thể vài phút)' : c.label,
-        onclick: async () => { if (c.confirm && !(await ask(c.label, c.confirm))) return; runCmd(c.a, c.label); } }),
+      h('button', { class: 'btn block' + (c.a === 'sync' ? ' primary' : danger ? ' danger' : ''), type: 'button', disabled: !!S.running, text: running ? 'Đang chạy… (có thể vài phút)' : c.label,
+        onclick: async () => {
+          if (c.confirm && !(await ask(c.label, c.confirm, danger ? { danger: true, ok: 'Chạy lệnh' } : null))) return;
+          runCmd(c.a, c.label);
+        } }),
       c.desc ? h('div', { class: 'small muted', style: 'margin:4px 2px 0', text: c.desc }) : null);
   }
   function logCard() {
@@ -1259,7 +1265,12 @@
       logCard(),
       CMDS.map(g => {
         const items = g.items.filter(c => can(c.role));
-        return items.length ? [h('h2', { text: g.group }), h('div', { class: 'card' }, h('div', { class: 'btns' }, items.map(cmdButton)))] : null;
+        if (!items.length) return null;
+        if (!g.danger) return [h('h2', { text: g.group }), h('div', { class: 'card' }, h('div', { class: 'btns' }, items.map(c => cmdButton(c))))];
+        return [h('h2', { class: 'danger-h' }, h('span', null, ico('alert'), g.group)),
+          h('div', { class: 'card danger-zone', role: 'group', 'aria-label': g.group },
+            h('p', { class: 'small danger-intro', text: g.intro }),
+            h('div', { class: 'btns' }, items.map(c => cmdButton(c, true))))];
       }),
       h('p', { class: 'small muted', text: 'Lệnh chạy chung khóa với menu, sheet "Thao tác điện thoại" và đồng bộ 5 phút: nếu hệ thống đang bận, thử lại sau ít phút.' }));
   }
