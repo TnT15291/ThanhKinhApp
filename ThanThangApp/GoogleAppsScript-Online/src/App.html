@@ -23,7 +23,7 @@
   const PARAMS = ['Ngày', 'Tiền liên quan', 'Người phụ trách', 'Trạng thái công việc', 'Ghi chú riêng'];
   const S = {
     tab: 'overview', dash: null, dashError: '', loading: false,
-    q: '', filter: 'all', stepFilter: null, sort: 'stt',
+    q: '', filter: 'all', stepFilter: null, sort: 'stt', sys: 'cmd', // sys: tab con của Hệ thống
     hideName: (() => { try { return localStorage.getItem('tt.hideName') === '1'; } catch (e) { return false; } })(),
     running: '', log: [], users: null, trash: null, diag: BOOT.diag || null,
     workers: null, // Cài đặt → danh sách thợ: {loading} | {error} | {data:{list, same, template, files}, draft[]}
@@ -52,6 +52,7 @@
     overview: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
     customers: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     commands: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+    system: '<path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/>',
     settings: '<path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/>',
     back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
     alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
@@ -155,10 +156,15 @@
     { id: 'work', label: 'Công việc', role: 'viewer' },
     { id: 'board', label: 'Bảng TH', role: 'viewer' },
     { id: 'customers', label: 'Khách hàng', role: 'viewer' },
-    { id: 'commands', label: 'Lệnh', role: 'staff' },
-    { id: 'settings', label: 'Cài đặt', role: 'admin' }
+    { id: 'system', label: 'Hệ thống', role: 'staff' } // Lệnh + Cài đặt (Cài đặt chỉ quản trị) – xem viewSystem()
   ];
-  function go(tab) { S.tab = tab; render(); window.scrollTo(0, 0); if (tab === 'settings') { if (!S.users) loadUsers(); if (!S.workers || S.workers.error) loadWorkers(); if (window.TTX) TTX.loadTelegram(); } }
+  // Tab con của Hệ thống: 'cmd' (Lệnh) | 'set' (Cài đặt, chỉ quản trị).
+  const inSettings = () => S.tab === 'system' && S.sys === 'set' && can('admin');
+  function go(tab, sub) {
+    S.tab = tab; if (sub) S.sys = sub;
+    render(); window.scrollTo(0, 0);
+    if (inSettings()) { if (!S.users) loadUsers(); if (!S.workers || S.workers.error) loadWorkers(); if (window.TTX) TTX.loadTelegram(); }
+  }
   function render() {
     $tabs.replaceChildren(...(BOOT.role ? TABS.filter(t => can(t.role)).map(t =>
       h('button', { type: 'button', class: S.tab === t.id ? 'on' : '', onclick: () => go(t.id), 'aria-current': S.tab === t.id ? 'page' : null },
@@ -168,8 +174,7 @@
     else if (S.tab === 'customers') v = viewCustomers();
     else if (S.tab === 'work') v = viewWork();
     else if (S.tab === 'board') v = viewBoard();
-    else if (S.tab === 'commands') v = viewCommands();
-    else if (S.tab === 'settings') v = viewSettings();
+    else if (S.tab === 'system') v = viewSystem();
     else v = viewOverview();
     $view.replaceChildren(v);
   }
@@ -178,7 +183,7 @@
       h('div', { class: 'card empty' },
         ico('lock'),
         h('h3', { text: 'Chưa có quyền truy cập' }),
-        h('p', { class: 'muted', style: 'margin:0;max-width:46ch', text: 'Tài khoản ' + (BOOT.email || '(không đọc được email)') + ' chưa được cấp quyền dùng Web App. Nhờ quản trị thêm email này trong mục Cài đặt.' })),
+        h('p', { class: 'muted', style: 'margin:0;max-width:46ch', text: 'Tài khoản ' + (BOOT.email || '(không đọc được email)') + ' chưa được cấp quyền dùng Web App. Nhờ quản trị thêm email này trong Hệ thống → Cài đặt.' })),
       BOOT.error ? note('err', BOOT.error) : null,
       S.diag ? diagCard(S.diag) : null);
   }
@@ -206,7 +211,7 @@
   function statusCard(st) {
     if (!st) return null;
     const warns = [];
-    if (st.pending) warns.push(st.pending === true ? 'Có giao dịch loại khách chưa hoàn tất – quản trị cần chạy phục hồi (Cài đặt → Loại khách đã xóa).' : String(st.pending));
+    if (st.pending) warns.push(st.pending === true ? 'Có giao dịch loại khách chưa hoàn tất – quản trị cần chạy phục hồi (Hệ thống → Cài đặt → Loại khách đã xóa).' : String(st.pending));
     if (st.syncUnfinished) warns.push('Chu kỳ đồng bộ chưa xong – lần chạy sau sẽ tiếp tục.');
     if (st.scanUnfinished) warns.push('Phiên quét khách chưa xong – chạy lại lệnh quét để xử lý tiếp.');
     return h('div', { class: 'card' },
@@ -1207,7 +1212,7 @@
   // ---------- Cài đặt (quản trị) ----------
   async function loadUsers() {
     try { const r = await api('users'); S.users = r.data; } catch (e) { S.users = []; toast(e.message, true); }
-    if (S.tab === 'settings') render();
+    if (inSettings()) render();
   }
   function usersCard() {
     const email = h('input', { class: 'search', type: 'email', placeholder: 'email@gmail.com', autocomplete: 'off' });
@@ -1232,10 +1237,10 @@
   // Danh sách thợ / người phụ trách: đọc từ ô chọn hàng 7 của File Mẫu; lưu thì ghi File Mẫu rồi chép sang mọi file khách.
   async function loadWorkers() {
     S.workers = { loading: true };
-    if (S.tab === 'settings') render();
+    if (inSettings()) render();
     try { const r = await api('workers'); S.workers = { data: r.data, draft: r.data.list.slice() }; }
     catch (e) { S.workers = { error: e.message }; }
-    if (S.tab === 'settings') render();
+    if (inSettings()) render();
   }
   function workersCard() {
     const W = S.workers, title = h('h3', { text: 'Danh sách thợ / người phụ trách' });
@@ -1268,7 +1273,7 @@
       if (r || (S.log[0] && /^XUNG ĐỘT/.test(S.log[0].msg))) loadWorkers();
     } }, S.running === 'Lưu danh sách thợ' ? 'Đang lưu… (có thể vài phút)' : 'Lưu & cập nhật mọi file');
     return h('div', { class: 'card' }, title,
-      h('p', { class: 'small muted', text: 'Đây là danh sách ô chọn "Người phụ trách" ở File Mẫu (' + x.template + '). Lưu sẽ cập nhật File Mẫu và mọi file khách; màn hình Công việc dùng danh sách này để lọc thợ.' }),
+      h('p', { class: 'small muted', text: 'Đây là danh sách ô chọn "Người phụ trách" ở File Mẫu (' + x.template + '). Lưu sẽ cập nhật File Mẫu và mọi file khách; tab Bảng TH dùng danh sách này để lọc thợ.' }),
       x.same ? null : note('warn', 'Các bước trên File Mẫu đang có danh sách khác nhau; lưu sẽ đưa tất cả về danh sách dưới đây.'),
       rows.length ? rows : h('p', { class: 'small muted', text: 'Danh sách trống.' }),
       h('div', { class: 'row', style: 'margin-top:10px' }, name, add),
@@ -1337,6 +1342,15 @@
   function diagCard(dg) {
     return h('div', { class: 'card' }, h('h3', { text: 'Chẩn đoán môi trường' }),
       h('table', { class: 'tbl' }, Object.keys(dg).map(k => h('tr', null, h('th', { text: k }), h('td', { text: String(dg[k]) })))));
+  }
+  // Hệ thống = Lệnh (nhân viên trở lên) + Cài đặt (quản trị). Nhân viên chỉ thấy Lệnh, không có thanh tab con.
+  function viewSystem() {
+    if (!can('admin')) return viewCommands();
+    const sub = S.sys === 'set' ? 'set' : 'cmd';
+    const tabs = h('div', { class: 'seg sys-tabs', role: 'tablist', 'aria-label': 'Hệ thống' }, [['cmd', 'Lệnh', 'commands'], ['set', 'Cài đặt', 'settings']].map(([k, t, i]) =>
+      h('button', { type: 'button', role: 'tab', id: 'sys-' + k, 'aria-selected': sub === k ? 'true' : 'false', 'aria-controls': 'sys-panel', class: sub === k ? 'on' : '',
+        onclick: () => { if (sub !== k) go('system', k); } }, ico(i), h('span', { text: t }))));
+    return h('div', null, tabs, h('div', { id: 'sys-panel', role: 'tabpanel', 'aria-labelledby': 'sys-' + sub }, sub === 'set' ? viewSettings() : viewCommands()));
   }
   function viewSettings() {
     return h('div', null,
