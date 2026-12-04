@@ -187,6 +187,27 @@ input[type="radio"]:focus-visible { outline: 2px solid var(--focus); outline-off
 .progress { height: 6px; background: var(--bar-track); border-radius: 4px; margin-top: 10px; overflow: hidden; }
 .c-stage .progress { margin-top: 6px; max-width: 160px; }
 .progress > div { height: 100%; background: var(--bar); border-radius: 0 4px 4px 0; }
+/* Điện thoại: mỗi khách thành một thẻ (STT | tên, địa chỉ, tiến độ, nhãn | còn nợ) thay vì bảng cuộn ngang.
+   Giá trị và Đã TT ẩn (thanh tiến độ = % đã thu); Còn nợ chỉ hiện khi > 0. */
+@media (max-width: 900px) {
+  .tbl-wrap { overflow: visible; background: none; border: 0; box-shadow: none; }
+  .cust-table, .cust-table tbody { display: grid; gap: 8px; min-width: 0; }
+  .cust-table thead { display: none; }
+  .cust-table tr.cust { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px;
+    grid-template-areas: "stt name debt" "stt addr debt" "stt stage stage" "stt badges badges";
+    padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh-1); }
+  .cust-table tr.cust:focus-visible { border-radius: var(--r); }
+  .cust-table td { display: block; padding: 0; border: 0; min-width: 0; }
+  .cust-table .c-stt { grid-area: stt; width: auto; min-width: 20px; }
+  .cust-table .c-name { grid-area: name; }
+  .cust-table .c-addr { grid-area: addr; font-size: 13px; }
+  .cust-table .c-stage { grid-area: stage; margin-top: 6px; }
+  .cust-table .c-badges { grid-area: badges; margin-top: 6px; }
+  .cust-table .c-badges.none, .cust-table .c-total, .cust-table .c-paid, .cust-table .c-debt:not(.debt) { display: none; }
+  .cust-table .c-debt { grid-area: debt; text-align: right; }
+  .cust-table .c-debt::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 500; color: var(--text-3); }
+  .cust-table.hide-name .c-addr { grid-area: name; font-size: 14px; font-weight: 600; color: var(--text); }
+}
 
 /* Nút & biểu mẫu */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 16px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; font-weight: 600; font-size: 14px; color: var(--text); text-decoration: none; transition: background var(--t-fast), border-color var(--t-fast), opacity var(--t-fast); }
@@ -316,12 +337,12 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 .kv.small { font-size: 13px; margin-top: 4px; }
 
 /* Công việc: bộ lọc ngày / loại việc / thợ / bước, danh sách việc */
-.work-filters { display: grid; gap: 10px; margin-bottom: 12px; }
+.work-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; }
 .work-filters .row > .field { margin-bottom: 0; }
 .work-filters .chips { margin-bottom: 0; }
 .date-row { flex-wrap: nowrap; }
 .date-row > .field { flex: 1 1 0; min-width: 0; margin-bottom: 0; }
-.date-box { position: relative; }
+.date-box { position: relative; min-width: 0; }
 .date-btn { justify-content: flex-start; width: 100%; font-size: 15px; font-weight: 600; padding-right: 40px; }
 .date-btn > span.num { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .date-btn > span.muted { font-weight: 500; }
@@ -329,6 +350,8 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 .date-clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-3); display: grid; place-items: center; cursor: pointer; }
 .date-clear:hover { background: var(--surface-2); color: var(--text); }
 .date-clear .ico { width: 16px; height: 16px; }
+@media (max-width: 380px) { .date-btn { padding-left: 10px; padding-right: 34px; gap: 6px; font-size: 14px; } .date-clear { width: 32px; } }
+@media (max-width: 340px) { .date-btn > .ico { display: none; } }
 .cal { margin: 0; max-width: 420px; }
 /* Ô ngày trong biểu mẫu: nút lịch nằm trong ô, lịch bung ngay bên dưới */
 .date-wrap { position: relative; }
@@ -363,7 +386,7 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 .work-person { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: baseline; padding: 3px 0; }
 .work-person b { font-variant-numeric: tabular-nums; min-width: 9ch; text-align: right; }
 .dist-row.on { background: var(--brand-soft); }
-.work-filters > .row > .field { flex: 1 1 220px; max-width: 360px; margin-bottom: 0; }
+.work-panel > .row > .field { flex: 1 1 220px; max-width: 360px; margin-bottom: 0; }
 .work-day { margin-bottom: 16px; }
 .work-day-h { display: flex; align-items: center; gap: 8px; margin: 0 2px 8px; font-size: 14px; }
 .work-day-h .muted { font-weight: 500; font-size: 12px; margin-left: auto; }
@@ -371,27 +394,35 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 .work-day-h.late { color: var(--critical-ink); }
 .work-day-h .ico { width: 16px; height: 16px; }
 .jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.job { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh-1); padding: 12px 14px; cursor: pointer; transition: border-color var(--t-fast), background var(--t-fast); }
+.job { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh-1); padding: 10px 12px; cursor: pointer; transition: border-color var(--t-fast), background var(--t-fast); }
 .job:hover { border-color: var(--line-strong); }
 .job.overdue { border-left: 4px solid var(--critical); }
-.job-top { display: flex; gap: 10px; align-items: flex-start; }
-.job-step { flex: none; min-width: 34px; height: 28px; padding: 0 6px; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--line); display: grid; place-items: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.job-who { flex: 1; min-width: 0; display: grid; }
-.job-who b { font-weight: 600; overflow-wrap: anywhere; }
-.job .badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
-.job-desc { margin: 6px 0 0 44px; }
-.job-vals { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; font-size: 13px; margin: 8px 0 0 44px; }
-.job-vals span:nth-child(odd) { color: var(--text-3); }
-.job-vals span:nth-child(even) { overflow-wrap: anywhere; }
-@media (max-width: 480px) {
-  .job-top { flex-wrap: wrap; }
-  .job .badges { width: 100%; justify-content: flex-start; padding-left: 44px; }
-}
-@media (min-width: 1024px) { .jobs { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); align-items: start; } .work-filters { grid-template-columns: minmax(360px, 1fr) minmax(320px, 1fr); align-items: end; }
-  .work-filters > .date-row { grid-column: 1; grid-row: 1; }
-  .work-filters > .seg { grid-column: 2; grid-row: 1; }
-  .work-filters > .cal { grid-column: 1; grid-row: 2; align-self: start; }
-  .work-filters > .row:not(.date-row), .work-filters > .chips { grid-column: 1 / -1; } }
+.job-step { min-width: 34px; height: 28px; padding: 0 6px; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--line); display: grid; place-items: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.job-body { min-width: 0; }
+.job-who { overflow-wrap: anywhere; line-height: 1.35; }
+.job-who b { font-weight: 600; }
+.job-desc { margin-top: 1px; }
+.job-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; font-size: 13px; color: var(--text-2); }
+.job-meta .badge + .badge { margin-left: -8px; }
+.job-m { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.job-m .ico { width: 14px; height: 14px; color: var(--text-3); }
+.job-m.money { color: var(--text); font-weight: 600; }
+.job-note { margin-top: 6px; padding: 4px 8px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; white-space: pre-wrap; }
+/* Dòng tóm tắt bộ lọc Công việc (bấm để mở khung chọn ngày / thợ) */
+.work-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.work-toggle:hover { background: var(--surface-2); }
+.work-toggle > span.num { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.work-toggle-act { font-size: 13px; font-weight: 500; color: var(--text-3); }
+.work-toggle .ico { width: 16px; height: 16px; flex: none; color: var(--text-2); transition: transform var(--t-fast); }
+.work-toggle[aria-expanded="true"] .ico:last-child { transform: rotate(180deg); }
+.work-panel { display: grid; gap: 10px; min-width: 0; }
+@media (min-width: 1024px) { .jobs { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); align-items: start; }
+  .work-filters { grid-template-columns: minmax(360px, 1fr) minmax(320px, 1fr); }
+  .work-filters > * { min-width: 0; }
+  .work-filters > .work-toggle { grid-column: 1 / -1; }
+  .work-filters.open > .work-panel { grid-column: 1; grid-row: 2; }
+  .work-filters.open > .seg { grid-column: 2; grid-row: 2; align-self: start; }
+  .work-filters:not(.open) > .seg { grid-column: 1; } }
 
 /* Xuất & gửi Telegram, Cài đặt → Telegram */
 .pick-list { display: grid; gap: 2px; padding: 8px; }
