@@ -54,6 +54,8 @@
   const fmtText = f => FMT.filter(([k]) => f[k] && (k !== 'img' || IMG_READY)).map(([, t]) => t).join(' + ') || '(chưa chọn)';
   const sendable = f => { const x = Object.assign({}, f); if (!IMG_READY) x.img = false; return x; };
   const anyFmt = f => !!(f.pdf || f.xlsx || (IMG_READY && f.img));
+  // Nhóm mặc định của một sheet: nhóm đặt riêng cho tên sheet đó (Cài đặt), không có thì nhóm mặc định chung.
+  const sheetDef = (tg, name) => (tg.sheetDefs && tg.sheetDefs[name]) || tg.def || '';
 
   // ---------- Xuất & gửi (trong lớp chi tiết khách) ----------
   function openExport(det) {
@@ -71,7 +73,8 @@
       const pick = r.data.sheets.find(s => s.name === last) || r.data.sheets[0];
       x.gid = pick ? pick.gid : null;
       x.formats = sendable(r.data.tg.formats);
-      x.groups = r.data.tg.def ? [r.data.tg.def] : [];
+      const dg = pick ? sheetDef(r.data.tg, pick.name) : r.data.tg.def;
+      x.groups = dg ? [dg] : [];
     } catch (e) { if (det.export === x) x.error = e.message; }
     if (det.export === x) { x.loading = false; T.renderSheet(); }
   }
@@ -79,8 +82,8 @@
     const x = det.export; if (!x || x.sending || !x.data) return;
     const tg = x.data.tg, sheet = x.data.sheets.find(s => s.gid === x.gid);
     const formats = useDefault ? sendable(tg.formats) : x.formats;
-    const groups = useDefault ? (tg.def ? [tg.def] : []) : x.groups;
     if (!sheet) { toast('Chọn sheet cần xuất.', true); return; }
+    const dg = sheetDef(tg, sheet.name), groups = useDefault ? (dg ? [dg] : []) : x.groups;
     if (!anyFmt(formats)) { toast('Chọn ít nhất một định dạng.', true); return; }
     if (!groups.length) { toast('Chọn ít nhất một nhóm Telegram.', true); return; }
     x.sending = true; x.result = null; x.stage = ''; T.renderSheet();
@@ -110,18 +113,23 @@
     if (x.loading && !x.data) body.append(h('div', { 'aria-busy': 'true' }, h('span', { class: 'sr-only', text: 'Đang đọc danh sách sheet…' }), h('div', { class: 'sk', style: 'height:320px' })));
     if (x.error) body.append(note('err', x.error), h('button', { class: 'btn sm', type: 'button', text: 'Thử lại', onclick: () => loadExport(det) }));
     if (x.data) {
-      const d = x.data, tg = d.tg, defG = tg.groups.find(g => g.id === tg.def);
+      const d = x.data, tg = d.tg, cur = d.sheets.find(s => s.gid === x.gid);
+      const defId = cur ? sheetDef(tg, cur.name) : tg.def, defG = tg.groups.find(g => g.id === defId);
+      const own = !!(cur && tg.sheetDefs && tg.sheetDefs[cur.name] && defG);
       body.append(h('p', { class: 'small muted', style: 'margin:0 2px 4px', text: d.name }));
       if (!tg.groups.length) body.append(note('warn', 'Chưa có nhóm Telegram. Vào Cài đặt → Telegram để thêm nhóm (tên nhóm, ID nhóm, bot token).'));
       body.append(h('h2', { text: '1. Chọn sheet' }),
         h('div', { class: 'card pick-list', role: 'radiogroup', 'aria-label': 'Sheet cần xuất' },
           d.sheets.length ? d.sheets.map(s => h('label', { class: 'pick' + (x.gid === s.gid ? ' on' : '') },
-            h('input', { type: 'radio', name: 'xfSheet', checked: x.gid === s.gid, disabled: x.sending, onchange: () => { x.gid = s.gid; x.result = null; T.renderSheet(); } }),
-            h('span', { text: s.name }))) : h('p', { class: 'small muted', text: 'File không có sheet nào để xuất.' })));
+            h('input', { type: 'radio', name: 'xfSheet', checked: x.gid === s.gid, disabled: x.sending, onchange: () => {
+              x.gid = s.gid; x.result = null; const dg = sheetDef(tg, s.name); x.groups = dg ? [dg] : []; T.renderSheet();
+            } }),
+            h('span', { text: s.name }), tg.sheetDefs && tg.sheetDefs[s.name] && tg.groups.some(g => g.id === tg.sheetDefs[s.name])
+              ? h('span', { class: 'small muted', style: 'margin-left:auto', text: '→ ' + tg.groups.find(g => g.id === tg.sheetDefs[s.name]).name }) : null)) : h('p', { class: 'small muted', text: 'File không có sheet nào để xuất.' })));
       const go = h('button', { class: 'btn primary block xf-go', type: 'button', disabled: x.sending || !defG || x.gid === null || !anyFmt(sendable(tg.formats)), onclick: () => send(det, true) },
         x.sending ? (x.stage || 'Đang xuất và gửi…') + ' (khoảng 10–60 giây)' : [ico('send'), 'Gửi mặc định']);
       const card = h('div', { class: 'card' },
-        h('div', { class: 'small muted', style: 'margin-bottom:10px' }, 'Mặc định: ', h('b', { text: fmtText(tg.formats) }), ' → ', h('b', { text: defG ? defG.name : '(chưa có nhóm mặc định)' })),
+        h('div', { class: 'small muted', style: 'margin-bottom:10px' }, 'Mặc định: ', h('b', { text: fmtText(tg.formats) }), ' → ', h('b', { text: defG ? defG.name : '(chưa có nhóm mặc định)' }), defG ? (own ? ' (riêng của sheet này)' : ' (nhóm chung)') : ''),
         go,
         h('button', { class: 'btn block', type: 'button', style: 'margin-top:8px', 'aria-expanded': x.custom ? 'true' : 'false', disabled: x.sending || !tg.groups.length,
           onclick: () => { x.custom = !x.custom; T.renderSheet(); } }, 'Tùy chọn định dạng và nhóm', ico(x.custom ? 'x' : 'chevDown')));
@@ -134,7 +142,7 @@
           h('div', { class: 'chips' }, tg.groups.map(g => h('label', { class: 'chip toggle' + (x.groups.includes(g.id) ? ' on' : '') },
             h('input', { type: 'checkbox', checked: x.groups.includes(g.id), onchange: e => {
               x.groups = e.target.checked ? x.groups.concat(g.id) : x.groups.filter(i => i !== g.id); T.renderSheet();
-            } }), g.name + (g.id === tg.def ? ' (mặc định)' : '')))));
+            } }), g.name + (g.id === defId ? ' (mặc định)' : '')))));
         card.append(h('div', { style: 'margin-top:14px' }, fmts, groups,
           h('button', { class: 'btn primary block', type: 'button', disabled: x.sending || x.gid === null || !anyFmt(x.formats) || !x.groups.length, onclick: () => send(det, false) },
             x.sending ? (x.stage || 'Đang xuất và gửi…') : [ico('send'), 'Gửi theo tùy chọn'])));
@@ -159,7 +167,7 @@
     TGS.busy = label; T.render();
     try {
       const r = await api(action, payload);
-      if (action === 'tgSave' && r.data) TGS.data = r.data;
+      if (action === 'tgSave' && r.data) TGS.data = Object.assign({ sheets: TGS.data ? TGS.data.sheets : [], sheetsWarn: TGS.data ? TGS.data.sheetsWarn : '' }, r.data);
       toast(r.message);
       return r;
     } catch (e) { toast(e.message, true); return null; }
@@ -218,11 +226,23 @@
           act('tgSave', { op: 'formats', formats: f }, 'Lưu định dạng');
         } }), t + (off ? ' (sắp có)' : ''));
     }));
+    // Nhóm mặc định theo sheet (theo tên sheet của File Mẫu): nút "Gửi mặc định" gửi sheet đó tới nhóm này.
+    const defG = D.groups.find(g => g.id === D.def), sheetDefs = D.sheetDefs || {};
+    const perSheet = D.groups.length ? h('div', { class: 'field', style: 'margin:16px 0 0' },
+      h('label', { text: 'Nhóm mặc định theo sheet' }),
+      h('div', { class: 'small muted', style: 'margin-bottom:6px', text: 'Mỗi sheet khi xuất sẽ gửi tới nhóm chọn ở đây. Để "Nhóm chung" thì gửi tới nhóm mặc định ở trên.' }),
+      D.sheetsWarn ? note('warn', D.sheetsWarn) : null,
+      (D.sheets || []).map((name, i) => h('div', { class: 'user-row tg-sheet' },
+        h('label', { class: 'e', for: 'tgSh' + i, text: name }),
+        h('select', { id: 'tgSh' + i, disabled: busy, onchange: e => act('tgSave', { op: 'sheetDef', sheet: name, id: e.target.value }, 'Lưu nhóm theo sheet') },
+          h('option', { value: '', text: 'Nhóm chung' + (defG ? ' (' + defG.name + ')' : ''), selected: !sheetDefs[name] }),
+          D.groups.map(g => h('option', { value: g.id, text: g.name, selected: sheetDefs[name] === g.id })))))) : null;
     return h('div', { class: 'card' }, title,
       h('p', { class: 'small muted', text: 'Cách thêm nhóm: (1) tạo bot bằng @BotFather để lấy token; (2) thêm bot vào nhóm Telegram và gửi một tin bất kỳ trong nhóm; (3) bấm Thêm nhóm, dán token, bấm "Tìm nhóm của bot" để chọn ID nhóm. Mỗi nhóm có thể dùng bot riêng.' }),
       rows.length ? rows : h('p', { class: 'small muted', text: 'Chưa có nhóm nào.' }),
       TGS.edit ? editForm() : h('button', { class: 'btn', type: 'button', style: 'margin-top:10px', disabled: busy || D.groups.length >= 10,
         onclick: () => { TGS.edit = { id: '', name: '', chatId: '', token: '' }; TGS.chats = null; T.render(); const f = document.getElementById('tgName'); if (f) f.focus(); } }, ico('plus'), 'Thêm nhóm'),
+      perSheet,
       h('div', { class: 'field', style: 'margin:16px 0 0' }, h('label', { text: 'Định dạng gửi mặc định (nút "Gửi mặc định")' }), fmts));
   }
 

@@ -14,11 +14,29 @@ function tgCfg_() {
   const c = readJson_(TG.key, null) || {};
   const groups = Array.isArray(c.groups) ? c.groups.filter(g => g && g.id && g.token && g.chatId) : [];
   const formats = Object.assign({ pdf: true, xlsx: true, img: false }, c.formats || {});
-  return { groups, def: groups.some(g => g.id === c.def) ? c.def : (groups[0] ? groups[0].id : ''), formats };
+  // Nhóm mặc định theo sheet: {tên sheet: id nhóm}; sheet không có ở đây dùng nhóm mặc định chung (def).
+  const sheetDefs = {}, raw = c.sheetDefs && typeof c.sheetDefs === 'object' ? c.sheetDefs : {};
+  Object.keys(raw).forEach(k => { if (groups.some(g => g.id === raw[k])) sheetDefs[k] = raw[k]; });
+  return { groups, def: groups.some(g => g.id === c.def) ? c.def : (groups[0] ? groups[0].id : ''), formats, sheetDefs };
+}
+// Tên các sheet có thể xuất của File Mẫu (khách tạo từ File Mẫu nên cùng tên sheet), cho Cài đặt → nhóm mặc định theo sheet.
+function xfSheetVisible_(sh) { return !sh.isSheetHidden() && !/^__/.test(sh.getName()) && sh.getName() !== CFG.shDienThoai; }
+function tgConfigRead_() {
+  const out = tgPublic_(tgCfg_());
+  let names = [], warn = '';
+  const id = props_().getProperty(CFG.keyTemplateId);
+  if (!id) warn = 'Chưa thiết lập File Mẫu nên chưa có danh sách sheet.';
+  else {
+    try { names = SpreadsheetApp.openById(id).getSheets().filter(xfSheetVisible_).map(sh => sh.getName()); }
+    catch (e) { warn = 'Không đọc được File Mẫu: ' + msg_(e); }
+  }
+  Object.keys(out.sheetDefs).forEach(n => { if (!names.includes(n)) names.push(n); }); // sheet đã đặt nhưng không còn trên File Mẫu: vẫn hiện để bỏ được
+  out.sheets = names; out.sheetsWarn = warn;
+  return out;
 }
 function tgMask_(t) { t = String(t || ''); return t ? t.split(':')[0] + ':…' + t.slice(-4) : ''; }
 function tgPublic_(c) {
-  return { groups: c.groups.map(g => ({ id: g.id, name: g.name, chatId: g.chatId, token: tgMask_(g.token) })), def: c.def, formats: c.formats };
+  return { groups: c.groups.map(g => ({ id: g.id, name: g.name, chatId: g.chatId, token: tgMask_(g.token) })), def: c.def, formats: c.formats, sheetDefs: c.sheetDefs };
 }
 function tgCheckToken_(v) {
   const t = String(v || '').trim();
@@ -35,10 +53,10 @@ function tgGroup_(c, id) {
   if (!g) throw Error('Nhóm Telegram không còn trong cấu hình; tải lại trang.');
   return g;
 }
-// Một lệnh: thêm/sửa nhóm, xóa nhóm, đặt nhóm mặc định, đặt định dạng gửi mặc định.
+// Một lệnh: thêm/sửa nhóm, xóa nhóm, đặt nhóm mặc định, nhóm mặc định theo sheet, đặt định dạng gửi mặc định.
 function tgSaveCore_(p, audit) {
   const op = String(p.op || '');
-  audit.detail = 'Telegram: ' + op + ' ' + chuanHoaChuoi1Dong_(p.name || p.id || '').slice(0, 80); // không ghi token
+  audit.detail = 'Telegram: ' + op + ' ' + chuanHoaChuoi1Dong_(p.name || p.sheet || p.id || '').slice(0, 80); // không ghi token
   const c = tgCfg_();
   let msg;
   if (op === 'group') {
@@ -62,6 +80,7 @@ function tgSaveCore_(p, audit) {
     const g = tgGroup_(c, p.id);
     c.groups = c.groups.filter(x => x !== g);
     if (c.def === g.id) c.def = c.groups[0] ? c.groups[0].id : '';
+    Object.keys(c.sheetDefs).forEach(k => { if (c.sheetDefs[k] === g.id) delete c.sheetDefs[k]; });
     audit.detail = 'Telegram: xóa nhóm ' + g.name;
     msg = 'Đã xóa nhóm ' + g.name + '.';
   } else if (op === 'default') {
@@ -69,6 +88,19 @@ function tgSaveCore_(p, audit) {
     c.def = g.id;
     audit.detail = 'Telegram: nhóm mặc định ' + g.name;
     msg = 'Nhóm mặc định: ' + g.name + '.';
+  } else if (op === 'sheetDef') {
+    const sheet = String(p.sheet || '').trim().slice(0, 100);
+    if (!sheet) throw Error('Thiếu tên sheet.');
+    if (p.id) {
+      const g = tgGroup_(c, p.id);
+      c.sheetDefs[sheet] = g.id;
+      audit.detail = 'Telegram: sheet ' + sheet + ' → ' + g.name;
+      msg = 'Sheet "' + sheet + '" mặc định gửi tới ' + g.name + '.';
+    } else {
+      delete c.sheetDefs[sheet];
+      audit.detail = 'Telegram: sheet ' + sheet + ' → nhóm mặc định chung';
+      msg = 'Sheet "' + sheet + '" dùng nhóm mặc định chung.';
+    }
   } else if (op === 'formats') {
     const f = p.formats || {};
     c.formats = { pdf: !!f.pdf, xlsx: !!f.xlsx, img: !!f.img };
@@ -158,7 +190,7 @@ function xfCustomerFile_(p) {
 function xfSheets_(ss, p) {
   const f = xfCustomerFile_(p);
   const sheets = f.getSheets()
-    .filter(sh => !sh.isSheetHidden() && !/^__/.test(sh.getName()) && sh.getName() !== CFG.shDienThoai)
+    .filter(xfSheetVisible_)
     .map(sh => ({ gid: sh.getSheetId(), name: sh.getName() }));
   return { name: f.getName(), sheets, tg: tgPublic_(tgCfg_()) };
 }
