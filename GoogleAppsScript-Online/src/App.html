@@ -473,14 +473,21 @@
   // ---------- Công việc: giao diện ----------
   // Thợ đã chọn được nhớ trên máy này (localStorage) để mỗi người chỉ chọn tên mình một lần.
   const WORK_WORKER_KEY = 'tt.workWorker';
+  // "Việc của tôi": giá trị ME trong ô lọc thợ = tên thợ quản trị đã gắn cho email đang đăng nhập (BOOT.worker).
+  // Chưa từng chọn trên máy này và tài khoản có gắn thợ → mặc định Việc của tôi.
+  const ME = '@me';
   function workState() {
     if (!S.work) {
       const wk = quickRanges(todayIso())[1][1];
-      let worker = ''; try { worker = localStorage.getItem(WORK_WORKER_KEY) || ''; } catch (e) { /* iframe chặn lưu */ }
+      let saved = null; try { saved = localStorage.getItem(WORK_WORKER_KEY); } catch (e) { /* iframe chặn lưu */ }
+      let worker = saved === null ? (BOOT.worker ? ME : '') : saved;
+      if (worker === ME && !BOOT.worker) worker = '';
       S.work = { from: wk[0], to: wk[1], kind: 'todo', worker, pay: false, cal: null };
     }
     return S.work;
   }
+  const effWorker = w => w.worker === ME ? (BOOT.worker || '') : w.worker;
+  const workerText = w => w.worker === ME ? 'Việc của tôi (' + BOOT.worker + ')' : w.worker;
   function setWorkWorker(w, name) {
     w.worker = name;
     try { localStorage.setItem(WORK_WORKER_KEY, name); } catch (e) { /* chỉ nhớ trong phiên */ }
@@ -593,9 +600,10 @@
     const d = S.dash;
     if (!d) return loadingOrError('list');
     const w = workState(), today = todayIso();
+    const wf = Object.assign({}, w, { worker: effWorker(w) });       // bộ lọc thật (ME → tên thợ)
     const all = workItems(d, today).filter(it => !w.pay || isPayStep(d.steps[it.j]));
-    const base = all.filter(it => matchWork(it, w, 'kind'));          // để đếm số việc từng tab
-    const list = sortWork(all.filter(it => matchWork(it, w)));
+    const base = all.filter(it => matchWork(it, wf, 'kind'));         // để đếm số việc từng tab
+    const list = sortWork(all.filter(it => matchWork(it, wf)));
     const dates = dateRow(w);
     const kinds = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Loại việc' }, WORK_KINDS.map(([k, t]) => {
       const n = base.filter(it => it.kind === k).length;
@@ -604,11 +612,12 @@
     }));
     // Lọc thợ: cùng danh sách với Bảng TH; tên đã chọn được nhớ trên máy (setWorkWorker).
     const workers = workerList(d);
-    if (w.worker && !workers.some(x => fold(x.name) === fold(w.worker))) workers.push({ name: w.worker, extra: true });
+    if (w.worker && w.worker !== ME && !workers.some(x => fold(x.name) === fold(w.worker))) workers.push({ name: w.worker, extra: true });
     const worker = h('div', { class: 'field' }, h('label', { for: 'wWorker', text: 'Thợ / người phụ trách' }),
       h('select', { id: 'wWorker', onchange: e => { setWorkWorker(w, e.target.value); render(); } },
+        BOOT.worker ? h('option', { value: ME, text: 'Việc của tôi (' + BOOT.worker + ')', selected: w.worker === ME }) : null,
         h('option', { value: '', text: 'Tất cả', selected: !w.worker }),
-        workers.map(x => h('option', { value: x.name, text: x.name + (x.extra ? ' (ngoài danh sách)' : ''), selected: fold(x.name) === fold(w.worker) }))));
+        workers.map(x => h('option', { value: x.name, text: x.name + (x.extra ? ' (ngoài danh sách)' : ''), selected: w.worker !== ME && fold(x.name) === fold(w.worker) }))));
     const show = h('div', { class: 'chips', role: 'group', 'aria-label': 'Lọc thêm' },
       h('label', { class: 'chip toggle' + (w.pay ? ' on' : '') },
         h('input', { type: 'checkbox', checked: w.pay, onchange: e => { w.pay = e.target.checked; render(); } }), 'Chỉ bước thu tiền'));
@@ -634,7 +643,7 @@
     return h('div', null,
       h('div', { class: 'work-filters' }, dates, w.cal ? calendar(w) : null, h('div', { class: 'row' }, worker), kinds, show),
       h('div', { class: 'card work-sum' },
-        h('div', { class: 'small muted', text: kindLabel + (w.worker ? ' · ' + w.worker : '') + (w.pay ? ' · Bước thu tiền' : '') + ' · ' + rangeText(w) }),
+        h('div', { class: 'small muted', text: kindLabel + (w.worker ? ' · ' + workerText(w) : '') + (w.pay ? ' · Bước thu tiền' : '') + ' · ' + rangeText(w) }),
         h('div', { class: 'work-sum-top' },
           h('div', { class: 'work-n' }, h('b', { class: 'num', text: list.length }), ' việc'),
           moneyBox),
@@ -1247,6 +1256,13 @@
     try { const r = await api('users'); S.users = r.data; } catch (e) { S.users = []; toast(e.message, true); }
     if (inSettings()) render();
   }
+  // Tên có thể gắn cho người dùng: danh sách thợ ở Cài đặt (kể cả Kế Toán) + tên gặp trong dữ liệu + tên đang gắn.
+  function userWorkerNames(cur) {
+    const out = [], seen = new Set(), put = n => { n = String(n || '').trim(); const k = fold(n); if (k && !seen.has(k)) { seen.add(k); out.push(n); } };
+    const d = S.dash; if (d) { (d.workers || []).forEach(put); workerList(d).forEach(x => put(x.name)); }
+    put(cur);
+    return out;
+  }
   function usersCard() {
     const email = h('input', { class: 'search', type: 'email', placeholder: 'email@gmail.com', autocomplete: 'off' });
     const role = h('select', { class: 'sort' }, ['staff', 'viewer', 'admin'].map(r => h('option', { value: r, text: ROLE_LABEL[r] })));
@@ -1256,12 +1272,16 @@
     } });
     return h('div', { class: 'card' },
       h('h3', { text: 'Người dùng Web App' }),
-      h('p', { class: 'small muted', text: 'Xem: chỉ xem dữ liệu. Nhân viên: xem, đồng bộ, quét khách mới, thêm khách mới, sửa thông tin khách và dữ liệu bước. Quản trị: tất cả. Nhân viên/Quản trị cần quyền SỬA Bảng Tổng Hợp và thư mục khách trên Drive (thêm khách mới cần quyền Xem File Mẫu); người Xem chỉ cần quyền xem.' }),
+      h('p', { class: 'small muted', text: 'Ô chọn thợ: gắn tên thợ cho email để người đó có mục "Việc của tôi" ở tab Công việc. Xem: chỉ xem dữ liệu. Nhân viên: xem, đồng bộ, quét khách mới, thêm khách mới, sửa thông tin khách và dữ liệu bước. Quản trị: tất cả. Nhân viên/Quản trị cần quyền SỬA Bảng Tổng Hợp và thư mục khách trên Drive (thêm khách mới cần quyền Xem File Mẫu); người Xem chỉ cần quyền xem.' }),
       S.users === null ? h('div', { class: 'small muted', text: 'Đang tải…' }) :
         S.users.map(u => h('div', { class: 'user-row' },
           h('span', { class: 'e', text: u.email + (u.email === BOOT.email ? ' (bạn)' : '') }),
           h('select', { 'aria-label': 'Vai trò ' + u.email, disabled: !!S.running, onchange: e => runCmd('saveUser', 'Đổi quyền ' + u.email, { email: u.email, role: e.target.value }, () => loadUsers()) },
             ['viewer', 'staff', 'admin'].map(r => h('option', { value: r, text: ROLE_LABEL[r], selected: u.role === r }))),
+          h('select', { class: 'u-worker', 'aria-label': 'Thợ của ' + u.email, title: 'Gắn tên thợ cho "Việc của tôi" ở tab Công việc', disabled: !!S.running,
+            onchange: e => { const v = e.target.value; runCmd('saveUserWorker', 'Gắn thợ ' + u.email, { email: u.email, worker: v }, () => { if (u.email === BOOT.email) { BOOT.worker = v; if (!v && S.work && S.work.worker === ME) S.work.worker = ''; } loadUsers(); }); } },
+            h('option', { value: '', text: 'Chưa gắn thợ', selected: !u.worker }),
+            userWorkerNames(u.worker).map(n => h('option', { value: n, text: n, selected: !!u.worker && fold(n) === fold(u.worker) }))),
           h('button', { class: 'btn danger', type: 'button', text: 'Gỡ', disabled: !!S.running, onclick: async () => {
             if (await ask('Gỡ quyền', 'Gỡ quyền Web App của ' + u.email + '?', { danger: true, ok: 'Gỡ' })) runCmd('removeUser', 'Gỡ ' + u.email, { email: u.email }, () => loadUsers());
           } }))),
