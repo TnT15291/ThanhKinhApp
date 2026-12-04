@@ -134,6 +134,7 @@ function webStatus_(ss) {
   } catch (e) {}
   return {
     auto: p.getProperty(TH23.auto) === '1',
+    phone: !!p.getProperty(CFG.keyTrigger),
     lastSuccess: p.getProperty(TH23.last) || '',
     hidePaid: p.getProperty(TH23.paid) === '1',
     syncUnfinished: !!p.getProperty(TH23.cycleSig),
@@ -172,6 +173,9 @@ const WEB_ACTIONS = Object.freeze({
   dropdown:      { role: 'admin', write: ss => th23SyncDropdownCore_(ss) },
   autoOn:        { role: 'admin', write: ss => th23AutoCore_(ss, true) },
   autoOff:       { role: 'admin', write: ss => th23AutoCore_(ss, false) },
+  autoTakeover:  { role: 'admin', write: ss => nhanDongBoTuDongCore_(ss) },
+  phoneInstall:  { role: 'admin', write: ss => caiDatDieuKhienDienThoaiCore_(ss) },
+  phoneRemove:   { role: 'admin', write: ss => goDieuKhienDienThoaiCore_(ss) },
   hidePaid:      { role: 'admin', write: ss => th23SetPaidCore_(ss, true) },
   showPaid:      { role: 'admin', write: ss => th23SetPaidCore_(ss, false) },
   collapse:      { role: 'admin', write: ss => th23GroupCore_(ss, true) },
@@ -292,4 +296,52 @@ function webRemoveUserCore_(p, u) {
   webSaveUsers_(users);
   const wk = webUserWorkers_(); if (wk[email]) { delete wk[email]; th23Json_(WEB.userWorker, wk); }
   return 'Đã gỡ quyền Web App của ' + email + '. Quyền Drive không thay đổi.';
+}
+
+// 6. Bàn giao trigger. Trigger cài đặt luôn chạy dưới tài khoản người tạo, và mỗi tài khoản chỉ thấy/xóa được trigger của mình.
+//    V2.3 ghi UID trigger vào Document Property; handler chỉ chạy khi triggerUid khớp UID đó.
+//    Vì vậy đổi UID là đủ để trigger cũ của tài khoản khác ngừng có tác dụng (nó vẫn được gọi nhưng thoát ngay).
+function webPhoneTriggers_(ss) {
+  return ScriptApp.getProjectTriggers().filter(t =>
+    [CFG.phoneHandler, 'onEdit'].includes(t.getHandlerFunction()) &&
+    t.getEventType() === ScriptApp.EventType.ON_EDIT &&
+    t.getTriggerSourceId() === ss.getId());
+}
+function webMe_() { try { return Session.getEffectiveUser().getEmail() || 'tài khoản này'; } catch (e) { return 'tài khoản này'; } }
+
+// Gỡ điều khiển điện thoại: xóa trigger onEdit của tài khoản đang chạy và xóa UID đã đăng ký.
+// Trigger của tài khoản khác (nếu còn) không xóa được nhưng ngừng có tác dụng vì không còn UID khớp.
+function goDieuKhienDienThoai() { const ss = active_(); return run_(ss, () => goDieuKhienDienThoaiCore_(ss)); }
+function goDieuKhienDienThoaiCore_(ss) {
+  const p = props_(), oldUid = String(p.getProperty(CFG.keyTrigger) || '');
+  const mine = webPhoneTriggers_(ss);
+  const ownedOld = !!oldUid && mine.some(t => String(t.getUniqueId()) === oldUid);
+  mine.forEach(t => ScriptApp.deleteTrigger(t));
+  if (oldUid) p.deleteProperty(CFG.keyTrigger);
+  if (!oldUid && !mine.length) return 'Chưa có điều khiển điện thoại nào được cài; không cần gỡ.';
+  return 'Đã gỡ điều khiển điện thoại' + (mine.length ? ' (xóa ' + mine.length + ' trigger của ' + webMe_() + ')' : '') + '.' +
+    (oldUid && !ownedOld ? ' Trigger cũ thuộc tài khoản khác đã ngừng có tác dụng; chủ cũ có thể xóa nó trong Apps Script → Trình kích hoạt.' : '') +
+    ' Sheet "Thao tác điện thoại" sẽ không nhận lệnh cho tới khi chạy "Cài đặt điều khiển điện thoại".';
+}
+
+// Nhận đồng bộ tự động 5 phút về tài khoản đang chạy, kể cả khi trigger cũ thuộc tài khoản khác (người cài đã nghỉ, đã bàn giao).
+// Tạo trigger mới trước, chỉ đổi UID khi tạo thành công: lỗi giữa chừng không làm mất trigger đang chạy.
+function nhanDongBoTuDong() { const ss = active_(); return run_(ss, () => nhanDongBoTuDongCore_(ss)); }
+function nhanDongBoTuDongCore_(ss) {
+  th23NoPending_();
+  const sh = sheet_(ss, CFG.shDienThoai);
+  if (sh.getRange('D6').getNote() !== '[TH_V23_PHONE]') throw Error('Cần thiết lập vùng điều khiển V2.3 trước (Cài đặt điều khiển điện thoại).');
+  const p = props_(), oldUid = String(p.getProperty(TH23.clock) || '');
+  const mine = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === TH23.clockHandler && t.getEventType() === ScriptApp.EventType.CLOCK);
+  let keeper = mine.find(t => t.getUniqueId() === oldUid) || mine[0], created = false;
+  const ownedOld = !!oldUid && !!keeper && keeper.getUniqueId() === oldUid;
+  if (!keeper) { keeper = ScriptApp.newTrigger(TH23.clockHandler).timeBased().everyMinutes(5).create(); created = true; }
+  try { p.setProperties({ [TH23.master]: ss.getId(), [TH23.clock]: keeper.getUniqueId(), [TH23.auto]: '1' }, false); }
+  catch (e) { if (created) ScriptApp.deleteTrigger(keeper); throw e; }
+  mine.filter(t => t.getUniqueId() !== keeper.getUniqueId()).forEach(t => ScriptApp.deleteTrigger(t));
+  sh.getRange(TH23.phone.auto).setValue(true);
+  th23Report_(ss, 'Đã bật lịch đồng bộ 5 phút dưới tài khoản ' + webMe_() + '.');
+  return 'Đồng bộ tự động 5 phút đang chạy dưới tài khoản ' + webMe_() + '.' +
+    (ownedOld ? ' Trigger vốn đã thuộc tài khoản này.' : '') +
+    (oldUid && !ownedOld ? ' Trigger cũ thuộc tài khoản khác đã ngừng có tác dụng; chủ cũ có thể xóa nó trong Apps Script → Trình kích hoạt.' : '');
 }

@@ -214,12 +214,16 @@
     if (st.pending) warns.push(st.pending === true ? 'Có giao dịch loại khách chưa hoàn tất – quản trị cần chạy phục hồi (Hệ thống → Cài đặt → Loại khách đã xóa).' : String(st.pending));
     if (st.syncUnfinished) warns.push('Chu kỳ đồng bộ chưa xong – lần chạy sau sẽ tiếp tục.');
     if (st.scanUnfinished) warns.push('Phiên quét khách chưa xong – chạy lại lệnh quét để xử lý tiếp.');
+    // Đồng bộ tự động bật mà lâu không thành công: thường do trigger thuộc tài khoản đã mất quyền Drive.
+    const lastMs = st.lastSuccess ? new Date(st.lastSuccess).getTime() : 0;
+    if (st.auto && (!lastMs || Date.now() - lastMs > 60 * 60 * 1000)) warns.push('Đồng bộ tự động đang bật nhưng hơn 1 giờ chưa chạy thành công. Có thể trigger thuộc tài khoản đã mất quyền – quản trị chạy "Nhận đồng bộ tự động về tài khoản này" (Hệ thống → Lệnh).');
     return h('div', { class: 'card' },
       h('h3', { text: 'Trạng thái hệ thống' }),
       h('dl', { class: 'kv' },
         h('dt', { text: 'Đồng bộ tự động' }), h('dd', null, st.auto ? h('span', { class: 'badge good' }, ico('check'), 'Bật · 5 phút/lần') : h('span', { class: 'badge' }, ico('x'), 'Tắt')),
         h('dt', { text: 'Đồng bộ thành công gần nhất' }), h('dd', { class: 'num', text: fmtTime(st.lastSuccess) }),
         h('dt', { text: 'Ẩn khách tất toán' }), h('dd', { text: st.hidePaid ? 'Có' : 'Không' }),
+        st.phone === undefined ? null : h('dt', { text: 'Điều khiển điện thoại' }), st.phone === undefined ? null : h('dd', { text: st.phone ? 'Đã cài' : 'Chưa cài' }),
         st.phoneStatus ? h('dt', { text: 'Thông báo gần nhất' }) : null, st.phoneStatus ? h('dd', { class: 'small', text: st.phoneStatus.slice(0, 300) }) : null),
       warns.length ? h('div', { style: 'margin-top:12px' }, warns.map(w => note('warn', w))) : null);
   }
@@ -1209,7 +1213,13 @@
       { a: 'showPaid', label: 'Hiện khách đã tất toán', role: 'admin' } ] },
     { group: 'Đồng bộ tự động', items: [
       { a: 'autoOn', label: 'Bật đồng bộ tự động 5 phút', role: 'admin', desc: 'Trigger được tạo dưới tài khoản của bạn.' },
-      { a: 'autoOff', label: 'Tắt đồng bộ tự động', role: 'admin' } ] },
+      { a: 'autoOff', label: 'Tắt đồng bộ tự động', role: 'admin' },
+      { a: 'autoTakeover', label: 'Nhận đồng bộ tự động về tài khoản này', role: 'admin', desc: 'Dùng khi bàn giao, hoặc khi người đã bật đồng bộ tự động không còn quyền. Trigger cũ của tài khoản khác ngừng có tác dụng.',
+        confirm: 'Chuyển đồng bộ tự động 5 phút sang chạy dưới tài khoản của bạn (' + (BOOT.email || '') + '). Tài khoản này phải có quyền Sửa Bảng Tổng Hợp và Thư mục chung. Tiếp tục?' } ] },
+    { group: 'Điều khiển điện thoại (sheet "Thao tác điện thoại")', items: [
+      { a: 'phoneInstall', label: 'Cài đặt điều khiển điện thoại', role: 'admin', desc: 'Lệnh trên sheet điện thoại sẽ chạy dưới tài khoản của bạn.' },
+      { a: 'phoneRemove', label: 'Gỡ điều khiển điện thoại', role: 'admin', desc: 'Dùng khi bàn giao: gỡ xong, người nhận chạy Cài đặt bằng tài khoản của họ.',
+        confirm: 'Gỡ điều khiển điện thoại. Sheet "Thao tác điện thoại" sẽ không nhận lệnh cho tới khi có người chạy Cài đặt lại. Tiếp tục?' } ] },
     // Khu nguy hiểm: các lệnh SỬA nhiều file khách cùng lúc – tách riêng, viền cảnh báo, nút đỏ, luôn hỏi lại trước khi chạy.
     { group: 'Bảo trì – sửa hàng loạt file', danger: true,
       intro: 'Các lệnh dưới đây sửa trực tiếp File Mẫu và nhiều file khách cùng lúc, không hoàn tác được bằng Web App. Chỉ chạy khi biết rõ cần sửa gì.',

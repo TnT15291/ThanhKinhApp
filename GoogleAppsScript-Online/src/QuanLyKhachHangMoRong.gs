@@ -1143,7 +1143,7 @@ function th23AutoCore_(ss,enable) {
   const triggers=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()===TH23.clockHandler&&t.getEventType()===ScriptApp.EventType.CLOCK);
   const oldUid=props_().getProperty(TH23.clock);
   if(enable) {
-    if(oldUid&&!triggers.some(t=>t.getUniqueId()===oldUid))throw Error('Trigger đã đăng ký nhưng tài khoản hiện tại không thấy. Dùng tài khoản đã tạo trigger để tránh tạo trùng.');
+    if(oldUid&&!triggers.some(t=>t.getUniqueId()===oldUid))throw Error('Trigger đã đăng ký nhưng tài khoản hiện tại không thấy. Dùng tài khoản đã tạo trigger để tránh tạo trùng, hoặc chạy "Nhận đồng bộ tự động về tài khoản này".');/*[WEB] gợi ý lệnh bàn giao*/
     let keeper=triggers.find(t=>t.getUniqueId()===oldUid)||triggers[0],created=false;
     if(!keeper){keeper=ScriptApp.newTrigger(TH23.clockHandler).timeBased().everyMinutes(5).create();created=true;}
     try{props_().setProperties({[TH23.master]:ss.getId(),[TH23.clock]:keeper.getUniqueId(),[TH23.auto]:'1'},false);}
@@ -1155,7 +1155,7 @@ function th23AutoCore_(ss,enable) {
   for(const t of triggers)ScriptApp.deleteTrigger(t);
   if(!oldUid||triggers.some(t=>t.getUniqueId()===oldUid))props_().deleteProperty(TH23.clock);
   th23InvalidateCycle_();th23Report_(ss,'Đã tắt đồng bộ tự động.');
-  return 'Đã tắt đồng bộ tự động; đồng bộ thủ công vẫn hoạt động.'+(oldUid&&!triggers.some(t=>t.getUniqueId()===oldUid)?' Trigger thuộc tài khoản khác đã bị vô hiệu bằng trạng thái; cần chủ trigger gỡ nếu muốn tạo lại.':'');
+  return 'Đã tắt đồng bộ tự động; đồng bộ thủ công vẫn hoạt động.'+(oldUid&&!triggers.some(t=>t.getUniqueId()===oldUid)?' Trigger thuộc tài khoản khác đã bị vô hiệu bằng trạng thái; muốn bật lại dưới tài khoản này thì chạy "Nhận đồng bộ tự động về tài khoản này".':'');
 }
 function th23LenhBatTuDong(){const ss=active_();return run_(ss,()=>th23AutoCore_(ss,true));}
 function th23LenhTatTuDong(){const ss=active_();return run_(ss,()=>th23AutoCore_(ss,false));}

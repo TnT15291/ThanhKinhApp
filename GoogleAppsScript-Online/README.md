@@ -16,9 +16,9 @@ Web App nằm **trong cùng dự án Apps Script của Bảng Tổng Hợp**. M�
 
 | File | Vai trò |
 |---|---|
-| `Code.gs` | Từ `Code.txt`. Chỉ thêm 3 điểm có ghi `[WEB]`: tách `thietLapNguonDriveCore_`, tách `kiemTraCauTrucCore_`, thêm menu *Cài đặt Web App (quản trị)*. |
-| `QuanLyKhachHangMoRong.gs` | Từ `4QuanLyKhachHangMoRong.txt`. Chỉ sửa 1 điểm có ghi `[WEB]` trong `th23WriteBlock_`: Note File ID bị trống ở khối cũ được ghi bù thay vì chặn đồng bộ (Note trỏ sang File ID khác vẫn bị chặn). |
-| `WebApi.gs` | `doGet`, phân quyền, bộ điều phối `api()`, nhật ký thao tác, các lệnh có xác nhận. |
+| `Code.gs` | Từ `Code.txt`. Chỉ thêm các điểm có ghi `[WEB]`: tách `thietLapNguonDriveCore_`, `kiemTraCauTrucCore_`, `caiDatDieuKhienDienThoaiCore_`; thêm menu *Cài đặt Web App (quản trị)*, *Gỡ điều khiển điện thoại*, *Nhận đồng bộ tự động về tài khoản này*; lỗi "không thấy trigger điện thoại" gợi ý lệnh Gỡ. |
+| `QuanLyKhachHangMoRong.gs` | Từ `4QuanLyKhachHangMoRong.txt`. Chỉ sửa 1 điểm có ghi `[WEB]` trong `th23WriteBlock_`: Note File ID bị trống ở khối cũ được ghi bù thay vì chặn đồng bộ (Note trỏ sang File ID khác vẫn bị chặn). Hai câu báo của `th23AutoCore_` gợi ý lệnh *Nhận đồng bộ tự động về tài khoản này*. |
+| `WebApi.gs` | `doGet`, phân quyền, bộ điều phối `api()`, nhật ký thao tác, các lệnh có xác nhận, bàn giao trigger (`goDieuKhienDienThoaiCore_`, `nhanDongBoTuDongCore_`). |
 | `WebData.gs` | Đọc tổng quan, đọc chi tiết khách, sửa dữ liệu bước và thông tin khách có kiểm tra xung đột, thêm khách mới từ File Mẫu. |
 | `Index.html`, `Styles.html`, `App.html` | Giao diện (ưu tiên điện thoại, có chế độ tối). |
 | `appsscript.json` | Múi giờ Asia/Ho_Chi_Minh, cấu hình Web App. |
@@ -75,6 +75,22 @@ Web chạy dưới quyền **người truy cập**. Vì vậy ranh giới bảo 
 - [ ] Người Xem không thấy tab Lệnh; Nhân viên không thấy tab Cài đặt; email lạ thấy màn hình "Chưa có quyền".
 - [ ] Thêm/Bớt bước và Loại khách đã xóa từ web cho kết quả giống hệt khi chạy từ menu.
 - [ ] Sheet "Thao tác điện thoại" vẫn hoạt động như trước.
+
+## Bàn giao trigger
+
+Hai trigger cài đặt chạy dưới tài khoản **người đã cài**:
+
+- Đồng bộ 5 phút (`th23DongBoTheoLich`).
+- Điều khiển điện thoại onEdit (`onEditTongHopDaCapQuyen`). Mọi lệnh bấm trên sheet "Thao tác điện thoại" chạy dưới tài khoản này, kể cả ô bật đồng bộ 5 phút.
+
+Mỗi tài khoản chỉ thấy và xóa được trigger của mình. UID trigger được lưu trong Document Properties (`TH_V23_CLOCK_UID`, `TH_PHONE_TRIGGER_UID_V1`). Handler chỉ chạy khi `triggerUid` khớp UID đó, nên đổi UID là đủ để trigger cũ của tài khoản khác ngừng có tác dụng.
+
+| Việc | Lệnh (menu hoặc web Hệ thống → Lệnh, Quản trị) |
+|---|---|
+| Chuyển đồng bộ 5 phút sang tài khoản đang dùng | *Nhận đồng bộ tự động về tài khoản này*. Tạo trigger mới trước, rồi mới đổi UID |
+| Chuyển điều khiển điện thoại | Người cũ (hoặc người mới) chạy *Gỡ điều khiển điện thoại*. Lệnh xóa trigger của chính mình và xóa UID. Sau đó người mới chạy *Cài đặt điều khiển điện thoại* |
+
+Khi bàn giao: người nhận đăng nhập tài khoản của họ, chạy hai việc trên, rồi người cũ xóa trigger còn sót trong Apps Script → Trình kích hoạt (không bắt buộc, vì trigger đó đã hết tác dụng). Tổng quan trên web cảnh báo khi đồng bộ tự động đang bật mà hơn 1 giờ chưa chạy thành công.
 
 ## Giới hạn đã biết
 
