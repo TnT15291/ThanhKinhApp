@@ -52,6 +52,8 @@ function onOpen() {
   menu.addSeparator()
     .addItem('Thiết lập Thư mục chung & File mẫu', 'thietLapNguonDrive')
     .addItem('Cài đặt điều khiển điện thoại', 'caiDatDieuKhienDienThoai')
+    .addItem('Gỡ điều khiển điện thoại', 'goDieuKhienDienThoai') // [WEB] bàn giao trigger
+    .addItem('Nhận đồng bộ tự động về tài khoản này', 'nhanDongBoTuDong') // [WEB] bàn giao trigger
     .addItem('Kiểm tra file lệch cấu trúc', 'kiemTraVaMoKhoaCauTruc')
     .addItem('Cài đặt Web App (quản trị)', 'caiDatWebApp')
     .addSeparator()
@@ -100,33 +102,35 @@ function run_(ss, fn) {
 // 2. Điều khiển điện thoại (giữ UID hiện có; chỉ tạo lần đầu nếu chưa có)
 function caiDatDieuKhienDienThoai() {
   const ss = active_();
-  return run_(ss, () => {
-    th23NoPending_();
-    const oldUid = props_().getProperty(CFG.keyTrigger);
-    const matches = ScriptApp.getProjectTriggers().filter(t =>
-      [CFG.phoneHandler, 'onEdit'].includes(t.getHandlerFunction()) &&
-      t.getEventType() === ScriptApp.EventType.ON_EDIT &&
-      t.getTriggerSourceId() === ss.getId());
-    let keeper = oldUid ? matches.find(t => String(t.getUniqueId()) === String(oldUid)) : null;
-    if (oldUid && !keeper) {
-      throw Error('Không thấy trigger điện thoại đã đăng ký cho file này. Dùng tài khoản đã cài trigger hoặc xác minh cấu hình bản sao; không tự tạo trigger trùng.');
-    }
-    if (!oldUid && matches.length > 1) throw Error('Có nhiều trigger điện thoại nhưng chưa có UID chuẩn; kiểm tra trước khi cài.');
-    if (!keeper && matches.length === 1) keeper = matches[0];
-    const result = th23PreparePhoneCore_(ss);
-    // Chỉ tạo lần đầu nếu file hiện tại thực sự chưa có trigger điện thoại.
-    // Nếu có UID cũ, giữ nguyên; không xóa/đổi trigger đang hoạt động.
-    let created = false;
-    if (!keeper) { keeper = ScriptApp.newTrigger(CFG.phoneHandler).forSpreadsheet(ss).onEdit().create(); created = true; }
-    try {
-      if (!oldUid) th23SetProp_(CFG.keyTrigger, keeper.getUniqueId());
-    } catch(e) {
-      if(created) ScriptApp.deleteTrigger(keeper);
-      throw e;
-    }
-    return result + (created ? ' Đã cài trigger điện thoại lần đầu.' : ' Giữ trigger điện thoại đã có.') +
-      (matches.length > 1 ? ' Cảnh báo: có trigger khác cùng loại; chỉ UID chuẩn được thực thi.' : '');
-  });
+  return run_(ss, () => caiDatDieuKhienDienThoaiCore_(ss));
+}
+// [WEB] Tách lõi để Web App gọi trong run_() của api(); logic giữ nguyên.
+function caiDatDieuKhienDienThoaiCore_(ss) {
+  th23NoPending_();
+  const oldUid = props_().getProperty(CFG.keyTrigger);
+  const matches = ScriptApp.getProjectTriggers().filter(t =>
+    [CFG.phoneHandler, 'onEdit'].includes(t.getHandlerFunction()) &&
+    t.getEventType() === ScriptApp.EventType.ON_EDIT &&
+    t.getTriggerSourceId() === ss.getId());
+  let keeper = oldUid ? matches.find(t => String(t.getUniqueId()) === String(oldUid)) : null;
+  if (oldUid && !keeper) {
+    throw Error('Không thấy trigger điện thoại đã đăng ký cho file này. Dùng tài khoản đã cài trigger hoặc xác minh cấu hình bản sao; không tự tạo trigger trùng. Nếu người cài cũ không còn quản lý, chạy "Gỡ điều khiển điện thoại" rồi cài lại.');
+  }
+  if (!oldUid && matches.length > 1) throw Error('Có nhiều trigger điện thoại nhưng chưa có UID chuẩn; kiểm tra trước khi cài.');
+  if (!keeper && matches.length === 1) keeper = matches[0];
+  const result = th23PreparePhoneCore_(ss);
+  // Chỉ tạo lần đầu nếu file hiện tại thực sự chưa có trigger điện thoại.
+  // Nếu có UID cũ, giữ nguyên; không xóa/đổi trigger đang hoạt động.
+  let created = false;
+  if (!keeper) { keeper = ScriptApp.newTrigger(CFG.phoneHandler).forSpreadsheet(ss).onEdit().create(); created = true; }
+  try {
+    if (!oldUid) th23SetProp_(CFG.keyTrigger, keeper.getUniqueId());
+  } catch(e) {
+    if(created) ScriptApp.deleteTrigger(keeper);
+    throw e;
+  }
+  return result + (created ? ' Đã cài trigger điện thoại lần đầu.' : ' Giữ trigger điện thoại đã có.') +
+    (matches.length > 1 ? ' Cảnh báo: có trigger khác cùng loại; chỉ UID chuẩn được thực thi.' : '');
 }
 
 function onEdit(e) { if (e && e.triggerUid) onEditTongHopDaCapQuyen(e); }
