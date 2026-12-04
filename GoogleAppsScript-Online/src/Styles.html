@@ -405,6 +405,11 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 .tg-chats > .small { width: 100%; }
 @media (max-width: 420px) { .hide-xs { display: none; } }
 
+/* ---------- Hệ thống: tab con Lệnh / Cài đặt ---------- */
+.sys-tabs { grid-template-columns: repeat(2, 1fr); max-width: 420px; margin-bottom: 14px; }
+.sys-tabs button { flex-direction: row; justify-content: center; gap: 8px; min-height: 44px; font-size: 14px; }
+.sys-tabs button .ico { width: 18px; height: 18px; }
+
 /* ---------- Bảng TH (khách × bước) ---------- */
 .board-top { display: grid; gap: 10px; margin-bottom: 12px; }
 .board-lens { grid-template-columns: repeat(5, 1fr); }
