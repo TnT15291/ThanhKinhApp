@@ -229,7 +229,9 @@
     const cs = d.customers, sum = k => cs.reduce((a, c) => a + (isNum(c[k]) ? c[k] : 0), 0);
     const T = { total: isNum(d.totals.total) ? d.totals.total : sum('total'), paid: isNum(d.totals.paid) ? d.totals.paid : sum('paid'), debt: isNum(d.totals.debt) ? d.totals.debt : sum('debt') };
     const paidPct = T.total > 0 ? Math.max(0, Math.min(100, T.paid / T.total * 100)) : null;
-    const kpi = (label, value, hint, extra, cls) => h('div', { class: 'card kpi' + (cls ? ' ' + cls : '') }, h('div', { class: 'label', text: label }), h('div', { class: 'value', text: money(value) }), extra || null, hint ? h('div', { class: 'hint', text: hint }) : null);
+    // Ba số tiền nằm chung một thẻ: máy tính 3 cột, điện thoại 3 dòng (nhãn trái – số phải) để màn hình đầu còn chỗ cho phần khác.
+    const kpi = (label, value, hint, extra, cls) => h('div', { class: 'kpi' + (cls ? ' ' + cls : '') }, h('div', { class: 'label', text: label }), h('div', { class: 'value', text: money(value) }), extra || null, hint ? h('div', { class: 'hint', text: hint }) : null);
+    const noPrice = cs.filter(c => !isNum(c.total)).length;
     const count = (label, n, filter, cls, icon) => h('button', { type: 'button', class: 'card count', 'aria-label': label + ': ' + n + ' khách. Bấm để xem danh sách',
       onclick: () => { S.filter = filter; S.stepFilter = null; go('customers'); } },
       h('span', { class: 'value', text: n }), cls ? h('span', { class: 'badge ' + cls }, icon ? ico(icon) : null, label) : h('span', { class: 'small muted', text: label }));
@@ -249,8 +251,8 @@
     const top = buckets.reduce((b, n, k) => n > buckets[b] ? k : b, 1);
     const summary = cs.length ? 'Nhiều khách nhất ở ' + stepLabel(top, d) + ' (' + buckets[top] + ' khách).' : 'Chưa có khách nào.';
     return h('div', null,
-      h('div', { class: 'grid kpis' },
-        kpi('Tổng giá trị đơn hàng', T.total, 'Theo hàng 1 – Tổng Hợp Tháng'),
+      h('div', { class: 'card kpis' },
+        kpi('Tổng giá trị đơn hàng', T.total, cs.length + ' khách' + (noPrice ? ' · ' + noPrice + ' chưa có giá' : '')),
         kpi('Tổng đã thanh toán', T.paid, paidPct === null ? null : 'Đã thu ' + Math.round(paidPct) + '% tổng giá trị',
           paidPct === null ? null : h('div', { class: 'meter', role: 'img', 'aria-label': 'Đã thu ' + Math.round(paidPct) + '%' }, h('i', { style: 'width:' + paidPct + '%' }))),
         kpi('Tổng còn nợ', T.debt, cs.filter(c => c.debt > 0).length + ' khách còn nợ', null, T.debt > 0 ? 'accent' : null)),
