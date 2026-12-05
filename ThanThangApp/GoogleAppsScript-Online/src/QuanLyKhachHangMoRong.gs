@@ -496,17 +496,19 @@ function th23RepairFinanceSheet_(ss,sh,l,fc,tpl,allowCopy) {
     return hand<0?'Không còn đúng một bước bàn giao; C10 để trống':'';
   }catch(e){if(made)ss.deleteSheet(finance);throw e;}
 }
+// File khách đã đúng chuẩn V2.3 (bố cục bước, ba cột tài chính, thông số M5:M9, nhãn L10:L12)? Sai → báo lỗi, không sửa gì.
+function th23CheckStandard_(f,sh,main) {
+  const l=layoutKhach_(sh);checkCompatible_(main,l,f.getName());th23FinanceCols_(sh,l);
+  if(sh.getRange('M5:M9').getDisplayValues().flat().some((v,i)=>th23Norm_(v)!==th23Norm_(CFG.thongSo[i])))throw Error('Thiếu thông số chuẩn M5:M9.');
+  const labels=sh.getRange('L10:L12').getDisplayValues().flat().map(th23Norm_);
+  if(!labels[0].includes('canh bao su co')||!labels[1].includes('link')||!labels[2].includes('id file'))throw Error('Thiếu nhãn bổ sung L10:L12.');
+  return l;
+}
 function th23PrepareCustomer_(f,t,main,allowUpgrade) {
   const sh=sheet_(f,CFG.shGocKhach), id=f.getId();
   if(id===t.f.getId()) throw Error('Không nâng cấp chính File Mẫu như khách.');
   let l, valid=false;
-  try{
-    l=layoutKhach_(sh);checkCompatible_(main,l,f.getName());th23FinanceCols_(sh,l);
-    if(sh.getRange('M5:M9').getDisplayValues().flat().some((v,i)=>th23Norm_(v)!==th23Norm_(CFG.thongSo[i])))throw Error('Thiếu thông số chuẩn M5:M9.');
-    const labels=sh.getRange('L10:L12').getDisplayValues().flat().map(th23Norm_);
-    if(!labels[0].includes('canh bao su co')||!labels[1].includes('link')||!labels[2].includes('id file'))throw Error('Thiếu nhãn bổ sung L10:L12.');
-    valid=true;
-  }catch(e){if(!allowUpgrade)throw e;}
+  try{th23CheckStandard_(f,sh,main);valid=true;}catch(e){if(!allowUpgrade)throw e;}
   if(!valid) th23CopyWorkflow_(t.sh,f,sh,t.l);
   l=layoutKhach_(sh);checkCompatible_(main,l,f.getName());
   const repair=th23RepairCustomerFinance_(f,sh,l,true);

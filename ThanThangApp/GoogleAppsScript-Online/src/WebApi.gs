@@ -155,6 +155,7 @@ const WEB_ACTIONS = Object.freeze({
   users:         { role: 'admin',  read: () => { const wk = webUserWorkers_(); return Object.entries(webUsers_()).map(([email, role]) => ({ email, role, worker: wk[email] || '' })).sort((a, b) => a.email.localeCompare(b.email)); } },
   trashPreview:  { role: 'admin',  read: ss => webTrashPreview_(ss) },
   newCustomerForm: { role: 'staff', read: ss => webNewCustomerForm_(ss) },
+  importPreview: { role: 'staff', read: (ss, p) => webImportPreview_(ss, p) },
   workers:       { role: 'admin',  read: ss => webWorkersRead_(ss) },
   tgConfig:      { role: 'admin',  read: () => tgConfigRead_() },
   exportSheets:  { role: 'admin',  read: (ss, p) => xfSheets_(ss, p) },
@@ -168,6 +169,7 @@ const WEB_ACTIONS = Object.freeze({
   editSteps:     { role: 'staff', write: (ss, p, u, c) => webEditStepsCore_(ss, p, c) },
   editInfo:      { role: 'staff', write: (ss, p, u, c) => webEditInfoCore_(ss, p, c) },
   createCustomer:{ role: 'staff', write: (ss, p, u, c) => webCreateCustomerCore_(ss, p, c) },
+  importCustomer:{ role: 'staff', write: (ss, p, u, c) => webImportCustomerCore_(ss, p, c) },
 
   upgradeScan:   { role: 'admin', write: ss => th23ScanCore_(ss, true), resume: () => !!props_().getProperty(TH23.scanCursor) },
   dropdown:      { role: 'admin', write: ss => th23SyncDropdownCore_(ss) },

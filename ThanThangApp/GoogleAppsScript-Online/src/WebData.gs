@@ -345,7 +345,8 @@ function webNewCustomerForm_(ss) {
     fields: webInfoRead_(tpl.sh, tz).filter(x => !x.formula).map(x => ({ row: x.row, label: x.label, multi: x.multi, required: x.required, choices: webComboChoices_(x, tplChoices, hints) })),
     hasLink: !!webLinkRead_(tpl.sh, tz),
     folder: DriveApp.getFolderById(folderId).getName(),
-    template: tpl.f.getName()
+    template: tpl.f.getName(),
+    templateUrl: webUrl_(tpl.f.getId())
   };
 }
 // payload: {info: {"5": "...", ...}, link, fileName, allowDuplicate}
@@ -423,6 +424,118 @@ function webCreateCustomerCore_(ss, p, audit) {
   audit.data = { id, url: webUrl_(id) };
   webRememberHints_(values);
   return 'Đã tạo khách "' + fileName + '" và thêm vào Bảng Tổng Hợp.' + (warnings.length ? ' | Cảnh báo: ' + warnings.join('; ') : '');
+}
+
+// 5b. Thêm khách bằng link file có sẵn: người dùng tự tạo bản sao File Mẫu, nhập trên Sheets, rồi dán link.
+// Không nâng cấp cấu trúc file (khác lệnh Nâng cấp & quét): file phải đúng chuẩn File Mẫu, sai thì chỉ báo lỗi.
+// Đăng ký đúng đường đi của lệnh quét (th23PrepareCustomer_ → th23ReadCustomer_ → th23RegisterOrWrite_),
+// sau đó chuyển file vào Thư mục chung để mọi người cùng mở được. Không bao giờ xóa file của người dùng.
+const WEB_IMPORT_AUTO_ID = /^\(?tự động nhận diện khi quét\)?$/i; // giá trị N12 trên File Mẫu (như th23FillId_)
+function webLinkId_(raw) {
+  const s = chuanHoaChuoi1Dong_(raw);
+  if (!s) throw Error('Chưa dán link file khách.');
+  if (s.length > 2000) throw Error('Link quá dài.');
+  const m = s.match(/\/d\/([\w-]{20,})/) || s.match(/[?&]id=([\w-]{20,})/) || s.match(/^([\w-]{20,})$/);
+  if (!m) throw Error('Link không đúng dạng link Google Trang tính (https://docs.google.com/spreadsheets/d/…).');
+  return m[1];
+}
+// Kiểm tra file theo link (chỉ đọc). Trả {id, file, f, sh, registered, fileName, name, inFolder, rename}.
+function webLinkInspect_(ss, main, tpl, folderId, raw) {
+  const id = webLinkId_(raw);
+  if (id === ss.getId()) throw Error('Đây là link Bảng Tổng Hợp, không phải file khách.');
+  if (id === tpl.f.getId()) throw Error('Đây là chính File Mẫu. Trên Google Sheets chọn Tệp → Tạo bản sao, nhập thông tin khách vào bản sao rồi dán link bản sao.');
+  let file;
+  try { file = DriveApp.getFileById(id); } catch (e) { throw Error('Không mở được file: link sai, hoặc tài khoản của bạn chưa được chia sẻ file này.'); }
+  if (file.isTrashed() === true) throw Error('File đang ở thùng rác.');
+  const mime = file.getMimeType();
+  if (mime !== MimeType.GOOGLE_SHEETS) {
+    if (mime === MimeType.MICROSOFT_EXCEL || mime === MimeType.MICROSOFT_EXCEL_LEGACY) throw Error('File đang là Excel. Mở file trên Google Drive → Tệp → Lưu dưới dạng Google Trang tính, rồi dán link bản Google Trang tính.');
+    throw Error('Link không phải file Google Trang tính.');
+  }
+  const registered = layRegIds_().includes(id);
+  if (!registered && issues_()[id]) throw Error('File đang có dấu lỗi cấu trúc; quản trị cần kiểm tra trước.');
+  const f = SpreadsheetApp.openById(id), sh = f.getSheetByName(CFG.shGocKhach);
+  if (!sh) throw Error('File không có sheet "' + CFG.shGocKhach + '" – không phải file sao chép từ File Mẫu.');
+  const out = { id, file, f, sh, registered, fileName: f.getName(), name: th23Name_(sh, f.getName()) };
+  if (registered) return out;
+  try { th23CheckStandard_(f, sh, main); } catch (e) { throw Error('File chưa đúng cấu trúc File Mẫu hiện tại: ' + msg_(e) + ' Hãy sao chép lại từ File Mẫu mới nhất.'); }
+  const idCell = sh.getRange('N12'), oldId = idCell.getValue();
+  if (!th23Blank_(oldId) && oldId !== id && !WEB_IMPORT_AUTO_ID.test(String(oldId).trim())) {
+    throw Error('Ô N12 (File ID) đang chứa ID của file khác – có thể file được sao chép từ một file khách cũ. Hãy sao chép từ File Mẫu, hoặc xóa nội dung ô N12 rồi thử lại.');
+  }
+  if (!idCell.canEdit()) throw Error('Tài khoản của bạn chỉ xem được file này; cần quyền chỉnh sửa.');
+  if (!chuanHoaChuoi1Dong_(sh.getRange(WEB_INFO.nameRow, WEB_INFO.valueCol).getDisplayValue())) {
+    throw Error('File chưa có Tên khách hàng (ô C' + WEB_INFO.nameRow + ' sheet "' + CFG.shGocKhach + '"). Nhập tên rồi thử lại.');
+  }
+  out.inFolder = false;
+  for (const it = file.getParents(); it.hasNext();) if (it.next().getId() === folderId) { out.inFolder = true; break; }
+  // Tên còn là tên bản sao File Mẫu ("Bản sao của …", "Copy of …") → đổi thành "Tên khách - Địa chỉ" như khi tạo mới.
+  const fn = norm_(out.fileName), tn = norm_(tpl.f.getName());
+  out.rename = (tn && fn.includes(tn)) || /^(ban sao|copy of)\b/.test(fn) ? out.name.slice(0, 200) : '';
+  return out;
+}
+function webImportSource_(ss) {
+  const folderId = props_().getProperty(CFG.keyFolderId);
+  if (!folderId) throw Error('Chưa thiết lập Thư mục chung (Cài đặt → Thư mục chung & File Mẫu).');
+  return folderId;
+}
+// payload: {url} → xem trước, chưa ghi gì.
+function webImportPreview_(ss, p) {
+  const folderId = webImportSource_(ss);
+  const main = layoutTongHop_(sheet_(ss, CFG.shTongHop)), tpl = th23Template_(ss, main);
+  const x = webLinkInspect_(ss, main, tpl, folderId, p.url);
+  const info = x.registered ? [] : webInfoRead_(x.sh, x.f.getSpreadsheetTimeZone()).filter(r => r.value).map(r => ({ label: r.label, value: r.value }));
+  return { id: x.id, url: webUrl_(x.id), fileName: x.fileName, name: x.name, registered: x.registered, info,
+    inFolder: !!x.inFolder, rename: x.rename || '', folder: DriveApp.getFolderById(folderId).getName() };
+}
+// payload: {url}
+function webImportCustomerCore_(ss, p, audit) {
+  th23NoPending_();
+  const folderId = webImportSource_(ss), folder = DriveApp.getFolderById(folderId);
+  const ctx = th23MasterContext_(ss, true), tpl = th23Template_(ss, ctx.l);
+  th23CheckTemplateDropdown_(tpl.sh, ctx.l.n);
+  th23TrackConfig_(ctx, th23CheckConfigWrite_(ss, ctx.ids));
+  const x = webLinkInspect_(ss, ctx.l, tpl, folderId, p.url), id = x.id;
+  if (x.registered) throw Error('File này đã là khách trên Bảng Tổng Hợp.');
+  if (ctx.idx.blocked.has(id)) throw Error('Khối File ID của file này trên Bảng Tổng Hợp chưa xác minh được; quản trị cần kiểm tra.');
+
+  // Kiểm tra sức chứa đăng ký (9KB) và vùng ghi trên Bảng Tổng Hợp TRƯỚC khi sửa file khách.
+  const estIds = ctx.ids.concat(id), estMap = th23RegistryMap_(ctx, estIds);
+  const row = ctx.idx.map[id] || (ctx.idx.free.length ? ctx.idx.free[0] : Math.max(CFG.rowStartKH, ctx.idx.end + 1));
+  estMap[id] = row;
+  th23AssertRegistry_(estIds, estMap);
+  th23CheckConfigWrite_(ss, estIds, ctx.ids);
+  th23CheckBlockWrite_(ctx, row, !ctx.idx.map[id]);
+
+  const warnings = [], done = [];
+  let renamed = false;
+  // Đổi tên trước khi đọc để Bảng Tổng Hợp/Cấu hình lưu tên mới. Lỗi đổi tên không chặn việc thêm khách.
+  if (x.rename && x.rename !== x.fileName) {
+    try { x.file.setName(x.rename); renamed = true; done.push('đổi tên file "' + x.fileName + '" → "' + x.rename + '"'); }
+    catch (e) { warnings.push('Không đổi được tên file: ' + msg_(e)); }
+  }
+  const prep = th23PrepareCustomer_(x.f, tpl, ctx.l, false);
+  warnings.push(...prep.warnings);
+  const kh = th23ReadCustomer_(id, ctx.l, x.f, true);
+  if (renamed) kh.fileName = x.rename; // đối tượng Spreadsheet đã mở có thể còn giữ tên cũ
+  if (kh.tongGiaTriDonHang === '') warnings.push('chưa xác định tổng tiền');
+  if (kh.textMoney) warnings.push('có tiền lưu dạng chữ; kiểm tra SUM ở file nguồn');
+  th23RegisterOrWrite_(ss, ctx, kh, true);
+  th23CommitRegistry_(ss, ctx, ctx.ids);
+  if (ctx.layoutChanged) {
+    th23FormatMain_(ctx.sh, ctx.l, ctx.idx); th23ExtendStatusRules_(ctx.sh, ctx.l, ctx.idx.end);
+    SpreadsheetApp.flush();
+    try { th23RefreshPaidCore_(ss, ctx); } catch (e) { warnings.push('Bộ lọc: ' + msg_(e)); }
+  }
+  // Đã đăng ký xong mới chuyển thư mục: thêm khách lỗi thì file vẫn nằm nguyên chỗ cũ.
+  if (!x.inFolder) {
+    try { x.file.moveTo(folder); done.push('chuyển file vào Thư mục chung "' + folder.getName() + '"'); }
+    catch (e) { warnings.push('Không chuyển được file vào Thư mục chung (' + msg_(e) + '); hãy tự chuyển trên Drive để mọi người cùng mở được.'); }
+  }
+  audit.detail = kh.fileName + ' (' + id + ') | ' + kh.tenKhach + (done.length ? ' | ' + done.join('; ') : '');
+  audit.data = { id, url: webUrl_(id) };
+  return 'Đã thêm khách "' + kh.tenKhach + '" vào Bảng Tổng Hợp' + (done.length ? ', ' + done.join(', ') : '') + '.' +
+    (warnings.length ? ' | Cảnh báo: ' + warnings.join('; ') : '');
 }
 function webParseValue_(i, raw, rule, tz, label) {
   const s = raw === null || raw === undefined ? '' : String(raw);
