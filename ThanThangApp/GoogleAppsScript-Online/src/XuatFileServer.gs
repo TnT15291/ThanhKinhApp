@@ -1,9 +1,9 @@
 /**
- * THÀNH KÍNH | WEB APP | XuatFileServer.gs (giao diện: XuatFile.html; Apps Script không cho .gs và .html trùng tên)
- * Xuất một sheet của file khách ra PDF (A4 đứng, vừa chiều ngang: đủ mọi cột, dài thì sang trang) và Excel (chỉ sheet đó, chỉ giá trị), rồi gửi Telegram.
- * Chỉ quản trị. Cấu hình nhóm Telegram (tên, ID nhóm, bot token) lưu ở Document Property.
- * Bot token không bao giờ gửi về trình duyệt và không ghi vào "Nhật ký Web App" (chỉ ghi dạng che: 123456:…abcd).
- * Xuất file không lấy khóa tài liệu (không ghi Bảng Tổng Hợp) để không chặn đồng bộ trong lúc chờ Telegram.
+- THÀNH KÍNH | WEB APP | XuatFileServer.gs (giao diện: XuatFile.html; Apps Script không cho .gs và .html trùng tên)
+- Xuất một sheet của file khách ra PDF (A4 đứng, vừa chiều ngang: đủ mọi cột, dài thì sang trang) và Excel (chỉ sheet đó, chỉ giá trị), rồi gửi Telegram.
+- Chỉ quản trị. Cấu hình nhóm Telegram (tên, ID nhóm, bot token) lưu ở Document Property.
+- Bot token không bao giờ gửi về trình duyệt và không ghi vào "Nhật ký Web App" (chỉ ghi dạng che: 123456:…abcd).
+- Xuất file không lấy khóa tài liệu (không ghi Bảng Tổng Hợp) để không chặn đồng bộ trong lúc chờ Telegram.
  */
 const TG = Object.freeze({ key: 'TH_WEB_TELEGRAM', maxGroups: 10, api: 'https://api.telegram.org/bot' });
 // Giới hạn ảnh các trang: Telegram nhận ảnh ≤ 10 MB; số trang giới hạn để một lần gửi không quá nặng / quá lâu.
@@ -180,6 +180,24 @@ function tgSendFiles_(g, files, caption) {
   return tgCall_(g.token, 'sendMediaGroup', payload);
 }
 
+// Tạo khung đầu & cuối tin nhắn tự động theo loại Sheet / Nhóm nhận
+function xfFormatCaption_(sheetName, groupName, bodyLines) {
+  const s = norm_(sheetName + ' ' + groupName);
+  let header = '', footer = '';
+  if (s.includes('dat hang')) {
+    header = '🟪🟪🟪🟪🟪🟪🟪🟪🟪🟪🟪\n🟪 🟣 ĐẶ𝗧 𝗛À𝗡𝗚 🟣';
+    footer = '🟪...🟣 𝗧𝗛𝗘 𝗘𝗡𝗗 🟣...\n🟪🟪🟪🟪🟪🟪🟪🟪';
+  } else if (s.includes('bao gia')) {
+    header = '🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦\n🟦 🔵 𝗕Á𝗢 𝗚𝗜Á 🔵';
+    footer = '🟦…🔵𝗧𝗛𝗘 𝗘𝗡𝗗🔵…\n🟦🟦🟦🟦🟦🟦🟦🟦';
+  }
+  const parts = [];
+  if (header) parts.push(header);
+  parts.push(bodyLines.join('\n'));
+  if (footer) parts.push(footer);
+  return parts.join('\n\n');
+}
+
 // 3. Xuất file
 function xfCustomerFile_(p) {
   const id = webId_(p.id);
@@ -270,10 +288,15 @@ function xfSendCore_(ss, p, u, audit) {
   if (want.pdf) files.push(p.pdf ? xfPdfFromClient_(p.pdf, base + '.pdf') : xfPdf_(f, sh).setName(base + '.pdf'));
   if (want.xlsx) files.push(xfXlsx_(f, sh).setName(base + '.xlsx'));
   if (photos.length) audit.detail += ' | ' + photos.length + ' ảnh';
-  const caption = ['Khách: ' + f.getName(), 'Sheet: ' + sh.getName(), 'Người gửi: ' + u.email,
-    'Lúc: ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm')].join('\n');
+  const bodyLines = ['Khách: ' + f.getName(), 'Sheet: ' + sh.getName(), 'Người gửi: ' + u.email];
   const ok = [], bad = [];
-  groups.forEach(g => { try { tgSendAll_(g, files, photos, caption); ok.push(g.name); } catch (e) { bad.push(g.name + ': ' + msg_(e)); } });
+  groups.forEach(g => {
+    try {
+      const caption = xfFormatCaption_(sh.getName(), g.name, bodyLines);
+      tgSendAll_(g, files, photos, caption);
+      ok.push(g.name);
+    } catch (e) { bad.push(g.name + ': ' + msg_(e)); }
+  });
   const kinds = [want.pdf ? 'PDF' : '', want.xlsx ? 'Excel' : '', photos.length ? photos.length + ' ảnh trang' : ''].filter(Boolean).join(' + ');
   if (!ok.length) throw Error('Không gửi được. ' + bad.join('; '));
   return 'Đã gửi ' + kinds + ' "' + sh.getName() + '" tới ' + ok.join(', ') + '.' + (bad.length ? ' Lỗi: ' + bad.join('; ') : '');
