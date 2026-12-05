@@ -1120,7 +1120,7 @@
   function openCreate() {
     if (!can('staff')) return;
     S.detail = null;
-    S.create = { form: null, error: '', loading: true, saving: false, draft: {} };
+    S.create = { form: null, error: '', loading: true, saving: false, draft: {}, mode: 'form', imp: null };
     showSheet(); loadCreateForm();
   }
   async function loadCreateForm() {
@@ -1139,7 +1139,12 @@
     const body = h('div', { class: 'inner' });
     if (cr.loading && !fm) body.append(h('div', { 'aria-busy': 'true' }, h('span', { class: 'sr-only', text: 'Đang đọc File Mẫu…' }), h('div', { class: 'sk', style: 'height:420px' })));
     if (cr.error) body.append(note('err', cr.error), h('button', { class: 'btn sm', type: 'button', style: 'margin-bottom:12px', text: 'Thử lại', onclick: loadCreateForm }));
-    if (fm) {
+    if (fm) body.append(h('div', { class: 'seg two', role: 'tablist', 'aria-label': 'Cách thêm khách', style: 'margin-bottom:14px' },
+      [['form', 'Nhập thông tin', 'Tạo file mới từ File Mẫu'], ['link', 'Dán link file', 'File đã nhập sẵn trên Sheets']].map(([k, t, sub]) =>
+        h('button', { type: 'button', role: 'tab', 'aria-selected': cr.mode === k ? 'true' : 'false', class: cr.mode === k ? 'on' : '', disabled: cr.saving,
+          onclick: () => { if (cr.mode !== k) { cr.mode = k; renderSheet(); } } }, h('span', { text: t }), h('span', { class: 'seg-sub', text: sub })))));
+    if (fm && cr.mode === 'link') body.append(...renderImport(cr, fm));
+    else if (fm) {
       let fileInput = null;
       const syncName = () => { if (fileInput) fileInput.placeholder = autoFileName(cr.draft) || 'Tự đặt theo Tên khách - Địa chỉ'; };
       const fields = fm.fields.map(f => {
@@ -1197,6 +1202,82 @@
         if (await ask('Trùng tên file', e.message + '\n\nVẫn tạo file mới cùng tên?', { ok: 'Vẫn tạo' })) submitCreate(true);
         return;
       }
+      toast(e.message, true);
+    }
+  }
+
+  // ---------- Thêm khách bằng link file có sẵn ----------
+  // cr.imp = {url, data, error, checking}: data là kết quả kiểm tra của đúng link url (đổi link → phải kiểm tra lại).
+  function renderImport(cr, fm) {
+    const imp = cr.imp || (cr.imp = { url: '', data: null, error: '', checking: false });
+    const busy = cr.saving || imp.checking;
+    const url = h('input', { id: 'impUrl', type: 'url', inputmode: 'url', autocomplete: 'off', maxlength: 2000, value: cr.draft.importUrl || '',
+      placeholder: 'https://docs.google.com/spreadsheets/d/…',
+      oninput: e => { cr.draft.importUrl = e.target.value; if (imp.data || imp.error) { imp.data = null; imp.error = ''; renderSheet(); const el = document.getElementById('impUrl'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } } },
+      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); checkImport(); } } });
+    const check = h('button', { class: 'btn', type: 'button', disabled: busy, onclick: checkImport }, imp.checking ? 'Đang kiểm tra…' : [ico('search'), 'Kiểm tra file']);
+    const out = [
+      note('info', 'Cách làm: (1) mở File Mẫu → Tệp → Tạo bản sao; (2) nhập thông tin khách (và các bước nếu có) trên bản sao; (3) dán link bản sao vào đây, bấm Kiểm tra rồi Thêm.'),
+      h('h2', { text: 'File khách có sẵn' }),
+      h('div', { class: 'card' },
+        h('fieldset', { class: 'plain', disabled: busy }, fieldBox('impUrl', 'Link file khách', url, 'Link Google Trang tính, có quyền chỉnh sửa. File Excel cần lưu thành Google Trang tính trước.', true)),
+        h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, check,
+          fm.templateUrl ? h('a', { class: 'btn', href: fm.templateUrl, target: '_blank', rel: 'noopener' }, ico('external'), 'Mở File Mẫu') : null))
+    ];
+    if (imp.error) out.push(note('err', imp.error));
+    const x = imp.data;
+    if (x) {
+      const kv = [['Tên khách', x.name]].concat(x.info.filter(r => fold(r.label) !== 'ten khach hang').map(r => [r.label, r.value]));
+      kv.push(['Tên file', x.rename && x.rename !== x.fileName ? x.fileName + ' → ' + x.rename : x.fileName]);
+      if (!x.registered) kv.push(['Thư mục', x.inFolder ? 'Đã ở Thư mục chung "' + x.folder + '"' : 'Sẽ chuyển vào Thư mục chung "' + x.folder + '"']);
+      out.push(h('h2', { text: 'Kiểm tra file' }),
+        h('div', { class: 'card' },
+          x.registered ? note('warn', 'File này đã là khách trên Bảng Tổng Hợp.') : null,
+          h('dl', { class: 'kv' }, kv.map(([k, v]) => [h('dt', { text: k }), h('dd', { class: /\n/.test(v) ? 'pre' : null, text: v })])),
+          h('div', { class: 'row', style: 'gap:8px;margin-top:10px;flex-wrap:wrap' },
+            h('a', { class: 'btn sm', href: x.url, target: '_blank', rel: 'noopener' }, ico('external'), 'Mở file'),
+            x.registered ? h('button', { class: 'btn sm', type: 'button', onclick: () => openCustomer(x.id) }, 'Mở khách trên app') : null)));
+    }
+    const ready = x && !x.registered && !busy;
+    const save = h('button', { id: 'impSave', class: 'btn primary', type: 'button', disabled: !ready, onclick: submitImport },
+      cr.saving ? 'Đang thêm… (khoảng 10–30 giây)' : [ico('plus'), 'Thêm vào Bảng Tổng Hợp']);
+    const cancel = h('button', { class: 'btn', type: 'button', text: 'Hủy', disabled: cr.saving, onclick: requestClose });
+    out.push(h('div', { class: 'row form-acts' }, cancel, save),
+      h('p', { class: 'small muted', text: 'Hệ thống chỉ ghi File ID (ô N12) và sửa phần Tài chính nếu thiếu, không đổi dữ liệu khách. Tên file dạng "Bản sao của …" được đổi thành "Tên khách - Địa chỉ".' }));
+    return out;
+  }
+  async function checkImport() {
+    const cr = S.create; if (!cr || !cr.imp || cr.imp.checking || cr.saving) return;
+    const imp = cr.imp, url = String(cr.draft.importUrl || '').trim();
+    if (!url) { toast('Dán link file khách trước.', true); const el = document.getElementById('impUrl'); if (el) el.focus(); return; }
+    imp.checking = true; imp.error = ''; imp.data = null; renderSheet();
+    try { const r = await api('importPreview', { url }); if (S.create === cr) imp.data = Object.assign(r.data, { link: url }); }
+    catch (e) { if (S.create === cr) imp.error = e.message; }
+    finally {
+      if (S.create !== cr) return;
+      imp.checking = false; renderSheet();
+      const el = document.getElementById(imp.data && !imp.data.registered ? 'impSave' : 'impUrl'); if (el) el.focus();
+    }
+  }
+  async function submitImport() {
+    const cr = S.create; if (!cr || !cr.imp || !cr.imp.data || cr.saving) return;
+    const x = cr.imp.data;
+    if (S.dash) {
+      const nm = fold(String(x.name || '').split(' - ')[0]);
+      const same = nm ? S.dash.customers.filter(c => fold(String(c.name || '').split(' - ')[0]) === nm) : [];
+      if (same.length && !(await ask('Có thể trùng khách', 'Đã có khách:\n' + same.slice(0, 5).map(c => '• ' + c.name).join('\n') + '\n\nVẫn thêm file này thành một khách mới?', { ok: 'Vẫn thêm' }))) return;
+      if (S.create !== cr || cr.imp.data !== x) return;
+    }
+    cr.saving = true; renderSheet();
+    try {
+      const r = await api('importCustomer', { url: x.link });
+      toast(r.message);
+      cr.saving = false;
+      await loadDash(true);
+      if (S.create === cr && r.data && r.data.id) openCustomer(r.data.id);
+    } catch (e) {
+      cr.saving = false;
+      if (S.create === cr) renderSheet();
       toast(e.message, true);
     }
   }
