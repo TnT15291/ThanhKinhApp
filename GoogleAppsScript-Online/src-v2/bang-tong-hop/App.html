@@ -845,8 +845,10 @@
     const cr = S.create, det = S.detail, cur = cr || det; if (!cur) return;
     if (det && det.export) { if (!det.export.sending) { det.export = null; renderSheet(); } else toast('Đang gửi, chờ một chút.', true); return; }
     if (cur.saving) { toast('Đang lưu, chờ một chút.', true); return; }
-    const what = cr ? 'thông tin khách mới' : det.editing === 'info' ? 'thông tin khách' : 'Bước ' + (Number(det.editing) + 1);
-    const dirty = cr ? hasDraft(cr.draft) : det.editing !== null && det.draft && Object.keys(det.draft).length > 0;
+    if (det && det.sd && det.sd.busy) { toast('Đang cập nhật số đo, chờ một chút.', true); return; }
+    const sdDirty = !!(det && det.sd && det.sd.edit && Object.keys(det.sd.draft).length);
+    const what = cr ? 'thông tin khách mới' : sdDirty ? 'số đo kính' : det.editing === 'info' ? 'thông tin khách' : 'Bước ' + (Number(det.editing) + 1);
+    const dirty = cr ? hasDraft(cr.draft) : sdDirty || (det.editing !== null && det.draft && Object.keys(det.draft).length > 0);
     if (dirty && !(await ask('Bỏ thay đổi?', 'Bạn đang nhập dở ' + what + '. Đóng sẽ mất các thay đổi chưa lưu.', { danger: true, ok: 'Bỏ thay đổi' }))) return;
     if (S.create === cr && S.detail === det) closeSheet();
   }
@@ -900,6 +902,7 @@
             x.incident ? [h('dt', { text: 'Cảnh báo sự cố' }), h('dd', null, x.incident === 'Sự cố' ? h('span', { class: 'badge critical' }, ico('alert'), 'Sự cố') : x.incident)] : null,
             x.driveLink ? [h('dt', { text: 'Ảnh/video' }), h('dd', null, h('a', { href: x.driveLink, target: '_blank', rel: 'noopener' }, 'Mở thư mục Drive'))] : null,
             [h('dt', { text: 'File sửa lần cuối' }), h('dd', { class: 'num', text: fmtTime(x.updated) })])));
+      body.append(...soDoSection(x)); // Số đo kính (WebSoDo.gs + thư viện TKLoi)
       body.append(h('h2', { text: 'Quy trình ' + x.steps.length + ' bước' }), h('div', { class: 'card' }, h('ol', { class: 'steps' }, x.steps.map((s, j) => stepItem(s, j, x)))));
     } else if (m && d && !det.loading) {
       // Dự phòng: hiển thị bản đồng bộ trên Bảng Tổng Hợp (chỉ xem).
@@ -1116,6 +1119,164 @@
     const cancel = h('button', { class: 'btn', type: 'button', text: 'Hủy', disabled: det.saving, onclick: () => { det.editing = null; det.draft = null; renderSheet(); } });
     return h('div', { class: 'info-edit' }, fields, h('div', { class: 'row form-acts' }, cancel, save),
       h('p', { class: 'small muted', text: 'Lưu vào "Bảng Số Liệu Gốc" của file khách (Báo giá, Đặt hàng, Biên bản, Tài chính tự lấy theo), rồi cập nhật tên khách trên Bảng Tổng Hợp. Tên file trên Drive không đổi.' }));
+  }
+
+  // ---------- Số đo kính: "Bảng Số Liệu Gốc" từ hàng 13 tới dòng TỔNG (WebSoDo.gs, thư viện TKLoi) ----------
+  // Sửa Rộng/Cao/SL; thêm/xóa hàng chạy đúng lõi của menu Sheet nên 5 sheet luôn thẳng hàng.
+  const SD_COLS = [['c', 'C', 'Rộng'], ['d', 'D', 'Cao'], ['f', 'F', 'SL']];
+  const SD_BUSY = { soDoEdit: 'Đang lưu số đo…', soDoAdd: 'Đang thêm hàng trên 5 sheet… (có thể mất 10–30 giây)',
+    soDoDelete: 'Đang xóa hàng trên 5 sheet…', soDoDeleteEmpty: 'Đang xóa hàng thừa trên 5 sheet…' };
+  function sdState() {
+    const det = S.detail;
+    if (!det.sd) det.sd = { open: false, loading: false, error: '', data: null, edit: false, draft: {}, sel: {}, busy: '' };
+    return det.sd;
+  }
+  async function sdLoad() {
+    const det = S.detail, sd = sdState();
+    sd.open = true; sd.loading = true; sd.error = ''; renderSheet();
+    try { const r = await api('soDo', { id: det.id }); if (S.detail === det) { sd.data = r.data; sd.sel = {}; } }
+    catch (e) { if (S.detail === det) sd.error = e.message; }
+    finally { if (S.detail === det) { sd.loading = false; renderSheet(); } }
+  }
+  // Chạy lệnh ghi. Trả r khi xong, {choose: e} khi lõi hỏi chọn nhóm, null khi lỗi (đã báo).
+  async function sdRun(action, payload) {
+    const det = S.detail, sd = sdState(); if (sd.busy || !sd.data) return null;
+    sd.busy = action; renderSheet();
+    let out = null, reload = true;
+    try {
+      out = await api(action, Object.assign({ id: det.id, sig: sd.data.sig }, payload));
+      toast(out.message); sd.edit = false; sd.draft = {}; sd.sel = {};
+      loadDash(true);
+    } catch (e) {
+      if (e.choose) { out = { choose: e }; reload = false; }
+      else {
+        toast(e.message, true);
+        if (e.conflict) { sd.edit = false; sd.draft = {}; sd.sel = {}; } else reload = false; // lỗi thường: giữ bản nháp để sửa lại
+      }
+    }
+    if (S.detail !== det) return out;
+    sd.busy = '';
+    if (reload) { await sdLoad(); loadCustomer(); } else renderSheet(); // tải lại: số hàng đổi, Giá trị đơn có thể đổi
+    return out;
+  }
+  // Hộp nhập số hàng / chọn một trong vài lựa chọn (confirm()/prompt() có thể bị chặn trong iframe Apps Script).
+  function sdDialog(title, text, content, buttons) {
+    return new Promise(resolve => {
+      const close = v => { wrap.remove(); resolve(v); };
+      const acts = buttons.map(b => h('button', { class: 'btn' + (b.cls ? ' ' + b.cls : ''), type: 'button', text: b.text, onclick: () => { const v = b.value(); if (v !== undefined) close(v); } }));
+      const wrap = h('div', { class: 'modal', onclick: e => { if (e.target === wrap) close(null); },
+        onkeydown: e => { if (e.key === 'Escape') { e.stopPropagation(); close(null); } else if (e.key === 'Enter' && e.target.tagName === 'INPUT') acts[acts.length - 1].click(); } },
+        h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h3', { text: title }), h('p', { text: text }), content,
+          h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'button', text: 'Hủy', onclick: () => close(null) }), acts)));
+      document.body.appendChild(wrap);
+      (wrap.querySelector('input') || acts[acts.length - 1]).focus();
+    });
+  }
+  function sdAskCount(text, max) {
+    const inp = h('input', { class: 'search', type: 'number', inputmode: 'numeric', min: 1, max, value: 1, 'aria-label': 'Số hàng thêm' });
+    return sdDialog('Thêm hàng', text, h('div', { class: 'field' }, inp, h('div', { class: 'small muted', text: 'Từ 1 đến ' + max + ' hàng. Thêm đồng bộ trên cả 5 sheet.' })),
+      [{ text: 'Thêm', cls: 'primary', value: () => { const n = Number(inp.value); if (Number.isInteger(n) && n >= 1 && n <= max) return n; toast('Nhập số nguyên từ 1 đến ' + max + '.', true); inp.focus(); return undefined; } }]);
+  }
+  const sdRowName = (dt, row) => { const g = dt.groups[row.g]; return 'hàng ' + (row.stt || row.r) + (g ? ' (' + g.name + ')' : ''); };
+  async function sdAdd(r) {
+    const dt = sdState().data; if (!dt) return;
+    const row = dt.rows.find(x => x.r === r);
+    const n = await sdAskCount(row ? 'Thêm phía trên ' + sdRowName(dt, row) + ', vào cùng nhóm.' : 'Thêm vào cuối bảng (ngay trên dòng TỔNG).', dt.maxThem);
+    if (!n) return;
+    let res = await sdRun('soDoAdd', { r, n });
+    if (res && res.choose) {
+      const q = String(res.choose.message || '').replace(/^CHỌN NHÓM:\s*/, '');
+      const nhom = await sdDialog('Chọn nhóm kính', q, null, [
+        { text: 'Kính thường', value: () => '1' }, { text: 'Phủ Bì (Không trừ)', cls: 'primary', value: () => '2' }]);
+      if (nhom) await sdRun('soDoAdd', { r, n, nhom });
+    }
+  }
+  async function sdDeleteSel() {
+    const dt = sdState().data, sel = sdState().sel;
+    const rows = dt.rows.filter(x => sel[x.r]);
+    if (!rows.length) return;
+    const list = rows.slice(0, 12).map(x => sdRowName(dt, x) + (x.c.show || x.d.show ? ': ' + [x.c.show, x.d.show].filter(Boolean).join(' × ') : '')).join('; ');
+    if (!(await ask('Xóa ' + rows.length + ' hàng?', 'Xóa cùng lúc trên cả 5 sheet: ' + list + (rows.length > 12 ? '…' : '') + '. Không hoàn tác được từ web.', { danger: true, ok: 'Xóa hàng' }))) return;
+    sdRun('soDoDelete', { rows: rows.map(x => ({ r: x.r, old: { C: x.c.old, D: x.d.old, F: x.f.old } })) });
+  }
+  async function sdDeleteEmpty() {
+    const dt = sdState().data; if (!dt || !dt.thua.length) return;
+    if (!(await ask('Xóa ' + dt.thua.length + ' hàng thừa?', 'Hàng không có Rộng, Cao và không phải dòng phụ kiện: hàng ' + dt.thua.join(', ') + '. Xóa cùng lúc trên cả 5 sheet.', { danger: true, ok: 'Xóa hàng thừa' }))) return;
+    sdRun('soDoDeleteEmpty', { rows: dt.thua });
+  }
+  function sdSave() {
+    const sd = sdState(), dt = sd.data, changes = [];
+    dt.rows.forEach(row => SD_COLS.forEach(([k, col]) => {
+      const key = row.r + col, cell = row[k];
+      if (!Object.prototype.hasOwnProperty.call(sd.draft, key) || cell.formula) return;
+      const orig = cell.input === null || cell.input === undefined ? '' : String(cell.input);
+      if (String(sd.draft[key]).trim() !== orig.trim()) changes.push({ r: row.r, col, old: cell.old, value: sd.draft[key] });
+    }));
+    if (!changes.length) { sd.edit = false; sd.draft = {}; renderSheet(); return; }
+    sdRun('soDoEdit', { changes });
+  }
+  function soDoSection(x) {
+    const sd = sdState(), dt = sd.data;
+    const head = h('h2', null, 'Số đo kính', dt ? h('span', { class: 'small muted', text: ' · ' + dt.rows.length + ' hàng' }) : null);
+    if (!sd.open) return [head, h('div', { class: 'card' },
+      h('p', { class: 'small muted', style: 'margin:0 0 10px', text: 'Rộng, Cao, SL ở "Bảng Số Liệu Gốc". Thêm/xóa hàng ở đây làm đồng bộ cả 5 sheet, giống lệnh trên Sheet.' }),
+      h('button', { class: 'btn sm', type: 'button', onclick: sdLoad }, ico('board'), 'Mở bảng số đo'))];
+    const card = h('div', { class: 'card sodo-card' });
+    if (sd.loading && !dt) { card.append(h('div', { class: 'sk', style: 'height:220px' })); return [head, card]; }
+    if (sd.error) card.append(note('err', 'Không đọc được bảng số đo: ' + sd.error), h('button', { class: 'btn sm', type: 'button', text: 'Thử lại', onclick: sdLoad }));
+    if (!dt) return [head, card];
+    const editable = can('staff') && dt.canEdit && !dt.issue, struct = editable && !dt.structErr, busy = !!sd.busy, ed = sd.edit;
+    if (dt.issue) card.append(note('warn', 'File đang có dấu lỗi cấu trúc: ' + dt.issue + '. Tạm khóa sửa từ web.'));
+    else if (!dt.canEdit && can('staff')) card.append(note('info', 'Tài khoản của bạn không có quyền sửa file này trên Drive.'));
+    if (dt.structErr) card.append(note('warn', 'Các sheet đang lệch nhau nên chưa thêm/xóa hàng được (vẫn sửa số được): ' + dt.structErr));
+    if (busy) card.append(note('info', SD_BUSY[sd.busy] || 'Đang xử lý…'));
+    const nSel = Object.keys(sd.sel).filter(k => sd.sel[k]).length;
+    card.append(h('div', { class: 'row sodo-tools' }, ed ? [
+      h('button', { class: 'btn sm', type: 'button', text: 'Hủy', disabled: busy, onclick: () => { sd.edit = false; sd.draft = {}; renderSheet(); } }),
+      h('button', { class: 'btn sm primary', type: 'button', text: sd.busy === 'soDoEdit' ? 'Đang lưu…' : 'Lưu số đo', disabled: busy, onclick: sdSave })
+    ] : [
+      editable ? h('button', { class: 'btn sm', type: 'button', disabled: busy || !dt.rows.length, onclick: () => { sd.edit = true; sd.draft = {}; sd.sel = {}; renderSheet(); const f = $sheet.querySelector('.sd-in:not([disabled])'); if (f) f.focus(); } }, ico('pencil'), 'Sửa số đo') : null,
+      struct && nSel ? h('button', { class: 'btn sm danger', type: 'button', disabled: busy, onclick: sdDeleteSel }, ico('x'), 'Xóa ' + nSel + ' hàng đã chọn') : null,
+      struct && dt.thua.length ? h('button', { class: 'btn sm', type: 'button', disabled: busy, onclick: sdDeleteEmpty, title: 'Hàng ' + dt.thua.join(', ') }, 'Xóa ' + dt.thua.length + ' hàng thừa') : null,
+      h('button', { class: 'btn sm', type: 'button', disabled: busy || sd.loading, onclick: sdLoad, text: sd.loading ? 'Đang tải…' : 'Tải lại' })
+    ]));
+    const cellView = (row, k, col, label) => {
+      const c = row[k];
+      if (!ed || c.formula) return h('td', { class: 'num' + (c.formula && ed ? ' muted' : ''), title: c.formula && ed ? 'Ô công thức – không sửa từ web' : null, text: c.show });
+      const key = row.r + col, orig = c.input === null || c.input === undefined ? '' : String(c.input);
+      const val = Object.prototype.hasOwnProperty.call(sd.draft, key) ? sd.draft[key] : orig;
+      return h('td', null, h('input', { class: 'sd-in' + (k === 'c' ? ' wide' : ''), value: val, disabled: busy, inputmode: k === 'c' ? 'text' : 'decimal',
+        'aria-label': 'Hàng ' + (row.stt || row.r) + ' – ' + label, autocomplete: 'off', maxlength: 200, oninput: e => { sd.draft[key] = e.target.value; } }));
+    };
+    const cols = 5 + (struct && !ed ? 2 : 0);
+    const body = [];
+    let lastG = -2;
+    dt.rows.forEach(row => {
+      if (row.g !== lastG) {
+        const g = dt.groups[row.g];
+        body.push(h('tr', { class: 'grp' }, h('td', { colspan: cols }, h('b', { text: g ? g.name : '(không rõ nhóm)' }), g && g.loai === 'phubi' ? h('span', { class: 'badge', style: 'margin-left:8px', text: 'Phủ Bì – không trừ' }) : null)));
+        lastG = row.g;
+      }
+      const tag = row.kind === 'phukien' ? 'Phụ kiện' : row.kind === 'thieu' ? 'Thiếu số' : null;
+      body.push(h('tr', { class: 'sd-row' + (row.kind === 'thieu' ? ' warn' : '') + (sd.sel[row.r] ? ' sel' : '') },
+        struct && !ed ? h('td', { class: 'sd-sel' }, h('input', { type: 'checkbox', checked: !!sd.sel[row.r], disabled: busy, 'aria-label': 'Chọn ' + sdRowName(dt, row),
+          onchange: e => { sd.sel[row.r] = e.target.checked; renderSheet(); } })) : null,
+        h('td', { class: 'num muted', text: row.stt }),
+        cellView(row, 'c', 'C', 'Rộng'), cellView(row, 'd', 'D', 'Cao'), cellView(row, 'f', 'F', 'SL'),
+        h('td', { class: 'num' }, row.m2, tag ? h('span', { class: 'sd-tag', text: tag }) : null),
+        struct && !ed ? h('td', { class: 'sd-act' }, h('button', { class: 'icon-btn sm', type: 'button', disabled: busy, title: 'Thêm hàng phía trên', 'aria-label': 'Thêm hàng phía trên ' + sdRowName(dt, row), onclick: () => sdAdd(row.r) }, ico('plus'))) : null));
+    });
+    const sel0 = struct && !ed ? 1 : 0;
+    card.append(h('div', { class: 'sodo-wrap' }, h('table', { class: 'sodo' },
+      h('thead', null, h('tr', null, sel0 ? h('th', { class: 'sd-sel' }, h('span', { class: 'sr-only', text: 'Chọn' })) : null,
+        h('th', { text: '#' }), h('th', { text: 'Rộng' }), h('th', { text: 'Cao' }), h('th', { text: 'SL' }), h('th', { text: '∑ m²' }), sel0 ? h('th', null, h('span', { class: 'sr-only', text: 'Thêm' })) : null)),
+      h('tbody', null, body.length ? body : h('tr', null, h('td', { colspan: cols, class: 'muted', text: 'Bảng chưa có hàng nào.' }))),
+      h('tfoot', null, h('tr', null, sel0 ? h('td') : null, h('td', { colspan: 3, text: 'TỔNG' }), h('td', { class: 'num', text: dt.total.sl }), h('td', { class: 'num', text: dt.total.m2 }), sel0 ? h('td') : null)))));
+    if (struct && !ed) card.append(h('button', { class: 'btn sm', type: 'button', disabled: busy, style: 'margin-top:10px', onclick: () => sdAdd(dt.tong) }, ico('plus'), 'Thêm hàng cuối bảng'));
+    card.append(h('p', { class: 'small muted', style: 'margin:10px 0 0', text: ed
+      ? 'Rộng/Cao tính bằng mm (gõ 1215 hoặc 1.215). Dòng phụ kiện: gõ TÊN vào ô Rộng, số lượng vào SL. Báo giá, Đặt nhà máy, Bảng kê, Biên bản tự lấy theo.'
+      : 'Thêm/xóa hàng dùng chung lõi với menu QUẢN LÝ ĐẶT KÍNH trên Sheet (thư viện ' + (dt.lib || 'TKLoi') + '). Mọi thay đổi ghi vào "Nhật ký Web App".' }));
+    return [head, card];
   }
 
   // ---------- Thêm khách mới ----------

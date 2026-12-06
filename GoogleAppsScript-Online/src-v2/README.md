@@ -8,8 +8,9 @@ Cách tách và các ID của V2: xem [TACH-BAN-V2.md](TACH-BAN-V2.md).
 
 | Thư mục | Là gì | Đưa lên Google thế nào |
 |---|---|---|
-| [bang-tong-hop/](bang-tong-hop/) | Script của **Bảng Tổng Hợp V2** + Web App V2 | `clasp push` **trong thư mục này** (Script ID `1P_KhSR…`) |
-| [file-mau/](file-mau/) | Script của **File Mẫu** (mỗi file khách sao từ nó): `Mã`, `DieuKhienDienThoai_BoSung`, `VatTu` | Dán tay vào "File Mẫu TEST – V2". Chưa có `.clasp.json` (xem dưới) |
+| [bang-tong-hop/](bang-tong-hop/) | Script của **Bảng Tổng Hợp V2** + Web App V2 (có mục **Số đo kính** gọi TKLoi: `WebSoDo.gs`) | `clasp push` **trong thư mục này** (Script ID `1P_KhSR…`) |
+| [loi/](loi/) | **Thư viện TKLoi** (Cách A, 06-12): lõi thêm/xóa hàng 5 sheet, lệnh menu, lệnh điện thoại. Dùng chung cho mọi file khách và Web App V2 | `clasp push` trong thư mục này (Script ID `1wbu390…`, xem `.clasp.json.example`). Sửa xong chạy kiểm thử so sánh trước khi push |
+| [file-mau/](file-mau/) | Script của **File Mẫu** (mỗi file khách sao từ nó): `Mã` + `DieuKhienDienThoai_BoSung` = **vỏ mỏng gọi TKLoi**; `NangCapCongThuc`, `VatTu` chạy trong file | `clasp push` trong thư mục này ("File Mẫu TEST – V2", Script ID `1wPTrDs…`, xem `.clasp.json.example`) |
 | [tai-lieu/1-yeu-cau/](tai-lieu/1-yeu-cau/) | Yêu cầu của chủ: `docs.txt` (checklist 28 mục), `Checklist_NghiemThu…xlsx` (107 YC, kịch bản E2E), phụ lục nghiệm thu | Không đưa lên |
 | [tai-lieu/2-vat-tu/](tai-lieu/2-vat-tu/) | Tính vật tư / cắt sập: đặc tả MS-1.1, bản bàn giao kỹ thuật, code MS-1.1 gốc (ChatGPT), file V3 xlsx | Không đưa lên |
 | [tai-lieu/3-file-mau-xlsx/](tai-lieu/3-file-mau-xlsx/) | File Mẫu mới nhất (Bản chuẩn 06-12, BOT Bản gốc: hàng 8 đã tách ô) và công trình thật Đồng HP để đối chiếu | Không đưa lên |
@@ -27,10 +28,35 @@ Dùng chung với bản thật (để nguyên chỗ cũ):
 4. **Tài liệu không chứa code chạy.** Code MS-1.1 gốc trong `tai-lieu/2-vat-tu/` chỉ để tham khảo; bản dùng là `file-mau/VatTu.gs`.
 5. Chức năng thử trên V2 đạt → chép sang `../src/` (bản thật), ghi vào nhật ký trong TACH-BAN-V2.md.
 
-## Đưa File Mẫu lên bằng clasp (khi cần)
+## Thư viện TKLoi (Cách A)
 
-1. Mở "File Mẫu TEST – V2" → Tiện ích mở rộng → Apps Script → ⚙️ Cài đặt dự án → chép **Mã tập lệnh**.
-2. `clasp clone <Mã tập lệnh>` vào thư mục tạm. So các file với `file-mau/`.
-3. Chép `.clasp.json` và `appsscript.json` từ thư mục tạm vào `file-mau/`. Từ đó `clasp push` trong `file-mau/`.
+Toàn bộ xử lý thêm/xóa hàng nằm ở **một chỗ**: dự án thư viện "Thành Kính – Lõi V2 (TEST)" (`loi/`). Script trong mỗi file khách chỉ còn vỏ: menu, cài trigger điện thoại, chuyển lệnh sang `TKLoi.*`.
 
-Mỗi file khách giữ bản script riêng: đẩy lên File Mẫu chỉ áp dụng cho khách tạo sau.
+- File khách gắn thư viện ở **chế độ phát triển** (`developmentMode: true` trong `file-mau/appsscript.json`): luôn chạy bản mới nhất đã `clasp push` của thư viện. Sửa thư viện một lần là mọi file khách dùng bản mới, không phải dán lại từng file.
+  - Chế độ này chỉ chạy với tài khoản có **quyền Sửa dự án thư viện**. Ai dùng file khách (kể cả nhân viên thử V2) phải được chia sẻ quyền Sửa thư viện.
+- **Bộ nhớ mẫu công thức** nằm ở sheet ẩn `__QLDK_BO_NHO__` trong file khách (trước ở Document Properties, thư viện và Web không đọc được). Lần chạy lệnh đầu tiên trên file cũ: tự chép bộ nhớ cũ sang.
+- **Khóa theo file** (`khoaFile`): menu, điện thoại, Web chờ nhau trên cùng một file; file khác không phải chờ.
+- Hàm công khai không có `_` cuối tên. Hàm có `_` là nội bộ, không gọi được qua `TKLoi.`.
+- **Kiểm thử trước khi push thư viện:** bộ so sánh Node chạy bản cũ (Mã.gs 06-12 trước Cách A) và bản vỏ + TKLoi qua 29 thao tác menu/điện thoại, so từng ô, công thức, định dạng, ô gộp, bộ nhớ; thêm trường hợp file cũ chuyển sang giữa chừng, khóa bận, gọi kiểu Web. Kết quả 06-12: giống hệt (6/6 lượt, 0 lỗi).
+- **Kiểm thử Web:** `loi/kiem-thu/run-web.js` nạp code `bang-tong-hop/` + TKLoi, gọi qua `api()`: sửa/thêm/xóa trên web cho kết quả giống hệt lệnh menu; kiểm tra quyền xem, xung đột, số sai, khóa bận, cấu trúc lệch.
+- **Dòng phụ kiện** (cột Rộng là chữ, vd "V inox", không có Cao) không bị coi là hàng thừa khi *Xóa hàng thừa* (sửa 06-12).
+- File khách tạo **trước** khi có vỏ (TEST01–07) vẫn chạy script cũ của chúng, không bị ảnh hưởng.
+
+Mỗi file khách giữ bản **vỏ** riêng (vỏ ít khi đổi). Phần xử lý thì dùng chung.
+
+## Số đo kính trên Web App V2
+
+Trong trang chi tiết khách (Web App V2), mục **Số đo kính** → *Mở bảng số đo*. Đọc thẳng từ sheet Nhà Máy của file khách (hàng 13 đến TỔNG).
+
+| Việc | Ai | Cách chạy |
+|---|---|---|
+| Xem Rộng / Cao / SL / m², nhóm kính, TỔNG | Mọi người có quyền xem | Chỉ đọc |
+| Sửa số đo (Rộng, Cao, SL) | Nhân viên trở lên | Ghi đúng các ô đã đổi vào Nhà Máy; công thức các sheet khác tự tính. Rộng nhận chữ (phụ kiện); Cao, SL chỉ nhận số. `1.215` hiểu là 1215, `2,5` là 2,5 |
+| Thêm hàng (nút + trên mỗi hàng hoặc *Thêm hàng cuối bảng*) | Nhân viên trở lên | `TKLoi.themHangCore`: thêm đồng bộ cả 5 sheet, giống menu. Ở ranh giới nhóm thì hỏi *Kính thường* / *Phủ Bì (Không trừ)* |
+| Xóa hàng đã chọn / Xóa hàng thừa | Nhân viên trở lên | `TKLoi.xoaHangCore` / `timHangThua`, giống menu |
+
+- Chạy dưới **khóa của file khách** (`TKLoi.khoaFile`): đang có người dùng menu hay điện thoại trên cùng file thì web báo "đang có thao tác khác" và không đổi gì.
+- **Chống ghi đè:** web so giá trị lúc mở với giá trị hiện tại của từng ô sửa, và so bố cục nhóm/TỔNG. Ai đó sửa file trong lúc đang mở thì báo *xung đột*, tải lại, không ghi.
+- Mỗi lần sửa ghi vào nhật ký web (tên file + nội dung), rồi đồng bộ lại dòng của khách trên Bảng Tổng Hợp.
+- File khách **chưa có vỏ TKLoi** (tạo trước Cách A, vd TEST01–07): xem và sửa số đo bình thường. Thêm hàng lấy công thức từ hàng cùng nhóm nên vẫn đúng; riêng nhóm đang trống thì web không đọc được bộ nhớ mẫu cũ (nằm ở Document Properties của file). Script cũ trong file đó không dùng khóa theo file, nên đừng vừa bấm menu trong file vừa thêm/xóa trên web. **Nên thử trên file tạo từ File Mẫu TEST – V2 sau Cách A.**
+- Tài khoản chạy Web App phải có **quyền Sửa thư viện TKLoi** (chế độ phát triển).

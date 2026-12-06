@@ -1,6 +1,15 @@
 {
   "timeZone": "Asia/Ho_Chi_Minh",
-  "dependencies": {},
+  "dependencies": {
+    "libraries": [
+      {
+        "userSymbol": "TKLoi",
+        "libraryId": "1wbu39086e4s0ISqCe-SKQblixWUWqaYc53Bzdur8mqbm6LKDzk7ppOy7",
+        "version": "1",
+        "developmentMode": true
+      }
+    ]
+  },
   "exceptionLogging": "STACKDRIVER",
   "runtimeVersion": "V8",
   "webapp": {

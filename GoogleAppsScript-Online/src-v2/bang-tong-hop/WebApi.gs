@@ -156,6 +156,7 @@ const WEB_ACTIONS = Object.freeze({
   trashPreview:  { role: 'admin',  read: ss => webTrashPreview_(ss) },
   newCustomerForm: { role: 'staff', read: ss => webNewCustomerForm_(ss) },
   importPreview: { role: 'staff', read: (ss, p) => webImportPreview_(ss, p) },
+  soDo:          { role: 'viewer', read: (ss, p) => webSoDo_(ss, p) }, // WebSoDo.gs – số đo kính (thư viện TKLoi)
   workers:       { role: 'admin',  read: ss => webWorkersRead_(ss) },
   tgConfig:      { role: 'admin',  read: () => tgConfigRead_() },
   exportSheets:  { role: 'admin',  read: (ss, p) => xfSheets_(ss, p) },
@@ -163,6 +164,11 @@ const WEB_ACTIONS = Object.freeze({
   tgChats:       { role: 'admin',  run: (ss, p, u, c) => tgChatsCore_(p, c) },
   tgTest:        { role: 'admin',  run: (ss, p, u, c) => tgTestCore_(p, u, c) },
   exportSend:    { role: 'admin',  run: (ss, p, u, c) => xfSendCore_(ss, p, u, c), maxPayload: 30000000 }, // kèm PDF + ảnh các trang (base64), tối đa ~30 MB
+  // Số đo kính: chạy dưới khóa của FILE KHÁCH (TKLoi.khoaFile), không giữ khóa Bảng Tổng Hợp trong lúc thêm/xóa hàng.
+  soDoEdit:        { role: 'staff', run: (ss, p, u, c) => webSoDoEditCore_(ss, p, c), maxPayload: 200000 },
+  soDoAdd:         { role: 'staff', run: (ss, p, u, c) => webSoDoAddCore_(ss, p, c) },
+  soDoDelete:      { role: 'staff', run: (ss, p, u, c) => webSoDoDeleteCore_(ss, p, c), maxPayload: 200000 },
+  soDoDeleteEmpty: { role: 'staff', run: (ss, p, u, c) => webSoDoDeleteEmptyCore_(ss, p, c) },
 
   sync:          { role: 'staff', write: ss => dongBo_(ss), resume: () => !!props_().getProperty(TH23.cycleSig) },
   scan:          { role: 'staff', write: ss => quetKhach_(ss), resume: () => !!props_().getProperty(TH23.scanCursor) },
@@ -230,6 +236,7 @@ function api(action, payloadJson) {
     out.message = msg_(e);
     if (/^XUNG ĐỘT/.test(out.message)) out.conflict = true;
     if (/^TRÙNG TÊN/.test(out.message)) out.duplicate = true;
+    if (/^CHỌN NHÓM/.test(out.message)) out.choose = true; // WebSoDo: lõi hỏi chọn nhóm kính trước khi thêm hàng
     console.error('[WEB] ' + out.action + ': ' + out.message);
   }
   if (def && (def.write || def.run) && user && ss) webAudit_(ss, user.email, out.action, audit.detail || webBrief_(p), (out.ok ? '' : 'LỖI: ') + (out.message || ''));

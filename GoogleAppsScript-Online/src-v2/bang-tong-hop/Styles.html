@@ -535,4 +535,28 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
+
+/* Số đo kính (WebSoDo.gs): bảng gọn, cuộn ngang khi màn hình hẹp */
+.sodo-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.sodo-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: var(--r-sm); }
+table.sodo { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+table.sodo th, table.sodo td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; white-space: nowrap; }
+table.sodo thead th { position: sticky; top: 0; background: var(--surface-2); font-size: 12px; color: var(--text-2); font-weight: 600; z-index: 1; }
+table.sodo td.num, table.sodo th:nth-last-child(-n+2) { text-align: right; }
+table.sodo tr.grp td { background: var(--surface-2); font-size: 13px; padding-top: 8px; }
+table.sodo tr.sd-row.warn td { background: var(--warning-soft); }
+table.sodo tr.sd-row.sel td { background: var(--brand-soft); }
+table.sodo tfoot td { font-weight: 700; border-bottom: 0; background: var(--surface-2); }
+table.sodo .sd-sel { width: 36px; text-align: center; }
+table.sodo .sd-sel input { width: 20px; height: 20px; }
+table.sodo .sd-act { width: 44px; text-align: center; padding: 2px 4px; }
+.icon-btn.sm { width: 36px; height: 36px; }
+.icon-btn.sm .ico { width: 18px; height: 18px; }
+.icon-btn:disabled { opacity: .5; cursor: default; }
+.sd-in { width: 76px; min-height: 36px; padding: 4px 8px; font: inherit; text-align: right; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); }
+.sd-in.wide { width: 120px; text-align: left; }
+.sd-in:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+.sd-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 11px; background: var(--surface-2); color: var(--text-2); }
+tr.warn .sd-tag { background: var(--warning); color: #000; }
+@media (max-width: 480px) { table.sodo { font-size: 13px; } table.sodo th, table.sodo td { padding: 4px 4px; } .sd-in { width: 54px; padding: 4px 5px; } .sd-in.wide { width: 78px; } table.sodo .sd-sel { width: 28px; } }
 </style>
