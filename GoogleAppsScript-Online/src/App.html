@@ -1087,12 +1087,14 @@
     return box;
   }
 
-  // ---------- Sửa thông tin khách (C5:C10 + link N11) ----------
+  // ---------- Sửa thông tin khách (A5:I10 + link N11) ----------
+  // Khóa trường: "5".."10" (giá trị ở cột C) hoặc "8D", "8G"… khi hàng tách nhiều ô nhãn/giá trị (File Mẫu 12/2026).
+  const infoKey = f => f.key || String(f.row);
   function infoForm(x) {
     const det = S.detail, inputs = [];
     det.draft = det.draft || {};
     const fields = x.info.map(f => {
-      const key = String(f.row), id = 'inf' + key, orig = f.input === null || f.input === undefined ? '' : String(f.input);
+      const key = infoKey(f), id = 'inf' + key, orig = f.input === null || f.input === undefined ? '' : String(f.input);
       if (f.formula) return fieldBox(id, f.label, h('input', { id, value: f.value, disabled: true }), 'Ô công thức – không sửa từ web.');
       const ctrl = textInput(det.draft, key, id, orig, { multi: f.multi, required: f.required, choices: f.choices });
       inputs.push({ key, ctrl, orig, old: f.old, label: f.label, required: f.required });
@@ -1148,7 +1150,7 @@
       let fileInput = null;
       const syncName = () => { if (fileInput) fileInput.placeholder = autoFileName(cr.draft) || 'Tự đặt theo Tên khách - Địa chỉ'; };
       const fields = fm.fields.map(f => {
-        const key = String(f.row), id = 'new' + key;
+        const key = infoKey(f), id = 'new' + key;
         const ctrl = textInput(cr.draft, key, id, '', { multi: f.multi, required: f.required, choices: f.choices, oninput: key === '5' || key === '6' ? syncName : null });
         if (!f.multi && isDateLabel(f.label) && ctrl.tagName === 'INPUT') return fieldBox(id, f.label, dateBox(ctrl), DATE_HINT, f.required);
         return fieldBox(id, f.label, [ctrl, comboList(id, f.choices)], comboHint(f.choices), f.required);
@@ -1175,9 +1177,9 @@
   async function submitCreate(allowDuplicate) {
     const cr = S.create; if (!cr || !cr.form || cr.saving) return;
     const info = {};
-    cr.form.fields.forEach(f => { info[f.row] = String(cr.draft[f.row] || ''); });
-    const missing = cr.form.fields.find(f => f.required && !info[f.row].trim());
-    if (missing) { toast(missing.label + ' không được để trống.', true); const el = document.getElementById('new' + missing.row); if (el) el.focus(); return; }
+    cr.form.fields.forEach(f => { info[infoKey(f)] = String(cr.draft[infoKey(f)] || ''); });
+    const missing = cr.form.fields.find(f => f.required && !info[infoKey(f)].trim());
+    if (missing) { toast(missing.label + ' không được để trống.', true); const el = document.getElementById('new' + infoKey(missing)); if (el) el.focus(); return; }
     if (!allowDuplicate && S.dash) {
       const nm = fold(info['5']);
       const same = nm ? S.dash.customers.filter(c => fold(String(c.name || '').split(' - ')[0]) === nm) : [];

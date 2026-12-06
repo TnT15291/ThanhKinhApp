@@ -8,8 +8,11 @@ const WEB_PARAMS = Object.freeze(['Ngày', 'Tiền liên quan', 'Người phụ 
 // Vùng thông tin khách trên "Bảng Số Liệu Gốc": nhãn ở cột A (gộp A:B), giá trị ở cột C (gộp C:I), hàng 5–10.
 // Các sheet Báo giá, Đặt hàng nhà máy, In bảng kê, Biên bản, Tài chính đều lấy lại từ C5:C10 bằng công thức.
 // Tên khách = C5 (+ " - " + C6), theo th23Name_.
+// [V4.0] Hàng tách nhiều ô: nếu ô C của hàng là NHÃN (chữ kết thúc bằng ":", không công thức) thì hàng đó gồm
+// các cặp "nhãn: giá trị" trong C..I. VD File Mẫu 12/2026 hàng 8: C8 "Sập 25mm:" → D8; E8:F8 "Sơn ngoài màu:" → G8:I8.
+// Mỗi ô giá trị là một trường riêng, khóa "8D", "8G"; hàng thường giữ khóa "5".."10" như cũ. File khách cũ (C8 là giá trị) không đổi.
 const WEB_INFO = Object.freeze({
-  first: 5, last: 10, labelCol: 1, valueCol: 3, nameRow: 5, multiRow: 10,
+  first: 5, last: 10, labelCol: 1, valueCol: 3, lastCol: 9, nameRow: 5, multiRow: 10,
   link: 'N11', linkLabel: 'L11', linkHint: '(Dán link thư mục Drive 5TB của khách)', maxLen: 1000
 });
 
@@ -196,21 +199,40 @@ function webCheckCell_(cell, label) {
   if (cell.isPartOfMerge() && cell.getMergedRanges()[0].getA1Notation().split(':')[0] !== cell.getA1Notation()) throw Error(label + ': ô nằm giữa vùng gộp, không sửa từ web.');
 }
 
-// 4. Thông tin khách (A5:C10) và link thư mục ảnh/video (N11).
-function webInfoRead_(sh, tz) {
-  const rows = WEB_INFO.last - WEB_INFO.first + 1, rg = sh.getRange(WEB_INFO.first, 1, rows, WEB_INFO.valueCol);
-  const v = rg.getValues(), d = rg.getDisplayValues(), fm = rg.getFormulas(), c = WEB_INFO.valueCol - 1;
+// 4. Thông tin khách (A5:I10) và link thư mục ảnh/video (N11).
+// Đọc một lần A5:I10 → danh sách trường {key, row, col, label, ...}. Xem chú thích WEB_INFO về hàng tách nhiều ô.
+function webInfoGrid_(sh) {
+  const rows = WEB_INFO.last - WEB_INFO.first + 1, rg = sh.getRange(WEB_INFO.first, 1, rows, WEB_INFO.lastCol);
+  const ends = {};
+  rg.getMergedRanges().forEach(m => { ends[m.getRow() + ',' + m.getColumn()] = m.getLastColumn(); });
+  return { rows, v: rg.getValues(), d: rg.getDisplayValues(), fm: rg.getFormulas(), ends };
+}
+function webInfoIsSubLabel_(g, k, c) { return !g.fm[k][c - 1] && /:\s*$/.test(String(g.d[k][c - 1])) && !!webInfoLabel_(g.d[k][c - 1]); }
+function webInfoFields_(g) {
   const out = [];
-  for (let k = 0; k < rows; k++) {
-    const row = WEB_INFO.first + k, label = webInfoLabel_(d[k][WEB_INFO.labelCol - 1]);
+  for (let k = 0; k < g.rows; k++) {
+    const row = WEB_INFO.first + k, label = webInfoLabel_(g.d[k][WEB_INFO.labelCol - 1]);
     if (!label) continue;
-    const multi = row === WEB_INFO.multiRow;
-    out.push({
-      row, label, multi, required: row === WEB_INFO.nameRow, formula: !!fm[k][c],
-      value: multi ? String(d[k][c]).trim() : chuanHoaChuoi1Dong_(d[k][c]), input: d[k][c], old: webCanon_(v[k][c], tz)
-    });
+    if (row === WEB_INFO.nameRow || !webInfoIsSubLabel_(g, k, WEB_INFO.valueCol)) { out.push({ key: String(row), row, col: WEB_INFO.valueCol, label }); continue; }
+    for (let c = WEB_INFO.valueCol; c <= WEB_INFO.lastCol;) {
+      if (!webInfoIsSubLabel_(g, k, c)) { c++; continue; }
+      const vc = (g.ends[row + ',' + c] || c) + 1;
+      if (vc > WEB_INFO.lastCol || webInfoIsSubLabel_(g, k, vc)) { c = vc; continue; }
+      out.push({ key: row + colToA1_(vc), row, col: vc, label: label + ' – ' + webInfoLabel_(g.d[k][c - 1]) });
+      c = (g.ends[row + ',' + vc] || vc) + 1;
+    }
   }
   return out;
+}
+function webInfoRead_(sh, tz) {
+  const g = webInfoGrid_(sh);
+  return webInfoFields_(g).map(f => {
+    const k = f.row - WEB_INFO.first, c = f.col - 1, multi = f.row === WEB_INFO.multiRow && f.col === WEB_INFO.valueCol;
+    return Object.assign(f, {
+      multi, required: f.row === WEB_INFO.nameRow, formula: !!g.fm[k][c],
+      value: multi ? String(g.d[k][c]).trim() : chuanHoaChuoi1Dong_(g.d[k][c]), input: g.d[k][c], old: webCanon_(g.v[k][c], tz)
+    });
+  });
 }
 function webInfoLabel_(v) { return chuanHoaChuoi1Dong_(v).replace(/\s*:$/, ''); }
 function webLinkRead_(sh, tz) {
@@ -235,18 +257,22 @@ function webLinkValue_(raw) {
 }
 // Ô dạng combo: không phải Tên khách, không phải ô nhiều dòng (Lưu ý), không phải ô ngày.
 function webInfoCombo_(row, label) { return row !== WEB_INFO.nameRow && row !== WEB_INFO.multiRow && !norm_(label).startsWith('ngay'); }
-// Danh sách chọn (Data validation) đặt trên File Mẫu ở C5:C10 → {row: {list, strict}}.
+// Danh sách chọn (Data validation) đặt trên ô giá trị của File Mẫu (C5:I10) → {key: {list, strict}}.
 function webTemplateInfoChoices_(tplSh) {
-  const dv = tplSh.getRange(WEB_INFO.first, WEB_INFO.valueCol, WEB_INFO.last - WEB_INFO.first + 1, 1).getDataValidations(), out = {};
-  dv.forEach((r, k) => { const ch = webChoices_(r[0]); if (ch && !ch.unsupported && ch.list.length) out[WEB_INFO.first + k] = ch; });
+  const dv = tplSh.getRange(WEB_INFO.first, 1, WEB_INFO.last - WEB_INFO.first + 1, WEB_INFO.lastCol).getDataValidations(), out = {};
+  webInfoFields_(webInfoGrid_(tplSh)).forEach(f => {
+    const ch = webChoices_(dv[f.row - WEB_INFO.first][f.col - 1]);
+    if (ch && !ch.unsupported && ch.list.length) out[f.key] = ch;
+  });
   return out;
 }
-function webCacheChoices_(tplId, choices) { try { CacheService.getScriptCache().put('webInfoChoices:' + tplId, JSON.stringify(choices), WEB_HINTS.cacheSec); } catch (e) {} }
+const WEB_CHOICE_CACHE = 'webInfoChoices2:'; // [V4.0] khóa theo ô ("8D"), khác bản cũ theo hàng → đổi tiền tố để bỏ bộ đệm cũ.
+function webCacheChoices_(tplId, choices) { try { CacheService.getScriptCache().put(WEB_CHOICE_CACHE + tplId, JSON.stringify(choices), WEB_HINTS.cacheSec); } catch (e) {} }
 // Màn hình chi tiết khách: tránh mở File Mẫu mỗi lần bằng bộ nhớ đệm 10 phút. Lỗi → không có danh sách, form vẫn dùng được.
 function webCachedTemplateChoices_() {
   const id = props_().getProperty(CFG.keyTemplateId);
   if (!id) return {};
-  try { const hit = CacheService.getScriptCache().get('webInfoChoices:' + id); if (hit) return JSON.parse(hit); } catch (e) {}
+  try { const hit = CacheService.getScriptCache().get(WEB_CHOICE_CACHE + id); if (hit) return JSON.parse(hit); } catch (e) {}
   try { const out = webTemplateInfoChoices_(sheet_(SpreadsheetApp.openById(id), CFG.shGocKhach)); webCacheChoices_(id, out); return out; }
   catch (e) { console.warn('Không đọc được danh sách chọn File Mẫu: ' + msg_(e)); return {}; }
 }
@@ -256,7 +282,7 @@ function webHints_() {
 // Danh sách gửi cho giao diện. strict: chỉ được chọn trong danh sách File Mẫu; không strict: danh sách + giá trị đã nhập.
 function webComboChoices_(field, tplChoices, hints) {
   if (!webInfoCombo_(field.row, field.label)) return null;
-  const t = tplChoices[field.row];
+  const t = tplChoices[field.key];
   if (t && t.strict) return { list: t.list, strict: true };
   const seen = new Set(), list = [];
   for (const x of [...(t ? t.list : []), ...(hints[norm_(field.label)] || [])]) {
@@ -265,8 +291,8 @@ function webComboChoices_(field, tplChoices, hints) {
   }
   return { list, strict: false };
 }
-function webCheckChoice_(row, label, value, tplChoices) {
-  const t = tplChoices[row], v = String(value || '').replace(/^'/, '');
+function webCheckChoice_(key, label, value, tplChoices) {
+  const t = tplChoices[key], v = String(value || '').replace(/^'/, '');
   if (t && t.strict && v !== '' && !t.list.includes(v)) throw Error(label + ': "' + v + '" không có trong danh sách chọn của File Mẫu.');
 }
 // Ghi nhớ giá trị vừa nhập để lần sau gợi ý. Chỉ là gợi ý: lỗi không làm hỏng lệnh. Chạy trong run_ (đã có khóa).
@@ -302,28 +328,30 @@ function webEditInfoCore_(ss, p, audit) {
   if (changes.length > WEB_INFO.last - WEB_INFO.first + 2) throw Error('Quá nhiều thay đổi trong một lần lưu.');
   const f = SpreadsheetApp.openById(id), sh = sheet_(f, CFG.shGocKhach), tz = f.getSpreadsheetTimeZone();
   const conflicts = [], plan = [], seen = new Set();
-  let tplChoices = null;
+  let tplChoices = null, fields = null;
   for (const c of changes) {
     const key = String(c.key);
     if (seen.has(key)) throw Error('Trùng ô sửa.');
     seen.add(key);
-    let cell, label, value;
+    let cell, label, value, row = 0;
     if (key === 'link') {
       if (!webLinkRead_(sh, tz)) throw Error('Ô ' + WEB_INFO.linkLabel + ' không còn là nhãn Link thư mục; không ghi ' + WEB_INFO.link + '.');
       cell = sh.getRange(WEB_INFO.link); label = 'Link thư mục ảnh/video'; value = webLinkValue_(c.value);
     } else {
-      const row = Number(key);
-      if (!Number.isInteger(row) || row < WEB_INFO.first || row > WEB_INFO.last) throw Error('Vị trí ô sửa không hợp lệ.');
-      label = webInfoLabel_(sh.getRange(row, WEB_INFO.labelCol).getDisplayValue());
-      if (!label) throw Error('Hàng ' + row + ' không có nhãn thông tin; không sửa.');
-      // Nhãn đổi nghĩa là bố cục file khác lúc mở: coi như xung đột.
+      if (!/^\d{1,2}[A-I]?$/.test(key)) throw Error('Vị trí ô sửa không hợp lệ.');
+      row = parseInt(key, 10);
+      if (row < WEB_INFO.first || row > WEB_INFO.last) throw Error('Vị trí ô sửa không hợp lệ.');
+      // Bố cục đọc lại từ file lúc lưu: ô không còn (vd C8 vừa đổi thành nhãn) hoặc nhãn đổi → xung đột, không ghi.
+      const f = (fields || (fields = webInfoFields_(webInfoGrid_(sh)))).find(x => x.key === key);
+      if (!f) { conflicts.push(c.label || ('ô ' + key)); continue; }
+      label = f.label;
       if (c.label !== undefined && norm_(c.label) !== norm_(label)) { conflicts.push(label); continue; }
-      cell = sh.getRange(row, WEB_INFO.valueCol); value = webInfoValue_(row, c.value, label);
-      webCheckChoice_(row, label, value, tplChoices || (tplChoices = webCachedTemplateChoices_()));
+      cell = sh.getRange(f.row, f.col); value = webInfoValue_(row, c.value, label);
+      webCheckChoice_(key, label, value, tplChoices || (tplChoices = webCachedTemplateChoices_()));
     }
     if (webCanon_(cell.getValue(), tz) !== String(c.old === undefined ? '' : c.old)) { conflicts.push(label); continue; }
     webCheckCell_(cell, label);
-    plan.push({ cell, label, value, before: cell.getDisplayValue(), row: key === 'link' ? 0 : Number(key) });
+    plan.push({ cell, label, value, before: cell.getDisplayValue(), row });
   }
   if (conflicts.length) throw Error('XUNG ĐỘT: thông tin vừa được người khác sửa (' + conflicts.join(', ') + '). Đã tải lại; kiểm tra rồi lưu lại.');
   plan.forEach(x => webWriteCell_(x.cell, x.value));
@@ -342,14 +370,14 @@ function webNewCustomerForm_(ss) {
   const tz = tpl.f.getSpreadsheetTimeZone(), tplChoices = webTemplateInfoChoices_(tpl.sh), hints = webHints_();
   webCacheChoices_(tpl.f.getId(), tplChoices);
   return {
-    fields: webInfoRead_(tpl.sh, tz).filter(x => !x.formula).map(x => ({ row: x.row, label: x.label, multi: x.multi, required: x.required, choices: webComboChoices_(x, tplChoices, hints) })),
+    fields: webInfoRead_(tpl.sh, tz).filter(x => !x.formula).map(x => ({ key: x.key, row: x.row, label: x.label, multi: x.multi, required: x.required, choices: webComboChoices_(x, tplChoices, hints) })),
     hasLink: !!webLinkRead_(tpl.sh, tz),
     folder: DriveApp.getFolderById(folderId).getName(),
     template: tpl.f.getName(),
     templateUrl: webUrl_(tpl.f.getId())
   };
 }
-// payload: {info: {"5": "...", ...}, link, fileName, allowDuplicate}
+// payload: {info: {"5": "...", "8D": "...", ...}, link, fileName, allowDuplicate} — khóa theo trường của File Mẫu (webInfoFields_).
 function webCreateCustomerCore_(ss, p, audit) {
   th23NoPending_();
   const folderId = props_().getProperty(CFG.keyFolderId);
@@ -365,11 +393,11 @@ function webCreateCustomerCore_(ss, p, audit) {
   if (!fields.some(x => x.row === WEB_INFO.nameRow)) throw Error('File Mẫu không có ô Tên khách hàng tại C' + WEB_INFO.nameRow + '.');
   const tplChoices = webTemplateInfoChoices_(tpl.sh);
   const values = fields.map(x => {
-    const value = webInfoValue_(x.row, raw[x.row], x.label);
-    webCheckChoice_(x.row, x.label, value, tplChoices);
-    return { row: x.row, label: x.label, value };
+    const value = webInfoValue_(x.row, raw[x.key], x.label);
+    webCheckChoice_(x.key, x.label, value, tplChoices);
+    return { key: x.key, row: x.row, col: x.col, label: x.label, value };
   });
-  const pick = row => String((values.find(x => x.row === row) || {}).value || '').replace(/^'/, '');
+  const pick = row => String((values.find(x => x.key === String(row)) || {}).value || '').replace(/^'/, '');
   const link = chuanHoaChuoi1Dong_(p.link) ? webLinkValue_(p.link) : '';
   const fileName = chuanHoaChuoi1Dong_(p.fileName) || [pick(WEB_INFO.nameRow), pick(WEB_INFO.nameRow + 1)].map(String).filter(Boolean).join(' - ');
   if (fileName.length > 200) throw Error('Tên file quá dài.');
@@ -393,7 +421,7 @@ function webCreateCustomerCore_(ss, p, audit) {
     const f = SpreadsheetApp.openById(id), sh = sheet_(f, CFG.shGocKhach);
     for (const x of values) {
       if (x.value === '') continue;
-      const cell = sh.getRange(x.row, WEB_INFO.valueCol);
+      const cell = sh.getRange(x.row, x.col);
       webCheckCell_(cell, x.label);
       cell.setValue(x.value);
     }
