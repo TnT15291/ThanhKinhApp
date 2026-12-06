@@ -1,0 +1,476 @@
+
+/**
+ * QUẢN LÝ ĐẶT KÍNH – 5 SHEET | 18-11-2026
+ * Chỉ chạy các lệnh đồng bộ ở giai đoạn 1, trước khi chỉnh sửa cấu trúc riêng ở Sheet 2–5.
+ * Tất cả công thức trong hàng mới được sao chép theo mẫu công thức R1C1 trên CHÍNH SHEET ĐÓ.
+ * KHÔNG dùng mã này cùng một hàm onOpen/themHang/xoaHang cũ trong cùng dự án.
+ */
+const KINH = Object.freeze({
+  goc: 'Bảng Số Liệu Gốc',
+  batBuoc: ['Bảng Số Liệu Gốc','Bảng Đặt Hàng Nhà Máy','Bảng Chốt Báo Giá Khách Hàng'],
+  tuyChon: ['In Bảng Kê','Biên Bản'],
+  dongDau: 13,
+  cotNhom: 2,
+  cotRong: 3,
+  cotCao: 4,
+  tenTong: /TONG/i,
+  key: 'QLDK_MAU_V2_',
+  sheetMau: '__QLDK_MAU_NOI_BO__',
+  maxThem: 200,
+  mucTruRong: 'K5',
+  mucTruCao: 'K6'
+});
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('QUẢN LÝ ĐẶT KÍNH')
+    .addItem('Thêm Hàng', 'themHang')
+    .addItem('Xóa Hàng', 'xoaHang')
+    .addItem('Xóa Hàng Thừa', 'xoaHangThua')
+    .addSeparator()
+    .addItem('Thiết lập mức trừ K5/K6', 'thietLapMucTru')
+    .addItem('Lưu mẫu công thức dự phòng', 'luuMauDuPhong')
+    .addToUi();
+}
+
+/** Nhận biết tên nhóm phủ bì dù khác hoa/thường, dấu, khoảng trắng, số thứ tự. */
+function laPhuBi_(s) {
+  const t = String(s || '').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D')
+    .toLowerCase().replace(/[^a-z0-9]/g,'');
+  return t.includes('phubi') && t.includes('khongtru');
+}
+function laTong_(v) {
+  return KINH.tenTong.test(String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,''));
+}
+function props_() { return PropertiesService.getDocumentProperties(); }
+function baoLoi_(err) {
+  SpreadsheetApp.getUi().alert('KHÔNG THỰC HIỆN', String(err && err.message || err), SpreadsheetApp.getUi().ButtonSet.OK);
+}
+function khoa_(fn) {
+  const lock = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!lock.tryLock(15000)) { baoLoi_('Đang có thao tác khác chạy; hãy thử lại.'); return; }
+  try { fn(); } catch (e) { console.error(e); baoLoi_(e); }
+  finally { lock.releaseLock(); }
+}
+function moBan_(batBuoc) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ds = KINH.batBuoc.map(n => ss.getSheetByName(n));
+  if (batBuoc && ds.some(x => !x)) throw new Error('Thiếu Sheet bắt buộc: ' + KINH.batBuoc.filter((n,i)=>!ds[i]).join(', '));
+  const optional = KINH.tuyChon.map(n=>ss.getSheetByName(n)).filter(Boolean);
+  return {ss, goc: ds[0], sheets: ds.filter(Boolean).concat(optional)};
+}
+function timDongTong_(sh) {
+  const first=KINH.dongDau, n=sh.getLastRow()-first+1;
+  if(n<=0) throw new Error('Sheet '+sh.getName()+' không có vùng dữ liệu.');
+  const col=sh.getRange(first,1,n,1).getDisplayValues();
+  const matches=[];
+  for(let i=0;i<col.length;i++) if(laTong_(col[i][0])) matches.push(first+i);
+  if(matches.length!==1) throw new Error('Sheet '+sh.getName()+': cần đúng một dòng TỔNG trong cột A, sau hàng 12 (hiện thấy '+matches.length+').');
+  return matches[0];
+}
+function nhomGoc_(goc,tong) {
+  if(tong===KINH.dongDau)return []; // Bảng đã xóa sạch: dòng TỔNG nằm ngay sau tiêu đề.
+  const cells=goc.getRange(KINH.dongDau,KINH.cotNhom,tong-KINH.dongDau,1).getDisplayValues();
+  const starts=[];
+  cells.forEach((v,i)=>{if(String(v[0]).trim())starts.push({start:i+KINH.dongDau,name:String(v[0]).trim()});});
+  if(!starts.length || starts[0].start!==KINH.dongDau) throw new Error('Cột B Sheet 1 phải có tên tầng tại hàng '+KINH.dongDau+'.');
+  return starts.map((g,i)=>({...g,end:i+1<starts.length?starts[i+1].start-1:tong-1,
+    loai:laPhuBi_(g.name)?'phubi':'thuong'}));
+}
+function kiemTraTruoc_(ban) {
+  if(SpreadsheetApp.getActiveSheet().getName()!==KINH.goc)
+    throw new Error('Chỉ sử dụng nút tại Sheet 1 – '+KINH.goc+'.');
+  const tong=timDongTong_(ban.goc);
+  const groups=nhomGoc_(ban.goc,tong);
+  const tienTo=groups.findIndex(g=>g.loai==='phubi');
+  if(tienTo>=0 && groups.slice(tienTo).some(g=>g.loai!=='phubi'))
+    throw new Error('Nhóm Phủ Bì (Không trừ) phải nằm cuối vùng dữ liệu Sheet 1.');
+  for(const sh of ban.sheets) {
+    const t=timDongTong_(sh);
+    if(t!==tong) throw new Error('Sheet '+sh.getName()+' có dòng TỔNG tại '+t+', khác Sheet 1 ('+tong+'). Có thể đã sang giai đoạn 2. KHÔNG đồng bộ.');
+    // Bảo vệ trước các ô gộp dọc cắt ra ngoài vùng dữ liệu.
+    const merges=tong>KINH.dongDau?sh.getRange(KINH.dongDau,2,tong-KINH.dongDau,1).getMergedRanges():[];
+    for(const m of merges) {
+      if(m.getColumn()!==2 || m.getNumColumns()!==1 || m.getRow()<KINH.dongDau || m.getLastRow()>=tong)
+        throw new Error('Ô gộp cột B tại '+sh.getName()+' ('+m.getA1Notation()+') không phù hợp để tự động thay đổi.');
+    }
+  }
+  return {tong,groups};
+}
+function loaiTai_(groups,r,tong) {
+  const g=groups.find(g=>g.start<=r && r<=g.end);
+  if(g) return g.loai;
+  if(r===tong && groups.length) return groups[groups.length-1].loai;
+  throw new Error('Không xác định được nhóm kính ở hàng '+r+'.');
+}
+function saoChepDinhDangHang_(fromSheet,fromRow,toSheet,toRow,width) {
+  // Không sao chép cột B vì ô gộp dọc chỉ chiếm một phần hàng mẫu.
+  // Cột B được dựng lại riêng, tránh lỗi "copy part of a merged cell".
+  fromSheet.getRange(fromRow,1,1,1).copyTo(
+    toSheet.getRange(toRow,1,1,1),SpreadsheetApp.CopyPasteType.PASTE_FORMAT,false);
+  if(width>=3) fromSheet.getRange(fromRow,3,1,width-2).copyTo(
+    toSheet.getRange(toRow,3,1,width-2),SpreadsheetApp.CopyPasteType.PASTE_FORMAT,false);
+}
+
+function luuMauTuBang_(ban,info) {
+  const p=props_();
+  let backup=ban.ss.getSheetByName(KINH.sheetMau);
+  if(!backup) {
+    backup=ban.ss.insertSheet(KINH.sheetMau);
+    backup.hideSheet();
+  }
+  if(!info.groups.length)return; // Không thay thế mẫu đã lưu bằng bảng rỗng.
+  const snapshot={version:2,savedAt:new Date().toISOString(),groups:info.groups.map(g=>({name:g.name,loai:g.loai}))};
+  for(const sh of ban.sheets) {
+    const width=sh.getLastColumn();
+    const formulas=sh.getRange(KINH.dongDau,1,info.tong-KINH.dongDau,width).getFormulasR1C1();
+    const values=sh.getRange(KINH.dongDau,1,info.tong-KINH.dongDau,width).getValues();
+    for(const loai of ['thuong','phubi']) {
+      const candidates=info.groups.filter(g=>g.loai===loai);
+      if(!candidates.length) continue; // Không ghi đè mẫu dự phòng khi đã xóa sạch vùng này.
+      let chosen=null, score=-1;
+      for(const g of candidates) for(let r=g.start;r<=g.end;r++) {
+        const f=formulas[r-KINH.dongDau];
+        const n=f.filter(Boolean).length;
+        if(n>score) { score=n; chosen=r; }
+      }
+      if(chosen===null) continue;
+      const k=KINH.key+sh.getSheetId()+'_'+loai;
+      const idx=chosen-KINH.dongDau;
+      const sourceGroup=candidates.find(g=>g.start<=chosen&&chosen<=g.end);
+      const label=sh.getRange(sourceGroup.start,2).getValue();
+      // Hàng mẫu định dạng ẩn: lưu theo vị trí trong danh sách Sheet (2 mẫu mỗi Sheet).
+      const backupRow=(ban.sheets.indexOf(sh)*2)+(loai==='thuong'?1:2);
+      if(backup.getMaxColumns()<width)backup.insertColumnsAfter(backup.getMaxColumns(),width-backup.getMaxColumns());
+      const backupRange=backup.getRange(backupRow,1,1,width);
+      // Xóa ô gộp cũ trong hàng mẫu (nếu có) trước khi cập nhật.
+      for(const m of backupRange.getMergedRanges())m.breakApart();
+      saoChepDinhDangHang_(sh,chosen,backup,backupRow,width);
+      const hi=width>=9&&sh.getRange(chosen,8,1,2).getMergedRanges().some(m=>m.getColumn()===8&&m.getNumColumns()===2&&m.getNumRows()===1);
+      const saved={formulas:formulas[idx],defaults:defaults_(values[idx],formulas[idx]),width,backupRow,label,mergeHI:hi};
+      p.setProperty(k,JSON.stringify(saved));
+    }
+  }
+  p.setProperty(KINH.key+'RANH_GIOI', JSON.stringify(snapshot));
+}
+function defaults_(vals,forms) {
+  const obj={};
+  // Chỉ sao chép các ô nhập mặc định hữu ích, không sao chép kích thước/khách hàng.
+  for(const col of [6,8,11]) {
+    const idx=col-1;
+    if(idx<vals.length && !forms[idx] && vals[idx]!=='' && vals[idx]!==null) obj[col]=vals[idx];
+  }
+  return obj;
+}
+
+/**
+ * Thiết lập mức trừ từ công thức C/D hiện có trên Sheet 2 (chỉ 1 lần).
+ * Thay chữ -15 cuối công thức mẫu bằng -$K$5 / -$K$6.
+ * Không sửa công thức vùng Phủ Bì, không xây công thức kích thước mới.
+ * Sau đó chỉ cần sửa K5/K6, không cần chạy lại hàm.
+ */
+function thietLapMucTru() {
+  khoa_(()=>{
+    const ban=moBan_(true),info=kiemTraTruoc_(ban);
+    const sh=ban.ss.getSheetByName(KINH.batBuoc[1]);
+    const ui=SpreadsheetApp.getUi();
+    if(ui.alert('THIẾT LẬP MỨC TRỪ',
+      'Chuyển công thức hiện có ở vùng kính thường Sheet 2 từ phép trừ 15 cố định sang tham chiếu $K$5 / $K$6?\nChỉ cần thực hiện một lần.',
+      ui.ButtonSet.YES_NO)!==ui.Button.YES)return;
+    if(sh.getRange('J5').getValue() && sh.getRange('J5').getValue()!=='Trừ rộng (mm)' ||
+       sh.getRange('J6').getValue() && sh.getRange('J6').getValue()!=='Trừ cao (mm)')
+      throw new Error('J5/J6 đã có dữ liệu khác; không ghi đè. Hãy chọn vị trí khác cho mức trừ trước khi lập trình lại.');
+    if(sh.getRange('K5').getValue()==='')sh.getRange('K5').setValue(15);
+    if(sh.getRange('K6').getValue()==='')sh.getRange('K6').setValue(15);
+    sh.getRange('J5').setValue('Trừ rộng (mm)');
+    sh.getRange('J6').setValue('Trừ cao (mm)');
+    sh.getRange('K5:K6').setBackground('#FFF2CC').setFontWeight('bold');
+    let modified=0;
+    for(const g of info.groups.filter(g=>g.loai==='thuong')){
+      const rg=sh.getRange(g.start,3,g.end-g.start+1,2);
+      const ff=rg.getFormulas();
+      for(let i=0;i<ff.length;i++)for(let j=0;j<2;j++){
+        const old=ff[i][j];
+        if(!old)continue;
+        const next=old.replace(/-\s*15(?:\.0+)?\s*$/,j===0?'-$K$5':'-$K$6');
+        if(next!==old){sh.getRange(g.start+i,3+j).setFormula(next);modified++;}
+      }
+    }
+    luuMauTuBang_(ban,info);
+    ui.alert('Đã thiết lập K5/K6 và cập nhật '+modified+' công thức mẫu Sheet 2.\nTừ nay anh chỉ cần sửa số tại K5/K6.');
+  });
+}
+
+function luuMauDuPhong() {
+  khoa_(()=>{
+    const ban=moBan_(true), info=kiemTraTruoc_(ban);
+    luuMauTuBang_(ban,info);
+    SpreadsheetApp.getUi().alert('Đã lưu mẫu công thức của các vùng hiện có. Đây là bước chuẩn bị an toàn, KHÔNG thay đổi dữ liệu trong bảng.');
+  });
+}
+function timMau_(sh,group,info,prefer) {
+  const width=sh.getLastColumn();
+  let bestRow=0,bestScore=-1;
+  // Ưu tiên lấy đúng nhóm, trên chính Sheet đang xử lý.
+  for(let r=group.start;r<=group.end;r++) {
+    const f=sh.getRange(r,1,1,width).getFormulasR1C1()[0];
+    const score=f.filter(Boolean).length;
+    if(score>bestScore){bestRow=r;bestScore=score;}
+  }
+  if(bestRow) {
+    const formulas=sh.getRange(bestRow,1,1,width).getFormulasR1C1()[0];
+    const vals=sh.getRange(bestRow,1,1,width).getValues()[0];
+    return {row:bestRow,formulas,defaults:defaults_(vals,formulas),width};
+  }
+  const key=KINH.key+sh.getSheetId()+'_'+prefer;
+  const saved=props_().getProperty(key);
+  if(saved) return {row:0,...JSON.parse(saved)};
+  throw new Error('Không có công thức mẫu cho '+sh.getName()+' / '+prefer+'.');
+}
+function layNhanNhom_(sh,groups) {
+  return groups.map(g=>sh.getRange(g.start,2).getValue());
+}
+function boGopCotB_(sh,tong) {
+  if(tong<=KINH.dongDau)return;
+  const range=sh.getRange(KINH.dongDau,2,tong-KINH.dongDau,1);
+  for(const m of range.getMergedRanges()) m.breakApart();
+}
+function dungLaiCotB_(sh, groups, labels, first, last) {
+  if(last<first) return;
+  // Chỉ thay đổi các ô cột B thuộc vùng bảng dữ liệu.
+  sh.getRange(first,2,last-first+1,1).clearContent();
+  for(let i=0;i<groups.length;i++) {
+    const g=groups[i];
+    if(g.start>g.end)continue;
+    if(g.end>g.start) sh.getRange(g.start,2,g.end-g.start+1,1).mergeVertically();
+    if(labels[i]!=='' && labels[i]!==null) sh.getRange(g.start,2).setValue(labels[i]);
+  }
+}
+function nhomSauChen_(groups,r,n,tong) {
+  if(r===tong && groups.length) return groups.map((g,i)=>i===groups.length-1?{...g,end:g.end+n}:{...g});
+  return groups.map(g=>{
+    if(g.end<r)return {...g};
+    if(g.start>r)return {...g,start:g.start+n,end:g.end+n};
+    return {...g,end:g.end+n};
+  });
+}
+function nhomSauXoa_(groups, deleted, oldTotal) {
+  const prefix=[0];
+  for(let r=KINH.dongDau;r<oldTotal;r++) prefix.push(prefix[prefix.length-1]+(deleted.has(r)?1:0));
+  const countBefore=r=>prefix[r-KINH.dongDau];
+  return groups.map(g=>{
+    let first=0,last=0;
+    for(let r=g.start;r<=g.end;r++) if(!deleted.has(r)) {
+      const now=r-countBefore(r);
+      if(!first)first=now;
+      last=now;
+    }
+    return {...g,originalStart:g.start,start:first,end:last,con:first>0};
+  }).filter(g=>g.con);
+}
+function phanDoanNhomChen_(groups,r,tong) {
+  if(!groups.length)return null;
+  if(r===tong)return groups[groups.length-1];
+  const group=groups.find(g=>g.start<=r && r<=g.end);
+  if(!group)throw new Error('Không tìm được nhóm tại hàng '+r);
+  return group;
+}
+function veCongThucMoi_(sh,r,n,template) {
+  const w=sh.getLastColumn();
+  // Định dạng: chỉ lấy từ mẫu của chính Sheet và đúng nhóm.
+  if(template.row) {
+    for(let k=0;k<n;k++)saoChepDinhDangHang_(sh,template.row,sh,r+k,w);
+  } else if(template.backupRow) {
+    const backup=SpreadsheetApp.getActiveSpreadsheet().getSheetByName(KINH.sheetMau);
+    if(!backup)throw new Error('Thiếu Sheet mẫu định dạng nội bộ.');
+    for(let k=0;k<n;k++)saoChepDinhDangHang_(backup,template.backupRow,sh,r+k,w);
+  }
+  // Chỉ ghi vào các cột có công thức, tránh chạm vào phần phụ của ô gộp H:I.
+  // R1C1 giữ nguyên quan hệ tham chiếu tương đối theo hàng mới.
+  for(let c=1;c<=Math.min(w,template.formulas.length);c++) {
+    const f=template.formulas[c-1];
+    if(f && c!==2) {
+      sh.getRange(r,c,n,1).setFormulasR1C1(Array.from({length:n},()=>[f]));
+    }
+  }
+  for(const [c,val] of Object.entries(template.defaults||{})) {
+    const col=Number(c);
+    if(col<=w && !template.formulas[col-1])
+      sh.getRange(r,col,n,1).setValues(Array.from({length:n},()=>[val]));
+  }
+  if(sh.getName()===KINH.goc)sh.getRange(r,3,n,2).clearContent();
+  sh.getRange(r,2,n,1).clearContent();
+  // Đảm bảo các hàng bổ sung vẫn gộp H:I như mẫu trên Sheet 1/2.
+  if(w>=9) {
+    const h=template.row?sh.getRange(template.row,8,1,2):null;
+    if((h&&h.getMergedRanges().some(m=>m.getColumn()===8&&m.getNumColumns()===2&&m.getNumRows()===1)) || (!h&&template.mergeHI)) {
+      for(let k=0;k<n;k++) {
+        const target=sh.getRange(r+k,8,1,2);
+        if(!target.isPartOfMerge())target.mergeAcross();
+      }
+    }
+  }
+}
+function danhSoLai_(sh,total) {
+  if(total<=KINH.dongDau)return;
+  // Số thứ tự không phải mã định danh; chỉ đánh lại cột A các dòng dữ liệu.
+  const values=Array.from({length:total-KINH.dongDau},(_,i)=>[i+1]);
+  sh.getRange(KINH.dongDau,1,values.length,1).setValues(values);
+}
+function capNhatDongTong_(sh,tong) {
+  // Chỉ sửa tổng dạng =SUM(C13:C110) (cùng một cột), không đụng đến
+  // công thức tổng phức tạp hoặc các công thức báo cáo do người dùng tự tạo.
+  const width=sh.getLastColumn();
+  const ff=sh.getRange(tong,1,1,width).getFormulas()[0];
+  const re=/^=SUM\(\s*(\$?[A-Z]{1,3})\$?\d+\s*:\s*(\$?[A-Z]{1,3})\$?\d+\s*\)$/i;
+  ff.forEach((f,idx)=>{
+    const remembered=props_().getProperty(KINH.key+'TONG_'+sh.getSheetId()+'_'+(idx+1));
+    if(f==='=0' && tong>KINH.dongDau && remembered){
+      sh.getRange(tong,idx+1).setFormula('=SUM('+remembered+KINH.dongDau+':'+remembered+(tong-1)+')');
+      return;
+    }
+    if(!f)return;
+    const m=f.match(re);
+    if(!m||m[1].replace('$','')!==m[2].replace('$',''))return;
+    const col=m[1].replace('$','');
+    props_().setProperty(KINH.key+'TONG_'+sh.getSheetId()+'_'+(idx+1),col);
+    if(tong<=KINH.dongDau){
+      sh.getRange(tong,idx+1).setFormula('=0');
+    }else{
+      sh.getRange(tong,idx+1).setFormula('=SUM('+col+KINH.dongDau+':'+col+(tong-1)+')');
+    }
+  });
+}
+
+function themHang() {
+  khoa_(()=>{
+    const ban=moBan_(true), info=kiemTraTruoc_(ban);
+    const sel=ban.goc.getActiveRange();
+    const r=sel.getRow();
+    if(sel.getNumRows()!==1||r<KINH.dongDau||r>info.tong)
+      throw new Error('Hãy chọn đúng một hàng dữ liệu hoặc dòng TỔNG để thêm phía trước.');
+    const ui=SpreadsheetApp.getUi();
+    const input=ui.prompt('THÊM HÀNG','Nhập số hàng muốn thêm (1–'+KINH.maxThem+'). Hàng được chèn trước hàng '+r+'.',ui.ButtonSet.OK_CANCEL);
+    if(input.getSelectedButton()!==ui.Button.OK)return;
+    const raw=input.getResponseText().trim();
+    if(!/^\d+$/.test(raw)||Number(raw)<1||Number(raw)>KINH.maxThem)
+      throw new Error('Số hàng phải là số nguyên từ 1 đến '+KINH.maxThem+'.');
+    const n=Number(raw);
+    let group=phanDoanNhomChen_(info.groups,r,info.tong);
+    let newGroup=false;
+    const backupExists=(loai)=>ban.sheets.every(sh=>props_().getProperty(KINH.key+sh.getSheetId()+'_'+loai));
+    if(!group) {
+      const resp=ui.prompt('BẢNG ĐANG RỖNG',
+        'Nhập 1 để tạo nhóm kính thường, hoặc 2 để tạo nhóm Phủ Bì (Không trừ).',ui.ButtonSet.OK_CANCEL);
+      if(resp.getSelectedButton()!==ui.Button.OK)return;
+      const kind=resp.getResponseText().trim();
+      if(kind!=='1'&&kind!=='2')throw new Error('Chỉ nhập 1 hoặc 2.');
+      const loai=kind==='2'?'phubi':'thuong';
+      if(!backupExists(loai))throw new Error('Không có mẫu dự phòng loại '+loai+'.');
+      group={start:r,end:r-1,name:loai==='phubi'?'Phủ Bì (Không trừ) 1':'T1',loai};
+      newGroup=true;
+    } else if(r===info.tong && group.loai==='thuong' && backupExists('phubi')) {
+      const resp=ui.prompt('CHỌN NHÓM ĐỂ THÊM',
+        'Nhập 1 = thêm vào nhóm thường cuối cùng; 2 = tạo lại nhóm Phủ Bì (Không trừ) ở cuối.',
+        ui.ButtonSet.OK_CANCEL);
+      if(resp.getSelectedButton()!==ui.Button.OK)return;
+      const kind=resp.getResponseText().trim();
+      if(kind!=='1'&&kind!=='2')throw new Error('Chỉ nhập 1 hoặc 2.');
+      if(kind==='2') {
+        group={start:r,end:r-1,name:'Phủ Bì (Không trừ) 1',loai:'phubi'};
+        newGroup=true;
+      }
+    }
+    // Lưu mẫu trước khi chèn; giữ dự phòng cho các vùng đã có.
+    luuMauTuBang_(ban,info);
+    const layouts=ban.sheets.map(sh=>({sh,labels:layNhanNhom_(sh,info.groups),
+      template:!newGroup?timMau_(sh,group,info,group.loai):
+        (()=>{const v=props_().getProperty(KINH.key+sh.getSheetId()+'_'+group.loai);
+          return {row:0,...JSON.parse(v)};})()}));
+    if(ui.alert('XÁC NHẬN THÊM', 'Thêm '+n+' hàng trước hàng '+r+' ở '+ban.sheets.length+' Sheet?\nNhóm: '+group.name,ui.ButtonSet.YES_NO)!==ui.Button.YES)return;
+    // Các bước tiền kiểm đã hoàn thành. Không thao tác ở vùng đầu bảng.
+    for(const x of layouts)boGopCotB_(x.sh,info.tong);
+    for(const x of layouts)x.sh.insertRowsBefore(r,n);
+    const newGroups=newGroup?info.groups.concat([{...group,start:r,end:r+n-1}]):
+      nhomSauChen_(info.groups,r,n,info.tong);
+    for(const x of layouts) {
+      // Hàng mẫu nằm sau vị trí chèn sẽ được dịch xuống n hàng.
+      if(x.template.row>=r)x.template.row+=n;
+      veCongThucMoi_(x.sh,r,n,x.template);
+      dungLaiCotB_(x.sh,newGroups,newGroup?
+        x.labels.concat([x.sh.getName()===KINH.goc?group.name:(x.template.label||group.name)]):x.labels,
+        KINH.dongDau,info.tong+n-1);
+      danhSoLai_(x.sh,info.tong+n);
+      capNhatDongTong_(x.sh,info.tong+n);
+    }
+    ban.ss.toast('Đã thêm '+n+' hàng đồng bộ trên '+ban.sheets.length+' Sheet.');
+  });
+}
+function xoaHang(){
+  khoa_(()=>{
+    const ban=moBan_(true),info=kiemTraTruoc_(ban),ui=SpreadsheetApp.getUi();
+    const selected=ban.goc.getActiveRange();
+    const start=selected.getRow(),end=start+selected.getNumRows()-1;
+    if(start<KINH.dongDau||end>=info.tong)
+      throw new Error('Chỉ chọn các hàng dữ liệu từ '+KINH.dongDau+' đến '+(info.tong-1)+'. Không chọn dòng tổng.');
+    const rows=Array.from({length:end-start+1},(_,i)=>start+i);
+    xoaDanhSach_(ban,info,rows,'XÓA HÀNG',ui);
+  });
+}
+function coKichThuoc_(v){
+  if(v===null||v==='')return false;
+  const num=typeof v==='number'?v:Number(String(v).trim().replace(',','.'));
+  return Number.isFinite(num)&&num>0;
+}
+function xoaHangThua(){
+  khoa_(()=>{
+    const ban=moBan_(true),info=kiemTraTruoc_(ban),ui=SpreadsheetApp.getUi();
+    const n=info.tong-KINH.dongDau;
+    if(n===0){ui.alert('Bảng đã không còn hàng dữ liệu để xóa.');return;}
+    const dims=ban.goc.getRange(KINH.dongDau,3,n,2).getValues();
+    const toDelete=[];
+    for(let i=0;i<n;i++)if(!coKichThuoc_(dims[i][0])&&!coKichThuoc_(dims[i][1]))toDelete.push(KINH.dongDau+i);
+    if(!toDelete.length){ui.alert('Không phát hiện hàng thừa.');return;}
+    const erased=info.groups.filter(g=>Array.from({length:g.end-g.start+1},(_,i)=>g.start+i).every(r=>toDelete.includes(r))).map(g=>g.name);
+    const msg='Phát hiện '+toDelete.length+' hàng thừa trên Sheet 1.\nSẽ xóa cùng các hàng này ở '+ban.sheets.length+' Sheet.'+
+      (erased.length?'\n\nCác tầng bị xóa sạch (kèm tên): '+erased.join(', '):'')+'\n\nAnh có đồng ý?';
+    xoaDanhSach_(ban,info,toDelete,'XÓA HÀNG THỪA',ui,msg);
+  });
+}
+function doanLienTiep_(numbers){
+  if(!numbers.length)return [];
+  const a=numbers.slice().sort((x,y)=>x-y), blocks=[];
+  let start=a[0],end=start;
+  for(let i=1;i<a.length;i++) {
+    if(a[i]===end+1){end=a[i];continue;}
+    blocks.push({start,count:end-start+1});start=end=a[i];
+  }
+  blocks.push({start,count:end-start+1});
+  return blocks.reverse(); // xóa từ dưới lên để không lệch số hàng.
+}
+function xoaDanhSach_(ban,info,rows,title,ui,customMessage){
+  const deleted=new Set(rows),count=rows.length;
+  if(!count)return;
+  const remaining=nhomSauXoa_(info.groups,deleted,info.tong);
+  const layouts=ban.sheets.map(sh=>({sh,labels:layNhanNhom_(sh,info.groups)}));
+  const firstMessage=customMessage||('Xóa '+count+' hàng đã chọn trên '+ban.sheets.length+' Sheet?');
+  if(ui.alert(title,firstMessage,ui.ButtonSet.YES_NO)!==ui.Button.YES)return;
+  luuMauTuBang_(ban,info);
+  const blocks=doanLienTiep_(rows);
+  for(const x of layouts)boGopCotB_(x.sh,info.tong);
+  for(const x of layouts) for(const b of blocks)x.sh.deleteRows(b.start,b.count);
+  const afterTotal=info.tong-count;
+  for(const x of layouts) {
+    // Ánh xạ theo thứ tự nhóm tồn tại (không dựa vào số hàng vật lý).
+    const used=new Set();
+    const exactLabels=remaining.map(g=>{
+      const ix=info.groups.findIndex((orig,i)=>!used.has(i)&&orig.start===g.originalStart);
+      if(ix<0)throw new Error('Không thể ánh xạ tên nhóm sau khi xóa.');
+      used.add(ix);return x.labels[ix];
+    });
+    dungLaiCotB_(x.sh,remaining,exactLabels,KINH.dongDau,afterTotal-1);
+    danhSoLai_(x.sh,afterTotal);
+    capNhatDongTong_(x.sh,afterTotal);
+  }
+  ban.ss.toast('Đã xóa '+count+' hàng đồng bộ trên '+ban.sheets.length+' Sheet.');
+}

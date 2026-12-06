@@ -1,0 +1,49 @@
+Bước 1: Test thử và tối ưu file "Tính vật tư" trên công trình cụ thểChạy thử với 1 công trình thực tế (như Đồng Hải Phát), đối chiếu đầu ra gồm: đơn đặt hàng vật tư (có sửa số lượng/đơn giá, thêm bớt dòng và nhà cung cấp, giữ nguyên số sửa tay khi tính lại, chặn xuất đơn chính thức nếu còn mục chưa chốt) và bảng hướng dẫn thợ cắt sập (cắt hết từng cây, cắt hết từng loại số đo/nhóm cây giống nhau, rõ phần dư).
+Bước 2: Gộp vào chung file khách hàng & đấu nối nút lệnhĐưa bộ tính vật tư vào chung file khách hàng, tạo 1 nút lệnh (hoặc ô thao tác) đọc thẳng dữ liệu từ sheet báo giá khách (giữ nguyên kích thước báo giá, tách riêng dòng kính và dòng phụ phí/V inox) để tính vật tư.
+Bước 3: Tối ưu dữ liệu file khách hàng. hiệu năng để quét nhiều khách không bị nặngTối ưu cách đọc/ghi dữ liệu và luồng quét danh sách khách (chỉ lấy thông tin cần thiết khi quét, chỉ chạy tính chi tiết cho công trình đang chọn, không dồn xử lý nặng hàng loạt).
+HOặc cách 2: Đưa hết lên app ( Tân đề xuất )
+Bước 4: Đấu nối xuất file ra Telegram & giữ nguyên chức năng cũKết nối xuất file từ sheet vật tư lên Telegram tương tự file khách hàng, đồng thời giữ nguyên toàn bộ chức năng đã có của file khách hàng và App.
+
+
+Tóm tắt luồng cốt lõi cho lập trình
+- Đầu vào: Sheet báo giá khách hàng và các dấu hiệu nhận diện loại dòng / vật tư.   
+- Ở giữa: Code phân tích theo các quy tắc và công thức đã thống nhất.   
+- Đầu ra mong muốn:1 đơn đặt vật tư đầy đủ, tùy chỉnh thêm/bớt, tự tính thành tiền, có trường thêm/bớt nhà cung cấp vật tư.Bảng/file hướng dẫn chi tiết gộp cách thợ cắt, thuận theo thi công thực tế: cắt hết từng cây sập và cắt hết từng loại số đo.
+
+
+Tổng quan CHECKLIST TÍNH NĂNG APP QUẢN LÝ KÍNH THANG MÁY
+STT	Tính năng cần có	Ví dụ / Yêu cầu nghiệm thu	Đạt
+1	Nhập thông tin khách hàng< thông tin đầu trang,	Dán một lần tên, địa chỉ, loại kính, loại sập, ngày, lưu ý → đồng bộ sang 5 bảng	☐
+2	Nhập kích thước kính	Dán toàn bộ kích thước theo từng tầng một lần, hoặc theo tầng, có phân vùng mỗi tầng phù hợp với 1 cong thức.	☐
+3	Đồng bộ 5 bảng	Dữ liệu gốc tự chuyển sang Đặt hàng, Báo giá, Bảng kê, Biên bản...Nhưng phải đồng bộ theo nguyên tắc riêng của từng sheet. Ví du: với sheet đặt nahf máy thì có vùng trừ hao 15mm, có vùng không trừ. Còn sheet báo giá khác thì không trừ hao.	☐
+4	Thêm nhiều hàng:	Chọn vị trí, thêm 5–20 hàng → cập nhật đúng các công thức cùng bảng liên quan	☐
+5	Xóa nhiều hàng	Chọn nhiều hàng và xóa một lần, đồng bộ xóa trên các sheet còn lại	☐
+6	Xóa hàng thừa	Tự xóa các hàng không có kích thước C, D; giữ hàng đã nhập một chiều. sau 	☐
+Sau khi thêm hay xóa hàng thừa, thì vẫn giữu đúng vùng tầng, và công thức giống xung quanh, và dồng bộ 5 sheet.
+7	Quản lý tầng kính	Thêm/xóa tầng, giữ đúng tên tầng và loại kính	☐
+8	Phân biệt lọt khung/phủ bì	Lọt khung trừ 15 mm; phủ bì không trừ....Có thể tùy chỉnh công thức theo từng công trình, từng tầng và từng tấm.	☐
+9	Điều chỉnh mức trừ	Có thể sửa mức trừ chiều rộng, chiều cao độc lập. có mặc định và tùy chỉnh.	☐
+10	Tính diện tích tự động	Rộng × Cao ÷ 1.000.000; kích thước thiếu không tính sai	☐
+11	Tính số lượng	Tính đúng số tấm kính thực tế, không cộng hàng trống, không cộng hàng không có chiều cao và rộng. ( trường hợp thêp vật tư phụ, không cộng tổng số lượng cảu vật tư phụ đó.	☐
+12	Báo giá khách hàng	Tự lấy kích thước gốc, thêm phụ kiện, đơn giá, chi phí, không cộng vào tổng số lượng của mét vuông kính	☐
+13	Đặt kính nhà máy	Tự chuyển kích thước theo loại kính, tầng tương ứng, vùng kích thước có trừ và không trừ riêng. thêm ghi chú đặt hàng. Có thể lấy số liệu sang file gốc, và có trường điền giá nhập kính, để ra tổng tiền hàng nhập, cộng phụ phí, để ra được giá vốn công trình. ( hần này là mới thêm vào, để sau lấy giữu liệu phục vụ báo cáo tài chính.	☐
+14	Bảng kê	Tự lấy dữ liệu đã chốt từ bảng báo giá, có các trường để điền thêm chữ, biên bản, văn bản, trong đó lấy lại các trường mà khách hàng có sẵn ở file gốc	☐
+
+5	Biên bản nghiệm thu	Tự lấy dữ liệu báo giá, cho phép nhập khối lượng nghiệm thu thực tế, cũng cần có các trường để điền thêm chữ, biên bản, văn bản, trong đó lấy lại các trường mà khách hàng có sẵn ở file gố 	☐
+16	Chỉnh sửa độc lập	Sửa báo giá không làm thay đổi kích thước gốc hoặc đơn nhà máy ( Từ file gốc ra các file là lệnh 1 chiều)	☐
+17	Xuất PDF/Excel	Như app đã làm được	☐
+18	Quản lý hồ sơ khách	ĐÃ làm được	☐
+19	Theo dõi tiến độ	ĐÃ làm được	☐
+20	Phân công công việc	ĐÃ làm được	☐
+26	Ảnh và tài liệu	Lưu ảnh khảo sát, bản vẽ, video theo từng công trình: Có linh dán	☐
+27	Sao lưu và khôi phục	Xóa nhầm dữ liệu có thể phục hồi; có lịch sử chỉnh sửa	☐
+28	Tương thích dữ liệu cũ	Chuyển khách hàng và công trình từ Google Sheets mà không mất dữ liệu	☐
+
+Nguyên tắc nghiệm thu với Tân
+Bắt buộc: Các chức năng đã có trong file mẫu phải được kế thừa, không được bỏ bớt khi chuyển sang App.
+
+Nâng cấp: Các chức năng mới như Dashboard, phân quyền và trải nghiệm điện thoại cần được xác nhận rõ trong phạm vi triển khai.
+
+Tiêu chuẩn: Mỗi chức năng phải có thao tác thử thực tế và kết quả đạt, không chỉ có giao diện hiển thị.
+
+Yêu cầu quan trọng nhất: Anh chỉ nhập dữ liệu một lần. Hệ thống tự xử lý những bước còn lại, đồng thời cho phép chỉnh sửa độc lập những biểu mẫu cần thiết mà không ảnh hưởng dữ liệu gốc

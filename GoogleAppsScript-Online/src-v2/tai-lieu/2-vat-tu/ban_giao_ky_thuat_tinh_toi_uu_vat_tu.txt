@@ -1,0 +1,69 @@
+BẢN BÀN GIAO & KIỂM TOÁN KỸ THUẬT CHO LẬP TRÌNH VIÊN
+Dự án: Hệ thống Nhận diện, Tính Vật tư & Tối ưu Cắt Sập Kính Thang Máy (Thành Kính / Thành Tín)
+Tài liệu đi kèm: Bản đặc tả MS-1.1, bộ mã Google Apps Script hiện tại (THANH_KINH_MS11_Code.txt), file mẫu khách hàng (Bảng Chốt Báo Giá Khách Hàng) và file tính vật tư V3.
+
+==================================================
+1. NGỮ CẢNH PHÁT SINH & KHÓ KHĂN THỰC TẾ
+==================================================
+Trong thi công vách/cửa kính thang máy, việc bóc tách vật tư thủ công dễ dẫn đến hai tổn thất lớn:
+- Đặt sai/thiếu vật tư: Nhầm lẫn giữa kính lọt khung và kính phủ khung (phủ bì), cộng nhầm dòng phụ phí/vật tư đi kèm (V inox, Sơn sập, Tiền sơn sập, dòng tổng) vào số tấm kính hoặc diện tích tính keo, lấy nhầm giá bán trên báo giá làm giá nhập, hoặc ghi đè mất các số liệu sửa tay khi cập nhật lại báo giá.
+- Thợ cắt sập tùy tiện gây hao hụt: Cây sập nguyên dài 6.000 mm. Nếu không có bảng hướng dẫn cắt chi tiết theo từng cây và từng nhóm số đo, thợ sẽ cắt rời rạc ngoài công trình dẫn đến nhiều đoạn dư vụn không dùng được hoặc thiếu hụt cuối công trình.
+
+Khó khăn đặc thù cần xử lý bằng code:
+- Báo giá khách biến thiên số dòng theo từng công trình, có vùng ô gộp (merged ranges) ở cột ký hiệu/tầng, có dòng phụ phí/dịch vụ xen kẽ hoặc nằm cuối bảng, và có những ký hiệu/ghi chú đặc thù chưa định nghĩa (ví dụ nhóm M, hộp 40x40).
+- Phải bảo toàn dữ liệu người dùng sửa tay (USER_OVERRIDE) khi cập nhật lại báo giá và chặn xuất đơn đặt hàng chính thức khi còn dữ liệu chưa xác nhận (cờ BLOCK).
+
+==================================================
+2. ĐẦU VÀO, ĐỊNH NGHĨA VẬT TƯ & QUY TẮC TÍNH (MS-1.1)
+==================================================
+A. Đầu vào chuẩn: Sheet "Bảng Chốt Báo Giá Khách Hàng"
+- Thứ tự ưu tiên nguồn: Báo giá khách > Bản vẽ > Thông tin thợ đo.
+- Lấy đúng Rộng (chiều ngang thang), Cao (chiều cao thang) và m² trên báo giá; tuyệt đối KHÔNG tự trừ 15 mm và không lấy số đo trừ hao của sheet đặt nhà máy.
+- Dò động vùng dữ liệu từ hàng 13 trở đi, phân loại rõ: GLASS (kính thật), ACCESSORY (V inox, sơn sập, tiền sơn, hộp thép...), SERVICE (dịch vụ), TOTAL (dòng tổng), BLANK, UNKNOWN. Chỉ dòng GLASS mới tính số tấm kính, diện tích kính và đoạn sập.
+
+B. Ma trận phân loại kính & chọn vật tư
+1. Mặt trước phủ khung (nhóm ô gộp cột B có ký hiệu Tr, Tr1, Tr2...): Không sập, có bát & keo. (Ưu tiên cao nhất, thắng cả Khung Hèm - quy tắc MS-01).
+2. Phủ khung 3 mặt (hàng lưu ý 10 ghi toàn bộ phủ khung / phủ khung 3 mặt): Không sập, có bát & keo. Nếu đồng thời có Khung Hèm ở hàng 8 và Phủ khung 3 mặt ở hàng 10 thì ưu tiên Phủ khung 3 mặt (MS-01).
+3. Hèm âm / Khung Hèm (hàng 8 ghi Hèm âm hoặc Khung Hèm, ngoài vùng Tr và không phủ 3 mặt): Không sập, không bát, vẫn tính keo.
+4. Nhóm ký hiệu lạ chưa có quy tắc (ví dụ nhóm M): Gắn UNKNOWN + cờ BLOCK, không tự ép thành lọt khung.
+5. Kính lọt khung tiêu chuẩn (các tấm còn lại): Tính sập 4 cạnh + keo; không tính bát, kẹp hay V inox.
+
+C. Công thức tính từng loại vật tư
+1. Sập nhôm (cây nguyên 6.000 mm, 1 loại/công trình):
+   - Mỗi tấm lọt khung (Rộng x Cao, số lượng SL) sinh 4 đoạn liền độc lập: {Rộng, Rộng, Cao, Cao} lặp lại SL lần. Không nối đoạn, không dùng chung cạnh giữa hai tấm, không ghép chéo giữa hai công trình.
+   - Quy tắc MS-03: Dùng 6.000 mm để tính phác; dùng 5.950 mm (dự phòng 50 mm/cây) để xếp cắt giao thợ và xác định số cây mua.
+   - Quy tắc MS-05: Chỉ báo số mm dư trên từng cây và tổng không sử dụng (không tự phân loại dư vụn hay xóa đoạn dư).
+   - Quy tắc MS-04: Màu sập có sẵn (ghi, cà phê, trắng, đen ở hàng 8 cột D) thì xuất bảng cắt cây nguyên; màu sơn ngoài (hàng 8 cột G/I hoặc ghi sơn riêng) thì tạm chặn tính phôi sơn chính thức (cờ BLOCK_PAINT_PROCESS) chờ chốt quy trình.
+2. Bát đỡ kính & Kẹp (chỉ cho kính phủ khung):
+   - Ưu tiên: Chỉ định báo giá > Số lỗ trên bản vẽ > Quy tắc mặc định.
+   - Mặt trước Tr: Gồm 2 sườn (2 x 2 = 4 lỗ) + trán cửa tính tuyệt đối theo cột Cao trên báo giá (Cao <= 500 mm -> 2 bát; Cao > 500 mm -> 4 bát - quy tắc MS-02; chưa rõ trán/sườn thì bật cờ xác nhận).
+   - Phủ khung 3 mặt: Mặc định 4 vị trí/tấm.
+   - Kẹp thay bát: Mỗi vị trí dùng kẹp thì BỚT 1 bát, THÊM 1 kẹp (không đếm trùng).
+3. Keo silicone:
+   - Tính cho mọi tấm kính (GLASS), làm tròn lên riêng theo từng màu: CEILING(Tổng m² theo màu / 5). Màu mặc định lấy theo màu sập.
+4. V inox & Vật tư phát sinh:
+   - V inox: Lấy đúng số cây theo báo giá hoặc thợ xác nhận (không tính nếu mài mòi góc bắn keo; không suy từ m² kính).
+   - Hạng mục phát sinh (như Hộp 40x40 sơn 3 đoạn): Tách dòng riêng, không gộp vào sập nhôm.
+   - Giá & Thành tiền: Không lấy giá bán trên báo giá làm giá nhập. Thành tiền = SL đặt x Đơn giá nhập (để trống nếu chưa nhập đơn giá).
+
+==================================================
+3. VÍ DỤ THỰC TẾ ĐỂ TEST CODE
+==================================================
+- Ví dụ 1 (Đồng Hải Phát): 57 dòng kính, tổng diện tích 108,671188 m² (gồm 42 tấm T1-T7 lọt khung, 7 tấm Tr1-Tr7 phủ khung mặt trước, 8 tấm nhóm M kích thước 466x2300 mm bật cờ BLOCK), kèm dòng V inox 14 cây x 3m và Sơn sập 2.000.000đ (giá bán). Riêng 42 tấm T1-T7 sinh 168 đoạn sập (253.620 mm); cận dưới theo 5.950 mm là 43 cây, bản mẫu xếp hợp lệ 44 cây (9 nhóm sơ đồ), luồng sơn ngoài đang tạm chặn phôi sơn.
+- Ví dụ 2 (KPG - 24 tấm T1-T3): Phải lọc bỏ dòng phụ phí "Tiền sơn sập" để không cộng nhầm vào m² kính; diện tích 52,063 m² (1 màu) tính ra 11 chai keo.
+
+==================================================
+4. NHIỆM VỤ CỤ THỂ CỦA LẬP TRÌNH VIÊN
+==================================================
+1. Rà soát & kiểm thử lại bộ mã Apps Script hiện tại trên các ví dụ thực tế (Đồng Hải Phát, KPG và các ca biên), kiểm tra đủ các tiêu chí đầu ra.
+2. Tối ưu mã code (tối ưu tốc độ đọc/ghi theo mảng trên Google Sheets, xử lý chuẩn ô gộp và thuật toán xếp cắt 1D).
+3. Đấu nối bộ tính tối ưu vật tư vào chung file mẫu khách hàng, sao cho chỉ cần 1 nút lệnh (hoặc ô kích hoạt trên điện thoại) là lấy dữ liệu từ sheet báo giá khách để tính vật tư, sau đó xuất file tính vật tư.
+
+==================================================
+5. TÓM TẮT NGẮN GỌN (ĐẦU VÀO - XỬ LÝ - ĐẦU RA)
+==================================================
+- ĐẦU VÀO: Sheet "Bảng Chốt Báo Giá Khách Hàng" chứa thông số kính và các dấu hiệu nhận diện vật tư.
+- Ở GIỮA: Code phân tích theo đúng quy tắc và công thức đã chốt (MS-01 đến MS-05, phân loại kính, bảo toàn sửa tay, chặn cờ BLOCK).
+- ĐẦU RA MONG MUỐN:
+  1) Một đơn đặt vật tư đầy đủ, cho phép tùy chỉnh thêm/bớt dòng vật tư, sửa số lượng/đơn giá, tự tính thành tiền và có trường thêm/bớt nhà cung cấp vật tư.
+  2) File / sheet hướng dẫn chi tiết gộp cách thợ cắt, thuận theo thi công thực tế ngoài công trình: CẮT HẾT TỪNG CÂY SẬP và CẮT HẾT TỪNG LOẠI SỐ ĐO (gom nhóm cây cùng sơ đồ, ưu tiên cắt ngang trước - dọc sau, thể hiện rõ vị trí cắt và phần dư từng cây).
