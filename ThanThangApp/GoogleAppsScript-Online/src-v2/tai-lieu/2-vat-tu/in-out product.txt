@@ -1,0 +1,7 @@
+TÓM TẮT NGẮN GỌN (ĐẦU VÀO - XỬ LÝ - ĐẦU RA)
+==================================================
+- ĐẦU VÀO: Sheet "Bảng Chốt Báo Giá Khách Hàng" chứa thông số kính và các dấu hiệu nhận diện vật tư.
+- Ở GIỮA: Code phân tích theo đúng quy tắc và công thức đã chốt (MS-01 đến MS-05, phân loại kính, bảo toàn sửa tay, chặn cờ BLOCK).
+- ĐẦU RA MONG MUỐN:
+  1) Một đơn đặt vật tư đầy đủ, cho phép tùy chỉnh thêm/bớt dòng vật tư, sửa số lượng/đơn giá, tự tính thành tiền và có trường thêm/bớt nhà cung cấp vật tư.
+  2) File / sheet hướng dẫn chi tiết gộp cách thợ cắt, thuận theo thi công thực tế ngoài công trình: CẮT HẾT TỪNG CÂY SẬP và CẮT HẾT TỪNG LOẠI SỐ ĐO (gom nhóm cây cùng sơ đồ,

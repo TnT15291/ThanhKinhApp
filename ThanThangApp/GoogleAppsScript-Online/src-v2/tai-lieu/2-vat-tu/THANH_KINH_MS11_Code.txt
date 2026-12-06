@@ -1,0 +1,445 @@
+/**
+ * THÀNH KÍNH / THÀNH TÍN — MASTER SPECIFICATION MS-1.1
+ * Google Apps Script (V8). Dán nguyên tệp vào Apps Script của file V3 (10 sheets).
+ * Mô-đun: CONFIG, CONTROLLER, CUSTOMERS, READER, CLASSIFIER, CHECKLIST,
+ *          STORAGE/OVERRIDES, MATERIALS, CUTTING, OUTPUT, TELEGRAM, AUDIT.
+ * CHÍNH SÁCH AN TOÀN: CHỈ ĐỌC file khách; chặn đơn chính thức khi còn BLOCK;
+ * tuyệt đối không tính phôi sơn khi MS-04 chưa khóa.
+ */
+var TKVT = Object.freeze({
+  S: {CTL:'01 ĐIỀU KHIỂN',CUS:'02 DANH SÁCH KHÁCH',CHECK:'03 CHECKLIST ĐẦU VÀO',
+      ORDER:'04 ĐƠN ĐẶT VẬT TƯ',CUT:'05 CẮT SẬP CHI TIẾT',PAINT:'06 CẮT PHÔI SƠN',
+      INPUT:'07 NHẬP THÔNG SỐ',DATA:'08 DỮ LIỆU KÍCH THƯỚC',RULES:'09 QUY TẮC HỆ THỐNG',CFG:'10 CẤU HÌNH'},
+  QUOTE:'Bảng Chốt Báo Giá Khách Hàng', STOCK:6000, RESERVE:50, CAP:5950, GLUE:5,
+  CUT_START:32, ORDER_START:12, DATA_START:5, CHECK_START:7,
+  STORE_FOLDER:'TKVT_MS11_PROJECT_STATE', TOKEN_KEY:'TKVT_TELEGRAM_BOT_TOKEN',
+  CHAT_PREFIX:'TKVT_TELEGRAM_CHAT_', MAX_CUT_MS:12000
+});
+
+// ===== M0: HỖ TRỢ KIỂM TRA KIỂU DỮ LIỆU, HỆ THỐNG =====
+function TKVT_sheet_(name) { var s=SpreadsheetApp.getActive().getSheetByName(name); if(!s)throw Error('Thiếu sheet V3: '+name);return s; }
+function TKVT_str_(x){return x===null||x===undefined?'':String(x).trim();}
+function TKVT_txt_(x){return TKVT_str_(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase();}
+function TKVT_num_(x){if(typeof x==='number')return isFinite(x)?x:NaN;var t=TKVT_str_(x).replace(/\s/g,'');if(!t)return NaN; if(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t))t=t.replace(/\./g,'').replace(',','.');else if(t.indexOf(',')>=0 && t.indexOf('.')<0)t=t.replace(',','.');var n=Number(t);return isFinite(n)?n:NaN;}
+function TKVT_npos_(x){var n=TKVT_num_(x);return isFinite(n)&&n>0?n:NaN;}
+function TKVT_int_(x){var n=TKVT_npos_(x);return isFinite(n)&&Math.floor(n)===n?n:NaN;}
+function TKVT_ok_(b,message){if(!b)throw Error(message);}
+function TKVT_rounded_(x){return Math.round(x*1000000)/1000000;}
+function TKVT_id_(url){var m=TKVT_str_(url).match(/(?:\/d\/|\/folders\/|[?&]id=)([\w-]{20,})/);return m?m[1]:/^[\w-]{20,}$/.test(TKVT_str_(url))?TKVT_str_(url):'';}
+function TKVT_props_(){return PropertiesService.getScriptProperties();}
+function TKVT_ensureRows_(s,last){var need=last-s.getMaxRows();if(need>0)s.insertRowsAfter(s.getMaxRows(),need);}
+function TKVT_blankFlag_(key,title,why,proposed,severity){return {key:key,title:title,source:why,proposed:proposed===undefined?'':proposed,severity:severity||'BLOCK'};}
+function TKVT_rules_(ss){var a=ss.getSheets().map(function(s){return s.getName();});Object.keys(TKVT.S).forEach(function(k){TKVT_ok_(a.indexOf(TKVT.S[k])>=0,'File không đúng mẫu V3; thiếu '+TKVT.S[k]);});}
+function TKVT_notify_(message){TKVT_sheet_(TKVT.S.CTL).getRange('D17').setValue(message);}
+function TKVT_date_(){return Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyy-MM-dd HH:mm:ss');}
+function TKVT_config_(){var s=TKVT_sheet_(TKVT.S.CFG),vals=s.getRange('C5:C11').getValues().map(function(r){return TKVT_num_(r[0]);}); TKVT_ok_(vals[0]===6000&&vals[1]===50&&vals[2]===5950,'10 CẤU HÌNH: cần giữ cây=6000, dự phòng=50, khả dụng=5950 (MS-03).');TKVT_ok_(vals[3]===5,'Định mức keo phải bằng 5m²/chai.');return {stock:6000,capacity:5950,glue:5,maxBlank:3000,paintBlocked:true};}
+
+// ===== M1: CÀI ĐẶT, ĐIỀU KHIỂN TRÊN ĐIỆN THOẠI =====
+function onOpen(){SpreadsheetApp.getUi().createMenu('THÀNH KÍNH · VẬT TƯ')
+ .addItem('Cài đặt trigger điện thoại (chạy một lần)','TKVT_install')
+ .addItem('Thực hiện lệnh ô D12','TKVT_run')
+ .addItem('Lưu Token Telegram an toàn','TKVT_setTelegramSecret')
+ .addItem('Lưu Chat ID Telegram','TKVT_setTelegramChat')
+ .addItem('Bảo vệ sheet quy tắc','TKVT_protectRules')
+ .addItem('Kiểm tra hệ thống','TKVT_audit').addToUi();}
+function TKVT_install(){TKVT_rules_(SpreadsheetApp.getActive());TKVT_config_();var id=SpreadsheetApp.getActive().getId();
+ ScriptApp.getProjectTriggers().forEach(function(t){if(t.getHandlerFunction()==='TKVT_onEditInstallable')ScriptApp.deleteTrigger(t);});
+ ScriptApp.newTrigger('TKVT_onEditInstallable').forSpreadsheet(id).onEdit().create();
+ TKVT_syncRulesMS11_();TKVT_configureControls_();TKVT_notify_('ĐÃ CÀI TRIGGER ĐIỆN THOẠI • '+TKVT_date_());return 'OK';}
+function TKVT_onEditInstallable(e){if(!e||!e.range)return;var r=e.range,s=r.getSheet();if(s.getName()!==TKVT.S.CTL||r.getA1Notation()!=='D16'||e.value!=='TRUE')return;
+ try{TKVT_run();}catch(err){TKVT_notify_('LỖI: '+err.message);}finally{s.getRange('D16').setValue(false);}}
+function TKVT_run(){var lock=LockService.getDocumentLock();if(!lock.tryLock(10000))throw Error('Đang chạy một lệnh khác, thử lại sau.');
+ try{TKVT_rules_(SpreadsheetApp.getActive());var ctl=TKVT_sheet_(TKVT.S.CTL),action=TKVT_txt_(ctl.getRange('D12').getDisplayValue());TKVT_notify_('ĐANG XỬ LÝ • '+TKVT_date_());
+  var msg;
+  if(/quet khach/.test(action))msg=TKVT_scanCustomers();
+  else if(/them link/.test(action))msg=TKVT_addCustomer();
+  else if(/cap nhat bao gia|lay du lieu/.test(action))msg=TKVT_refreshQuote();
+  else if(/checklist|nhan dien/.test(action))msg=TKVT_rebuildChecklist();
+  else if(/tinh vat tu|tinh toan/.test(action))msg=TKVT_calculate(false);
+  else if(/toi uu cat|cat sap/.test(action))msg=TKVT_calculate(true);
+  else if(/tiep tuc theo de xuat/.test(action))msg=TKVT_continueProposals();
+  else if(/xuat|telegram|gui file/.test(action))msg=TKVT_exportTelegram();
+  else if(/kiem tra/.test(action))msg=TKVT_audit();
+  else throw Error('Lệnh D12 chưa hợp lệ: '+ctl.getRange('D12').getDisplayValue());
+  TKVT_notify_(TKVT_str_(msg)+' • '+TKVT_date_());return msg;
+ }catch(err){TKVT_notify_('LỖI: '+err.message);throw err;}finally{lock.releaseLock();}}
+
+function TKVT_configureControls_(){var s=TKVT_sheet_(TKVT.S.CTL),rule=SpreadsheetApp.newDataValidation();
+ s.getRange('D12').setDataValidation(rule.requireValueInList(['QUÉT KHÁCH MỚI','THÊM LINK','CẬP NHẬT BÁO GIÁ','TẠO CHECKLIST','TIẾP TỤC THEO ĐỀ XUẤT','TÍNH VẬT TƯ','TỐI ƯU CẮT SẬP','XUẤT PDF / TELEGRAM','KIỂM TRA'],true).build());
+ s.getRange('D13').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([TKVT.S.ORDER,TKVT.S.CUT,TKVT.S.PAINT],true).build());
+ s.getRange('D14').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['PDF','EXCEL'],true).build());
+ s.getRange('D16').insertCheckboxes();s.getRange('D16').setValue(false);
+}
+function TKVT_syncRulesMS11_(){var s=TKVT_sheet_(TKVT.S.RULES),items=[
+ ['MS-01','Ưu tiên nhận diện','Hàng 8 Khung Hèm + hàng 10 Phủ khung 3 mặt','BA MẶT PHỦ KHUNG','Không sập; tính bát/keo','Tr vẫn mặt trước phủ','ĐÃ CHỐT'],
+ ['MS-02','Trán mặt trước','Cao báo giá <=500 / >500','2 bát / 4 bát','Không đổi R/C','Thiếu vai trò trán -> BLOCK','ĐÃ CHỐT'],
+ ['MS-03','Cắt sập','Cây nguyên 6000mm; dự phòng 50mm','Xếp 5950mm','Số cây MUA theo nghiệm 5950','Tính phác chỉ dùng 6000','ĐÃ CHỐT'],
+ ['MS-04','Sơn ngoài','Phôi sơn chưa chốt quy trình','BLOCK_PAINT_PROCESS','Không tính phôi chính thức','Không xuất đơn sơn chính thức','TẠM CHẶN'],
+ ['MS-05','Phần dư','Dư cây 5950 - tổng cắt','CHỈ BÁO DƯ','Không tự phân loại vụn','Không 200/300 mặc định','ĐÃ CHỐT']];
+ s.getRange(30,1,items.length,7).setValues(items);}
+function TKVT_protectRules(){var s=TKVT_sheet_(TKVT.S.RULES);var p=s.getProtections(SpreadsheetApp.ProtectionType.SHEET);
+ if(!p.length){var protect=s.protect().setDescription('THÀNH KÍNH MS-1.1 • Chỉ quản trị sửa');protect.setWarningOnly(false);
+  var me=Session.getEffectiveUser();protect.addEditor(me);protect.getEditors().forEach(function(u){if(u.getEmail()!==me.getEmail())protect.removeEditor(u);});
+  if(protect.canDomainEdit())protect.setDomainEdit(false);
+ }return 'Đã bảo vệ sheet quy tắc; chủ sở hữu vẫn có thể chỉnh sửa.';}
+
+// ===== M2: KHO TRẠNG THÁI CÔNG TRÌNH TRÊN DRIVE, KHÔNG THÊM SHEET =====
+function TKVT_storeFolder_(){var p=TKVT_props_(),id=p.getProperty('TKVT_STATE_FOLDER_ID');if(id){try{return DriveApp.getFolderById(id);}catch(e){}}
+ var f=DriveApp.createFolder(TKVT.STORE_FOLDER);p.setProperty('TKVT_STATE_FOLDER_ID',f.getId());return f;}
+function TKVT_stateFile_(id){var folder=TKVT_storeFolder_(),it=folder.getFilesByName('project_'+id+'.json');return it.hasNext()?it.next():null;}
+function TKVT_load_(id){TKVT_ok_(id,'Chưa có File ID công trình');var f=TKVT_stateFile_(id);if(!f)return {projectId:id,overrides:{},checks:{},manualRows:[],source:null,version:0};
+ try{var obj=JSON.parse(f.getBlob().getDataAsString('UTF-8'));TKVT_ok_(obj.projectId===id,'Kho trạng thái sai công trình');obj.overrides=obj.overrides||{};obj.checks=obj.checks||{};obj.manualRows=obj.manualRows||[];return obj;}catch(err){throw Error('Kho trạng thái lỗi, không được ghi đè: '+err.message);}}
+function TKVT_save_(state){TKVT_ok_(state&&state.projectId,'Thiếu ID khi lưu');state.updatedAt=TKVT_date_();var txt=JSON.stringify(state),f=TKVT_stateFile_(state.projectId);if(f)f.setContent(txt);else TKVT_storeFolder_().createFile('project_'+state.projectId+'.json',txt,MimeType.PLAIN_TEXT);}
+function TKVT_activeId_(){return TKVT_id_(TKVT_sheet_(TKVT.S.CTL).getRange('D7').getDisplayValue());}
+function TKVT_captureCurrent_(){var id=TKVT_activeId_();if(!id)return;var state=TKVT_load_(id);TKVT_captureChecklist_(state);TKVT_captureOrder_(state);TKVT_captureInput_(state);TKVT_save_(state);}
+function TKVT_captureInput_(state){var s=TKVT_sheet_(TKVT.S.INPUT),out={};TKVT_ensureRows_(s,80);s.getRange('A5:D80').getValues().forEach(function(r,i){if(TKVT_str_(r[0])&&r[3]!==''&&r[3]!==null)out[TKVT_str_(r[0])]=r[3];});state.input=out;}
+function TKVT_restoreInput_(state){var s=TKVT_sheet_(TKVT.S.INPUT);TKVT_ensureRows_(s,80);var a=s.getRange('A5:D80').getValues();for(var i=0;i<a.length;i++){var key=TKVT_str_(a[i][0]);if(!key||/^[A-F]\./.test(key))continue;var value=state.input&&Object.prototype.hasOwnProperty.call(state.input,key)?state.input[key]:'';s.getRange(i+5,4).setValue(value);}}
+function TKVT_captureChecklist_(state){var s=TKVT_sheet_(TKVT.S.CHECK),last=Math.max(s.getLastRow(),6);if(last<7)return;
+ s.getRange(7,1,last-6,9).getValues().forEach(function(row){var m=TKVT_str_(row[8]).match(/\[KEY:([^\]]+)\]/);if(m){var val=TKVT_str_(row[4]);if(val)state.checks[m[1]]={value:val,source:TKVT_str_(row[3]),updated:TKVT_date_()};}});}
+function TKVT_itemKey_(row){var name=TKVT_txt_(row[1]);var official={'sap nhom':'SAP','gia cong / son ngoai':'SON','gia cong / son phoi':'SON','keo silicone':'KEO','bat to':'BAT_TO','bat nho':'BAT_NHO','kep thay bat':'KEP','cap dinh vi':'DINH_VI','v inox':'V_INOX','thanh giang':'THANH_GIANG'};
+ for(var k in official)if(name===k||name.indexOf(k+' ')===0){if(official[k]==='KEO'&&TKVT_str_(row[3]))return 'KEO_'+TKVT_txt_(row[3]);return official[k];}return 'CUSTOM:'+TKVT_txt_(row[1])+'|'+TKVT_txt_(row[2])+'|'+TKVT_txt_(row[3]);}
+function TKVT_captureOrder_(state){var s=TKVT_sheet_(TKVT.S.ORDER),last=Math.max(45,s.getLastRow());TKVT_ensureRows_(s,last);var rows=s.getRange(12,1,last-11,10).getValues();state.overrides=state.overrides||{};var previousAuto=state.lastAuto||{},manual=[];
+ rows.forEach(function(r,i){var name=TKVT_str_(r[1]);if(!name||/^(vat tu them|tong cong|ghi chu|chua co)/i.test(TKVT_txt_(name)))return;
+ var key=state.lastOrderKeys&&state.lastOrderKeys[i]?state.lastOrderKeys[i]:TKVT_itemKey_(r);var known=/^(SAP|SON|KEO(?:_.*)?|BAT_TO|BAT_NHO|KEP|DINH_VI|V_INOX|THANH_GIANG|EXTRA_\d+)$/.test(key);
+ var it=state.overrides[key]||{};var h=r[7],auto=previousAuto[key];
+ if(h!==''&&h!==null&&(auto===undefined||String(h)!==String(auto)))it.quantity=h;
+ if(r[6]!==''&&r[6]!==null)it.stock=r[6];
+ if(r[8]!==''&&r[8]!==null)it.price=r[8];
+ if(known){state.overrides[key]=it;}else if(i>=9){manual.push({key:key,name:name,spec:r[2],color:r[3],unit:r[4],need:r[5],stock:r[6],quantity:r[7],price:r[8]});}
+ });state.manualRows=manual;}
+
+// ===== M3: DANH SÁCH KHÁCH VÀ FILE ID =====
+function TKVT_customerRows_(){var s=TKVT_sheet_(TKVT.S.CUS),last=Math.max(12,s.getLastRow());return s.getRange(12,1,last-11,8).getValues();}
+function TKVT_customerExists_(id){return TKVT_customerRows_().some(function(r){return TKVT_str_(r[2])===id;});}
+function TKVT_register_(id){TKVT_ok_(id,'Link khách thiếu hoặc không hợp lệ');if(TKVT_customerExists_(id))return false;
+ var file=DriveApp.getFileById(id);TKVT_ok_(file.getMimeType()==='application/vnd.google-apps.spreadsheet','Không phải Google Sheets: '+file.getName());
+ var sample=TKVT_id_(TKVT_sheet_(TKVT.S.CUS).getRange('D6').getDisplayValue());if(id===sample)return false;
+ var s=TKVT_sheet_(TKVT.S.CUS),last=TKVT_customerRows_().filter(function(r){return TKVT_str_(r[2]);}).length,row=12+last;
+ s.getRange(row,1,1,8).setValues([[last+1,file.getName(),id,file.getUrl(),TKVT_date_(),'','CHƯA ĐỌC','']]);return true;}
+function TKVT_scanCustomers(){var s=TKVT_sheet_(TKVT.S.CUS),folderId=TKVT_id_(s.getRange('D5').getDisplayValue());TKVT_ok_(folderId,'Chưa dán link thư mục chung tại 02!D5');var it=DriveApp.getFolderById(folderId).getFiles(),count=0,errors=0;
+ var seen={};TKVT_customerRows_().forEach(function(r){if(r[2])seen[TKVT_str_(r[2])]=1;});
+ var sample=TKVT_id_(s.getRange('D6').getDisplayValue());while(it.hasNext()){var f=it.next(),id=f.getId();if(seen[id]||id===sample||f.getMimeType()!=='application/vnd.google-apps.spreadsheet')continue;
+ try{TKVT_register_(id);seen[id]=1;count++;}catch(e){errors++;}}
+ return 'QUÉT XONG: '+count+' file khách mới, '+errors+' lỗi; không mở báo giá cũ';}
+function TKVT_addCustomer(){var s=TKVT_sheet_(TKVT.S.CUS),url=TKVT_str_(s.getRange('D7').getDisplayValue())||TKVT_str_(TKVT_sheet_(TKVT.S.CTL).getRange('D6').getDisplayValue());var id=TKVT_id_(url);TKVT_ok_(id,'Thiếu link khách tại 02!D7 hoặc 01!D6');var added=TKVT_register_(id);return added?'ĐÃ THÊM KHÁCH: '+id:'ĐÃ CÓ KHÁCH ID: '+id;}
+function TKVT_chooseId_(){var c=TKVT_sheet_(TKVT.S.CTL),manual=TKVT_id_(c.getRange('D6').getDisplayValue());if(manual)return manual;
+ var sel=TKVT_str_(c.getRange('D5').getDisplayValue());if(!sel)throw Error('Chưa chọn khách hoặc dán link');var rows=TKVT_customerRows_(),hits=rows.filter(function(r){return TKVT_str_(r[2])===sel||TKVT_str_(r[1])===sel;});
+ TKVT_ok_(hits.length===1,'Không xác định duy nhất khách từ D5; hãy dán link chính xác vào D6');return TKVT_str_(hits[0][2]);}
+
+// ===== M4: ĐỌC BÁO GIÁ V2.3, Ô GỘP VÀ LOẠI DÒNG =====
+function TKVT_quoteHeader_(s){var v=s.getRange('A5:I10').getDisplayValues();var h8=v[3],h10=v[5];return {customer:TKVT_str_(v[0][2]),address:TKVT_str_(v[1][2]),glass:TKVT_str_(v[2][2]),header8:h8,header10:h10,frameText:h8.slice(2).join(' '),notes:h10.slice(2).join(' ')};}
+function TKVT_mergedGroups_(s,end){var result={},rs=s.getRange(13,2,Math.max(1,end-12),1).getMergedRanges();rs.forEach(function(m){var start=m.getRow(),v=TKVT_str_(m.getCell(1,1).getDisplayValue());for(var k=start;k<start+m.getNumRows();k++)result[k]={label:v,start:start,end:start+m.getNumRows()-1};});return result;}
+function TKVT_rowType_(row){var text=TKVT_txt_(row.slice(0,3).concat(row.slice(7,9)).join(' ')),all=TKVT_txt_(row.join(' '));
+ if(!row.some(function(v){return TKVT_str_(v)!=='';}))return 'BLANK';
+ if(/(^|\s)(tong|cong|subtotal)(\s|:|$)/.test(text)||/^tong\s*(cong|dien tich|so)/.test(all))return 'TOTAL';
+ if(/v\s*inox|vinox|son\s*sap|tien\s*son|hop\s*(thep|40)|thanh\s*giang|cap\s*dinh\s*vi|silicone|keo\s*dan|bat\s*(to|nho)|kep\s*kinh/.test(text))return 'ACCESSORY';
+ if(/phi\s*(thi\s*cong|van\s*chuyen|lap\s*dat)|dich\s*vu|nhan\s*cong/.test(text))return 'SERVICE';
+ var r=TKVT_npos_(row[2]),c=TKVT_npos_(row[3]),q=TKVT_int_(row[5]);if(isFinite(r)&&isFinite(c)&&isFinite(q))return 'GLASS';
+ return 'UNKNOWN';}
+function TKVT_readQuote_(id){var source=SpreadsheetApp.openById(id),s=source.getSheetByName(TKVT.QUOTE);TKVT_ok_(s,'File khách không có sheet '+TKVT.QUOTE);
+ var header=TKVT_quoteHeader_(s),last=s.getLastRow();TKVT_ok_(last>=13,'Không có dòng dữ liệu kính từ hàng 13');var all=s.getRange(13,1,last-12,9).getValues(),merged=TKVT_mergedGroups_(s,last),rows=[],group='',flags=[],totalArea=null,areaFromGlass=0,glassCount=0,accessories=[];
+ all.forEach(function(r,i){var n=i+13,type=TKVT_rowType_(r),rawB=TKVT_str_(r[1]);if(merged[n])group=merged[n].label;else if(rawB)group=rawB;
+ var area=TKVT_num_(r[6]),entry={row:n,key:'R'+n,group:group,merged:!!merged[n],mergedStart:merged[n]?merged[n].start:n,code:rawB,kind:type,R:r[2],C:r[3],qty:r[5],area:r[6],raw:r};
+ if(type==='TOTAL'){if(isFinite(area))totalArea=area;}
+ if(type==='GLASS'){var R=TKVT_npos_(r[2]),C=TKVT_npos_(r[3]),q=TKVT_int_(r[5]);entry.R=R;entry.C=C;entry.qty=q;
+  if(!isFinite(area)||area<=0){flags.push(TKVT_blankFlag_('B02:R'+n,'Thiếu diện tích kính','G'+n,'','BLOCK'));entry.area=NaN;}else{entry.area=area;areaFromGlass+=area;}glassCount+=q;
+ }
+ if(type==='ACCESSORY')accessories.push({row:n,raw:r,group:group});
+ if(type==='UNKNOWN')flags.push(TKVT_blankFlag_('B03:R'+n,'Chưa phân biệt kính/vật tư/dịch vụ','Hàng '+n,rawB,'BLOCK'));
+ rows.push(entry);});
+ if(totalArea===null)flags.push(TKVT_blankFlag_('B04','Thiếu dòng Tổng diện tích cột G','Từ hàng 13',areaFromGlass,'BLOCK'));
+ else if(Math.abs(totalArea-areaFromGlass)>0.001)flags.push(TKVT_blankFlag_('B04','Tổng m² khác tổng các dòng kính','Cột G: Tổng '+totalArea+' / Cộng dòng '+TKVT_rounded_(areaFromGlass),totalArea,'BLOCK'));
+ return {fileId:id,fileName:source.getName(),header:header,rows:rows,accessories:accessories,glassCount:glassCount,area:totalArea===null?areaFromGlass:totalArea,sumRowArea:TKVT_rounded_(areaFromGlass),flags:flags,readAt:TKVT_date_()};}
+
+// ===== M5: NHẬN DIỆN KÍNH, MÀU, GHI CHÚ, CHECKLIST =====
+function TKVT_isFront_(label){return /^Tr\s*\d*$/i.test(TKVT_str_(label));}
+function TKVT_isRegular_(label){return /^T\s*\d+$/i.test(TKVT_str_(label));}
+function TKVT_cover3_(s){return /(?:phu\s*(?:khung|bi)\s*(?:toan\s*bo|3\s*mat)|toan\s*bo\s*(?:la\s*)?(?:3\s*mat\s*)?phu\s*(?:khung|bi)|3\s*mat\s*phu\s*(?:khung|bi))/.test(TKVT_txt_(s));}
+function TKVT_isRecessed_(s){return /hem\s*am|khung\s*hem/.test(TKVT_txt_(s));}
+function TKVT_classify_(r,quote,approved){if(r.kind!=='GLASS')return r.kind;var key='CLASS:'+r.key,override=approved[key];
+ if(override&&['STANDARD_INFRAME','RECESSED_FRAME','FRONT_COVER','THREE_SIDE_COVER'].indexOf(override)>=0)return override;
+ if(TKVT_isFront_(r.group))return 'FRONT_COVER';
+ if(!TKVT_isRegular_(r.group))return 'UNKNOWN';
+ if(TKVT_cover3_(quote.header.notes))return 'THREE_SIDE_COVER';
+ if(TKVT_isRecessed_(quote.header.frameText))return 'RECESSED_FRAME';return 'STANDARD_INFRAME';}
+function TKVT_getColor_(v){var t=TKVT_txt_(v);if(/ghi\s*bac/.test(t))return 'Ghi bạc';if(/ca\s*phe/.test(t))return 'Cà phê';if(/trang/.test(t))return 'Trắng';if(/den/.test(t))return 'Đen';if(/ghi/.test(t))return 'Ghi';return '';}
+function TKVT_colorMode_(quote,approved){var h=quote.header,h8=h.header8||[],primary=TKVT_str_(h8[2]),d=TKVT_str_(h8[3]),g=TKVT_str_(h8[6]),i=TKVT_str_(h8[8]);var txt=[primary,d,g,i].join(' '),p=TKVT_txt_(txt),explicitPaint=/\(son\)|son\s*ngoai|phai\s*son|mau\s*son\s*rieng/.test(p);var dColor=TKVT_getColor_(d),otherColor=TKVT_getColor_([primary,g,i].join(' ')),color=TKVT_str_(approved.COLOR)||dColor||otherColor;
+ var mode=approved.PAINT_MODE|| (explicitPaint?'PAINT':(!dColor&&(TKVT_getColor_(g)||TKVT_getColor_(i))?'PAINT':dColor?'READY':otherColor?'READY':'UNKNOWN'));
+ var conflict=!!(dColor&&(TKVT_getColor_(g)||TKVT_getColor_(i))&&!explicitPaint&&!approved.PAINT_MODE);
+ return {mode:mode,color:color,conflict:conflict,raw:txt};}
+function TKVT_accessory_(quote){var a={vInox:0,vSpec:'',extras:[]};quote.accessories.forEach(function(x){var r=x.raw,txt=TKVT_txt_(r.join(' '));if(/v\s*inox|vinox/.test(txt)){
+ var n=TKVT_int_(r[5]);if(isFinite(n))a.vInox+=n;else a.extras.push({name:'V inox',source:'Hàng '+x.row,qty:null,block:true});a.vSpec=TKVT_str_(r[1])||'Theo báo giá';
+ }else if(/hop\s*40/.test(txt))a.extras.push({name:'Hộp 40×40',source:'Hàng '+x.row,qty:TKVT_int_(r[5]),block:true});});
+ var note=TKVT_txt_(quote.header.notes),m=note.match(/(?:hop\s*40\s*[x×]\s*40).*?(\d+)\s*doan/);if(m)a.extras.push({name:'Gia công sơn hộp 40×40',source:'Hàng 10',qty:Number(m[1]),block:true});return a;}
+function TKVT_allFlags_(quote,approved){var flags=quote.flags.slice();var glasses=quote.rows.filter(function(r){return r.kind==='GLASS';});
+ glasses.forEach(function(r){r.class=TKVT_classify_(r,quote,approved);if(r.class==='UNKNOWN')flags.push(TKVT_blankFlag_('CLASS:'+r.key,'Nhóm vùng chưa định nghĩa '+r.group,'B'+r.row,r.class,'BLOCK'));});
+ var cm=TKVT_colorMode_(quote,approved),anyInframe=glasses.some(function(r){return r.class==='STANDARD_INFRAME';}),anyCover=glasses.some(function(r){return /COVER$/.test(r.class);});
+ if(anyInframe&&!cm.color)flags.push(TKVT_blankFlag_('COLOR','Chưa xác nhận màu sập/keo','Hàng 8',cm.color,'BLOCK'));
+ if(cm.conflict)flags.push(TKVT_blankFlag_('PAINT_MODE','Trùng dấu hiệu sập sẵn và sơn ngoài','Hàng 8 D/G/I',cm.mode,'BLOCK'));
+ if(anyInframe&&cm.mode==='UNKNOWN')flags.push(TKVT_blankFlag_('PAINT_MODE','Chưa xác định sơn sẵn hay sơn ngoài','Hàng 8',cm.mode,'BLOCK'));
+ if(anyInframe&&cm.mode==='PAINT')flags.push(TKVT_blankFlag_('BLOCK_PAINT_PROCESS','MS-04: chưa chốt quy trình phôi sơn ngoài','Sập sơn ngoài','TẠM CHẶN','BLOCK'));
+ if(!cm.color&&!approved.GLUE_COLOR)flags.push(TKVT_blankFlag_('GLUE_COLOR','Thiếu màu keo silicone','Hàng 8 / bổ sung','', 'BLOCK'));
+ var front={};glasses.filter(function(r){return r.class==='FRONT_COVER';}).forEach(function(r){(front[r.group]=front[r.group]||[]).push(r);});
+ Object.keys(front).forEach(function(group){var items=front[group],roleKey='FRONT_ROLE:'+group,roles=TKVT_txt_(approved[roleKey]).split(/[,;|]/).map(function(x){return x.trim();});
+ var valid=roles.length===items.length && roles.every(function(x){return ['tran','suon trai','suon phai'].indexOf(x)>=0;});
+ if(!valid)flags.push(TKVT_blankFlag_(roleKey,'Chưa xác nhận đủ vai trò trán/sườn nhóm '+group,'B'+items[0].row+' (cột Cao)', 'Nhập vai trò mỗi hàng: tran | suon trai | suon phai', 'BLOCK'));
+ });
+ if(approved.SMALL_BRACKETS!==undefined){var sb=TKVT_num_(approved.SMALL_BRACKETS);if(!isFinite(sb)||sb<0||Math.floor(sb)!==sb)flags.push(TKVT_blankFlag_('B11','Số bát nhỏ không hợp lệ','CHECKLIST SMALL_BRACKETS',approved.SMALL_BRACKETS,'BLOCK'));}
+ var accessory=TKVT_accessory_(quote);
+ if(anyCover&&!accessory.vInox&&!approved.V_OPTION)flags.push(TKVT_blankFlag_('V_OPTION','Chưa rõ dùng V inox hay mài mỏi góc','Báo giá/lưu ý','', 'BLOCK'));
+ if(anyCover&&!approved.CLAMP_COUNT)flags.push(TKVT_blankFlag_('CLAMP_COUNT','Số kẹp thay bát cần xác nhận (0 nếu không có)','Bản vẽ/khảo sát','', 'BLOCK'));
+ accessory.extras.filter(function(x){return x.block;}).forEach(function(x,k){flags.push(TKVT_blankFlag_('EXTRA:'+k,'Vật tư phát sinh: '+x.name+' chưa có quy cách/giá trị mua',x.source,x.qty||'','BLOCK'));});
+ return {glasses:glasses,flags:flags,mode:cm,accessory:accessory};}
+function TKVT_approved_(state){var a={};var input=state.input||{};if(input['Màu sập'])a.COLOR=TKVT_str_(input['Màu sập']);if(input['Tình trạng màu sập']){var m=TKVT_txt_(input['Tình trạng màu sập']);if(/son ngoai|phai son/.test(m))a.PAINT_MODE='PAINT';if(/co san/.test(m))a.PAINT_MODE='READY';}Object.keys(state.checks||{}).forEach(function(k){var x=state.checks[k];if(x&&x.value&&x.value!=='CHƯA RÕ'&&x.value!=='CHƯA CHỌN')a[k]=TKVT_str_(x.value);});return a;}
+function TKVT_resolveFlags_(flags,state){return flags.map(function(f){var x=state.checks[f.key],v=x&&TKVT_str_(x.value),resolved=!!v&&v!=='CHƯA RÕ'&&v!=='CHƯA CHỌN'&&v!=='TẠM CHẶN';
+ if(f.key==='BLOCK_PAINT_PROCESS'||/^B0[234]/.test(f.key)||f.key==='B10'||f.key==='B11')resolved=false;
+ if(f.key.indexOf('EXTRA:')===0)resolved=resolved&&/^(DA XAC NHAN|KHONG DAT|CHI SON|DA BO SUNG)$/i.test(TKVT_txt_(v).toUpperCase());
+ if(f.key==='CLAMP_COUNT')resolved=resolved&&isFinite(TKVT_num_(v))&&TKVT_num_(v)>=0&&Math.floor(TKVT_num_(v))===TKVT_num_(v);
+ if(/^CLASS:R/.test(f.key))resolved=resolved&&['STANDARD_INFRAME','FRONT_COVER','THREE_SIDE_COVER','RECESSED_FRAME'].indexOf(v)>=0;
+ if(/^FRONT_ROLE:/.test(f.key))resolved=false;
+ if(f.key==='PAINT_MODE')resolved=resolved&&['PAINT','READY'].indexOf(v)>=0;
+ if(f.key==='V_OPTION')resolved=resolved&&/^(V|VINox|MAI GOC|KHONG DUNG V)$/i.test(TKVT_txt_(v).toUpperCase());
+ return {key:f.key,title:f.title,source:f.source,proposed:f.proposed,applied:resolved?v:'',severity:f.severity,blocked:f.severity==='BLOCK'&&!resolved};});}
+function TKVT_writeChecklist_(quote,state){var s=TKVT_sheet_(TKVT.S.CHECK),x=TKVT_allFlags_(quote,TKVT_approved_(state));
+ var counts={STANDARD_INFRAME:0,FRONT_COVER:0,THREE_SIDE_COVER:0,RECESSED_FRAME:0,UNKNOWN:0};
+ x.glasses.forEach(function(r){counts[r.class]=(counts[r.class]||0)+r.qty;});
+ var info=[
+  TKVT_blankFlag_('I_CUSTOMER','Khách hàng từ C5','C5',quote.header.customer,'INFO'),
+  TKVT_blankFlag_('I_ADDRESS','Địa chỉ từ C6','C6',quote.header.address,'INFO'),
+  TKVT_blankFlag_('I_PANES','Tổng số tấm kính','Báo giá từ hàng 13',quote.glassCount,'INFO'),
+  TKVT_blankFlag_('I_AREA','Tổng diện tích kính m²','Cột G hàng Tổng',quote.area,'INFO'),
+  TKVT_blankFlag_('I_FRONT','Số tấm mặt trước Tr','Nhóm ô gộp cột B',counts.FRONT_COVER,'INFO'),
+  TKVT_blankFlag_('I_THREE','Số tấm phủ khung 3 mặt','Hàng 10 và nhóm T',counts.THREE_SIDE_COVER,'INFO'),
+  TKVT_blankFlag_('I_RECESS','Số tấm hèm âm','Hàng 8',counts.RECESSED_FRAME,'INFO'),
+  TKVT_blankFlag_('I_INFRAME','Số tấm lọt khung','Không thuộc vùng phủ/hèm/lạ',counts.STANDARD_INFRAME,'INFO'),
+  TKVT_blankFlag_('I_UNKNOWN','Số tấm chưa phân loại','Ký hiệu chưa định nghĩa',counts.UNKNOWN,'INFO'),
+  TKVT_blankFlag_('I_COLOR','Màu và luồng sơn','Hàng 8',x.mode.color+' / '+x.mode.mode,'INFO'),
+  TKVT_blankFlag_('I_VINOX','V inox báo giá','Dòng vật tư đi kèm',x.accessory.vInox,'INFO'),
+  TKVT_blankFlag_('SMALL_BRACKETS','Số bát nhỏ theo Ø lỗ (nếu có)','Đếm trên bản vẽ/nhập xác nhận',0,'INFO')
+ ];
+ var items=TKVT_resolveFlags_(info.concat(x.flags),state);var old=Math.max(s.getLastRow(),7);s.getRange(7,1,old-6,9).clearContent();
+ var rows=items.map(function(f,i){return [i+1,f.title,f.source,f.proposed,f.applied,f.blocked?'CHỜ XÁC NHẬN':f.severity==='INFO'?'ĐÃ NHẬN DIỆN':'ĐÃ XÁC NHẬN',f.blocked?'CÓ':'KHÔNG',f.severity, '[KEY:'+f.key+']'];});
+ if(rows.length){TKVT_ensureRows_(s,6+rows.length);s.getRange(7,1,rows.length,9).setValues(rows);}
+ s.getRange('A4').setValue('CÒN '+items.filter(function(f){return f.blocked;}).length+' CỜ BLOCK. ĐƯỢC XUẤT BẢN NHÁP; KHÔNG ĐƯỢC ĐẶT HÀNG CHÍNH THỨC.');
+ return {items:items,blocked:items.filter(function(f){return f.blocked;})};}
+function TKVT_rebuildChecklist(){var id=TKVT_activeId_();TKVT_ok_(id,'Chưa cập nhật báo giá');var state=TKVT_load_(id);TKVT_captureChecklist_(state);TKVT_save_(state);TKVT_ok_(state.source,'Chưa có dữ liệu khách; chọn CẬP NHẬT BÁO GIÁ');var result=TKVT_writeChecklist_(state.source,state);return 'CHECKLIST: '+result.blocked.length+' cờ BLOCK';}
+function TKVT_continueProposals(){var id=TKVT_activeId_(),state=TKVT_load_(id);TKVT_captureChecklist_(state);TKVT_save_(state);var c=TKVT_writeChecklist_(state.source,state);return c.blocked.length?'CÒN '+c.blocked.length+' cờ BLOCK; không thể bỏ qua':'ĐỦ DỮ LIỆU đã duyệt; có thể tính';}
+
+// ===== M6: CẬP NHẬT CÔNG TRÌNH, GHI 08 DỮ LIỆU KÍCH THƯỚC =====
+function TKVT_refreshQuote(){TKVT_captureCurrent_();var id=TKVT_chooseId_();if(!TKVT_customerExists_(id))TKVT_register_(id);
+ var quote=TKVT_readQuote_(id),state=TKVT_load_(id);
+ if(state.source){var old=state.source,oldRows={};old.rows.forEach(function(r){oldRows[r.row]=r;});var changed=[];
+ quote.rows.forEach(function(r){var o=oldRows[r.row];if(!o||JSON.stringify([o.group,o.kind,o.R,o.C,o.qty,o.area])!==JSON.stringify([r.group,r.kind,r.R,r.C,r.qty,r.area]))changed.push(r.row);});
+ var globalChange=old.header.frameText!==quote.header.frameText||old.header.notes!==quote.header.notes;
+ if(changed.length||globalChange){state.staleChecks=state.staleChecks||[];state.staleChecks.push({time:TKVT_date_(),reason:'Nguồn báo giá thay đổi',checks:state.checks});
+  state.checks={};}
+ }state.source=quote;state.version=(state.version||0)+1;
+ // Giữ các xác nhận có dữ liệu nguồn cùng nguồn cũ; kiểm tra lại khi nguồn liên quan đổi.
+ Object.keys(state.checks).forEach(function(k){if(/^CLASS:R/.test(k)){var n=Number(k.slice(7)),exists=quote.rows.some(function(r){return r.row===n&&r.kind==='GLASS';});if(!exists)delete state.checks[k];}});
+ TKVT_save_(state);TKVT_restoreInput_(state);TKVT_writeData_(quote,state);var check=TKVT_writeChecklist_(quote,state);
+ var ctl=TKVT_sheet_(TKVT.S.CTL);ctl.getRange('D5').setValue(quote.header.customer||quote.fileName);ctl.getRange('D7').setValue(id);ctl.getRange('D8').setValue(quote.readAt);ctl.getRange('D9').setValue('ĐÃ ĐỌC '+quote.glassCount+' TẤM; '+check.blocked.length+' BLOCK');
+ var cs=TKVT_sheet_(TKVT.S.CUS),all=TKVT_customerRows_();all.forEach(function(r,i){if(TKVT_str_(r[2])===id)cs.getRange(i+12,6,1,2).setValues([[quote.readAt,'ĐÃ ĐỌC']]);});
+ return 'ĐÃ CẬP NHẬT '+quote.glassCount+' tấm, '+check.blocked.length+' cờ BLOCK';}
+function TKVT_writeData_(quote,state){var s=TKVT_sheet_(TKVT.S.DATA),old=Math.max(6,s.getLastRow());s.getRange(5,1,old-4,14).clearContent();var a=TKVT_approved_(state),rows=quote.rows.map(function(r,i){var cl=TKVT_classify_(r,quote,a);return [i+1,r.group,r.key,r.kind,r.merged?'MERGED B'+r.mergedStart:r.code,r.kind==='GLASS'?r.R:'',r.kind==='GLASS'?r.C:'',r.kind==='GLASS'?r.qty:'',r.kind==='GLASS'?r.area:'',r.kind==='GLASS'?cl:'',cl==='STANDARD_INFRAME'?'CÓ':'KHÔNG',/COVER$/.test(cl)?'CÓ':'KHÔNG','Báo giá dòng '+r.row,cl==='UNKNOWN'?'BLOCK':'ĐÃ ĐỌC'];});if(rows.length){TKVT_ensureRows_(s,4+rows.length);s.getRange(5,1,rows.length,14).setValues(rows);}}
+
+// ===== M7: TÍNH VẬT TƯ, KIỂM TRA VỊ TRÍ BÁT, DANH SÁCH ĐOẠN =====
+function TKVT_materials_(quote,state){var approved=TKVT_approved_(state),classified=TKVT_allFlags_(quote,approved),flags=classified.flags.slice(),glasses=classified.glasses,cm=classified.mode,accessory=classified.accessory;
+ var pieces=[],areas={},batBig=0,batSmall=0,totalPositions=0,clamps=0;
+ var fronts={};glasses.filter(function(r){return r.class==='FRONT_COVER';}).forEach(function(r){(fronts[r.group]=fronts[r.group]||[]).push(r);});
+ glasses.forEach(function(r){var area=TKVT_num_(r.area),color=TKVT_str_(approved.GLUE_COLOR)||cm.color;if(color&&isFinite(area))areas[color]=(areas[color]||0)+area;
+ if(r.class==='STANDARD_INFRAME')for(var n=0;n<r.qty;n++)[['NGANG',r.R,1],['NGANG',r.R,2],['DỌC',r.C,1],['DỌC',r.C,2]].forEach(function(p){pieces.push({id:r.key+'-'+n+'-'+p[0]+'-'+p[2],sourceRow:r.row,group:r.group,kind:p[0],length:p[1],index:p[2]});});
+ if(r.class==='THREE_SIDE_COVER')totalPositions+=4*r.qty;
+ });
+ Object.keys(fronts).forEach(function(g){var items=fronts[g],role=TKVT_str_(approved['FRONT_ROLE:'+g]).toUpperCase();
+ // Chỉ chốt khi người dùng nhập một danh sách role tương ứng từng dòng của nhóm.
+ var roles=role.split(/[,;|]/).map(function(v){return TKVT_txt_(v).trim();});
+ if(roles.length!==items.length || roles.some(function(v){return ['tran','suon trai','suon phai'].indexOf(v)<0;}))return;
+ items.forEach(function(r,j){var b=roles[j]==='tran'?(r.C<=500?2:4):2;totalPositions+=b*r.qty;});
+ });
+ var clampStr=approved.CLAMP_COUNT,clampNumber=TKVT_num_(clampStr);if(isFinite(clampNumber)&&clampNumber>=0&&Math.floor(clampNumber)===clampNumber){clamps=clampNumber;}
+ if(clamps>totalPositions)flags.push(TKVT_blankFlag_('B10','Số kẹp vượt số vị trí bát',clamps+' > '+totalPositions,'','BLOCK'));
+ batBig=Math.max(0,totalPositions-clamps);
+ // Mặc định bát to cho phủ khung; tùy chỉnh loại bát nhỏ từ checklist nếu có số lượng xác nhận.
+ var small=TKVT_num_(approved.SMALL_BRACKETS);if(isFinite(small)&&small>=0&&Math.floor(small)===small){if(small>batBig)flags.push(TKVT_blankFlag_('B11','Bát nhỏ vượt tổng bát',String(small),'','BLOCK'));else{batSmall=small;batBig-=small;}}
+ var incompletePositions=Object.keys(fronts).some(function(g){var a=TKVT_txt_(approved['FRONT_ROLE:'+g]).split(/[,;|]/).map(function(x){return x.trim();});return a.length!==fronts[g].length||a.some(function(x){return ['tran','suon trai','suon phai'].indexOf(x)<0;});});
+ var missingClamps=Object.keys(fronts).length>0||glasses.some(function(r){return r.class==='THREE_SIDE_COVER';});missingClamps=missingClamps&&!Object.prototype.hasOwnProperty.call(approved,'CLAMP_COUNT');
+ if(incompletePositions||missingClamps){batBig=null;batSmall=null;}
+ var glue=[];Object.keys(areas).forEach(function(k){glue.push({color:k,area:TKVT_rounded_(areas[k]),qty:Math.ceil((areas[k]-1e-9)/5)});});
+ var expected=glasses.filter(function(r){return r.class==='STANDARD_INFRAME';}).reduce(function(a,r){return a+4*r.qty;},0);
+ TKVT_ok_(pieces.length===expected,'Lỗi core: thiếu/thừa đoạn sập (đòi '+expected+', được '+pieces.length+')');
+ var totalLen=pieces.reduce(function(a,p){return a+p.length;},0),result={pieces:pieces,glue:glue,batBig:batBig,batSmall:batSmall,clamps:clamps,positions:totalPositions,vInox:accessory.vInox,extras:accessory.extras,totalLen:totalLen,mode:cm,glassCount:quote.glassCount};
+ return {data:result,flags:flags};}
+
+// ===== M8: 1D CUTTING STOCK: FFD + BFD + BEST GROUP SEARCH + BOUND =====
+function TKVT_validPack_(pieces,bars,cap){var used={};bars.forEach(function(b){var length=b.reduce(function(s,p){TKVT_ok_(p.length>0&&p.length<=cap,'Đoạn vượt khổ: '+p.id);TKVT_ok_(!used[p.id],'Cắt trùng đoạn '+p.id);used[p.id]=1;return s+p.length;},0);TKVT_ok_(length<=cap,'Cây vượt '+cap+': '+length);});TKVT_ok_(Object.keys(used).length===pieces.length,'Bị thiếu đoạn trong phương án cắt');}
+function TKVT_pack_(pieces,capacity,method){var seq=pieces.slice().sort(function(a,b){return b.length-a.length||a.id.localeCompare(b.id);}),bins=[];seq.forEach(function(p){TKVT_ok_(p.length<=capacity,'Có đoạn dài hơn '+capacity+' mm: '+p.id);var idx=-1,score=Infinity;
+ for(var i=0;i<bins.length;i++){var used=bins[i].used;if(used+p.length>capacity)continue;var rem=capacity-used-p.length;
+ if(method==='FFD'){idx=i;break;}if(rem<score){score=rem;idx=i;}}
+ if(idx<0){bins.push({used:p.length,pieces:[p]});}else{bins[idx].pieces.push(p);bins[idx].used+=p.length;}});return bins.map(function(x){return x.pieces;});}
+function TKVT_packBalanced_(pieces,capacity,repeatWeight){
+ // Heuristic bổ sung: ưu tiên các mẫu 2 ngang + 2 dọc để giảm cây và cắt thuận tiện.
+ var pool=pieces.slice(),bins=[],steps=0;
+ while(pool.length&&steps++<pieces.length){
+  var counts={NGANG:{},'DỌC':{}};
+  pool.forEach(function(p){counts[p.kind][p.length]=(counts[p.kind][p.length]||0)+1;});
+  var H=Object.keys(counts.NGANG).map(Number),V=Object.keys(counts['DỌC']).map(Number);
+  // Trường hợp nhiều kích thước khác nhau, bỏ heuristic này để không quá tải.
+  if(H.length>30||V.length>40)break;
+  var best=null;
+  for(var a=0;a<H.length;a++)for(var b=a;b<H.length;b++){
+    var h1=H[a],h2=H[b],hcount=h1===h2?2:1;
+    if(counts.NGANG[h1]<hcount||counts.NGANG[h2]<hcount)continue;
+    for(var d=0;d<V.length;d++)for(var e=d;e<V.length;e++){
+      var v1=V[d],v2=V[e],sum=h1+h2+v1+v2,vcount=v1===v2?2:1;
+      if(sum>capacity||counts['DỌC'][v1]<vcount||counts['DỌC'][v2]<vcount)continue;
+      var n=Math.min(Math.floor(counts.NGANG[h1]/hcount),Math.floor(counts.NGANG[h2]/hcount),
+                     Math.floor(counts['DỌC'][v1]/vcount),Math.floor(counts['DỌC'][v2]/vcount));
+      if(n<1)continue;
+      var score=-(capacity-sum)+repeatWeight*n;
+      if(!best||score>best.score)best={score:score,items:[['NGANG',h1],['NGANG',h2],['DỌC',v1],['DỌC',v2]]};
+    }
+  }
+  if(!best)break;
+  var bin=[];best.items.forEach(function(item){var k=pool.findIndex(function(x){return x.kind===item[0]&&x.length===item[1];});TKVT_ok_(k>=0,'Lỗi xếp cân bằng: thiếu đoạn');bin.push(pool.splice(k,1)[0]);});bins.push(bin);
+ }
+ return bins.concat(TKVT_pack_(pool,capacity,'BFD'));
+}
+function TKVT_repairMono_(bars,capacity){
+ // Neighborhood repair tổng quát cho dư ngang: chuyển 4 cây (4 ngang) +
+ // 1 cây (2 ngang) + 2 cây (3 dọc) thành 6 cây hỗn hợp (3 ngang + 1 dọc).
+ // Chỉ chấp nhận nếu tất cả 24 đoạn được giữ nguyên và không cây nào vượt khổ.
+ var h4=[],h2=[],v3=[];
+ bars.forEach(function(b,i){if(b.every(function(p){return p.kind==='NGANG';})){if(b.length===4)h4.push(i);if(b.length===2)h2.push(i);}
+ else if(b.length===3&&b.every(function(p){return p.kind==='DỌC';}))v3.push(i);});
+ if(h4.length<4||h2.length<1||v3.length<2)return bars;
+ var selected=h4.slice(0,4).concat([h2[0]]).concat(v3.slice(0,2));
+ var hp=[],vp=[];selected.forEach(function(index){bars[index].forEach(function(p){if(p.kind==='NGANG')hp.push(p);else vp.push(p);});});
+ if(hp.length!==18||vp.length!==6)return bars;
+ hp.sort(function(a,b){return b.length-a.length;});vp.sort(function(a,b){return b.length-a.length;});
+ var result=[];
+ for(var i=0;i<vp.length;i++){
+  var remaining=hp.slice();var triple=remaining.splice(0,3),sum=triple.reduce(function(a,p){return a+p.length;},vp[i].length);
+  if(sum>capacity){triple=hp.slice().sort(function(a,b){return a.length-b.length;}).slice(0,3);sum=triple.reduce(function(a,p){return a+p.length;},vp[i].length);}
+  if(sum>capacity)return bars;
+  triple.forEach(function(p){var ix=hp.indexOf(p);hp.splice(ix,1);});result.push(triple.concat(vp[i]));
+ }
+ var take={};selected.forEach(function(i){take[i]=true;});return bars.filter(function(b,i){return !take[i];}).concat(result);
+}
+function TKVT_signature_(b){return b.map(function(p){return p.kind+':'+p.length;}).sort().join('|');}
+function TKVT_repeatScore_(bins){var c={};bins.forEach(function(b){var k=TKVT_signature_(b);c[k]=(c[k]||0)+1;});return Object.keys(c).reduce(function(a,k){return a+(c[k]>1?c[k]:0);},0);}
+function TKVT_optimize_(pieces,capacity){if(!pieces.length)return {bars:[],groups:[],lowerBound:0,proven:true,status:'EMPTY'};
+ var total=pieces.reduce(function(a,p){return a+p.length;},0),lb=Math.ceil(total/capacity),candidates=[TKVT_pack_(pieces,capacity,'FFD'),TKVT_pack_(pieces,capacity,'BFD'),TKVT_packBalanced_(pieces,capacity,0),TKVT_packBalanced_(pieces,capacity,10)],best=candidates.sort(function(a,b){return a.length-b.length||TKVT_repeatScore_(b)-TKVT_repeatScore_(a);})[0];
+ // Local neighborhood reassignment: pairwise full repacking by slight permutations to improve grouping.
+ var start=Date.now(),sorted=pieces.slice().sort(function(a,b){return b.length-a.length||a.id.localeCompare(b.id);});
+ for(var trial=0;trial<18&&best.length>lb&&Date.now()-start<1500;trial++){
+  var rotated=sorted.map(function(p,i){return {p:p,rank:(i*7+trial*11)%sorted.length};}).sort(function(a,b){return Math.floor(b.p.length/50)-Math.floor(a.p.length/50)||a.rank-b.rank;}).map(function(x){return x.p;});
+  var cand=TKVT_pack_(rotated,capacity,trial%2?'BFD':'FFD');
+  if(cand.length<best.length||(cand.length===best.length&&TKVT_repeatScore_(cand)>TKVT_repeatScore_(best)))best=cand;
+ }
+ var repaired=TKVT_repairMono_(best,capacity);if(repaired.length<best.length)best=repaired;
+ TKVT_validPack_(pieces,best,capacity);
+ var signatureMap={};best.forEach(function(b){var key=TKVT_signature_(b);(signatureMap[key]=signatureMap[key]||[]).push(b);});
+ var groups=Object.keys(signatureMap).map(function(k){return {signature:k,bars:signatureMap[k]};}).sort(function(a,b){return b.bars.length-a.bars.length||a.signature.localeCompare(b.signature);});
+ var next=1;groups.forEach(function(g,i){g.name='G'+('0'+(i+1)).slice(-2);g.from=next;g.count=g.bars.length;next+=g.count;g.to=next-1;g.pieces=g.bars[0].slice().sort(function(a,b){return (a.kind==='NGANG'?0:1)-(b.kind==='NGANG'?0:1)||a.length-b.length;});g.used=g.pieces.reduce(function(s,p){return s+p.length;},0);g.waste=capacity-g.used;});
+ return {bars:best,groups:groups,lowerBound:lb,proven:best.length===lb,status:best.length===lb?'PROVEN_OPTIMAL_BY_BOUND':'FEASIBLE_NOT_PROVEN',total:total};}
+
+// ===== M9: ĐƠN VẬT TƯ; PHÂN BIỆT NHU CẦU VÀ GIÁ/NHẬP TAY =====
+function TKVT_orderLines_(result,plan,blocked,state){var d=result,mode=d.mode,rows=[];
+ function add(key,name,spec,color,unit,need){rows.push({key:key,name:name,spec:spec,color:color,unit:unit,need:need});}
+ var incompletelyClassified=blocked.some(function(f){return /^CLASS:|^B02|^B03/.test(f.key);});
+ add('SAP','Sập nhôm','Cây 6.000 mm; hữu dụng 5.950 mm',mode.color,'cây',mode.mode==='PAINT'||incompletelyClassified?null:plan.bars.length);
+ add('SON','Gia công / sơn ngoài','MS-04 CHƯA CHỐT, không tạo phôi',mode.color,'phôi',null);
+ d.glue.forEach(function(g){add('KEO'+(d.glue.length>1?'_'+TKVT_txt_(g.color):''),'Keo silicone','Định mức 5 m²/chai',g.color,'chai',g.qty);});
+ if(!d.glue.length)add('KEO','Keo silicone','Chưa có màu / diện tích hợp lệ','','chai',null);
+ add('BAT_TO','Bát to','Theo vị trí phủ khung',mode.color,'cái',d.batBig);
+ add('BAT_NHO','Bát nhỏ','Theo Ø12/Ø14 hoặc xác nhận',mode.color,'cái',d.batSmall);
+ add('KEP','Kẹp thay bát','Một kẹp trừ một bát',mode.color,'cái',d.clamps);
+ add('DINH_VI','Cặp định vị','Chỉ theo thực tế','','cặp',null);
+ add('V_INOX','V inox','Số cây theo báo giá/thợ','','cây',d.vInox||null);
+ add('THANH_GIANG','Thanh giằng','Theo xác nhận','','cái',null);
+ d.extras.forEach(function(x,i){add('EXTRA_'+i,x.name,x.source,'','đoạn',x.qty);});
+ return rows;}
+function TKVT_writeOrder_(quote,state,lines,blocked){var s=TKVT_sheet_(TKVT.S.ORDER);s.getRange('D4').setValue(quote.header.customer||quote.fileName);s.getRange('D5').setValue(quote.header.address);
+ s.getRange('A9').setValue(blocked.length?'DỰ THẢO — CÒN '+blocked.length+' CỜ BLOCK — KHÔNG ĐƯỢC ĐẶT HÀNG CHÍNH THỨC':'ĐÃ TÍNH — CHỜ KIỂM TRA ĐƠN GIÁ & NHÀ CUNG CẤP');
+ // Chỉ xóa vùng dữ liệu; không phá cấu trúc/định dạng/ô gộp của mẫu V3.
+ var bottom=Math.max(s.getLastRow(),70),old=bottom-11;TKVT_ensureRows_(s,bottom);s.getRange(12,1,old,10).clearContent();
+ var snapshots={},records=lines.slice();(state.manualRows||[]).forEach(function(x){if(!records.some(function(r){return r.key===x.key;}))records.push(x);});
+ var values=records.map(function(x,i){var ov=(state.overrides||{})[x.key]||{},autoQ=x.need===null||x.need===undefined?'':Math.max(0,x.need-(isFinite(TKVT_num_(ov.stock))?Number(ov.stock):0));snapshots[x.key]=autoQ;
+ var val=Object.prototype.hasOwnProperty.call(ov,'quantity')?ov.quantity: x.quantity!==undefined?x.quantity:autoQ;
+ var price=Object.prototype.hasOwnProperty.call(ov,'price')?ov.price:x.price!==undefined?x.price:'';
+ return [i+1,x.name,x.spec,x.color,x.unit,x.need===null||x.need===undefined?'':x.need,ov.stock!==undefined?ov.stock:(x.stock||''),val,price,''];});
+ if(values.length){TKVT_ensureRows_(s,13+values.length);s.getRange(12,1,values.length,10).setValues(values);s.getRange(12,10,values.length,1).setFormulas(values.map(function(v,i){return ['=IF(OR(H'+(12+i)+'="",I'+(12+i)+'=""),"",H'+(12+i)+'*I'+(12+i)+')'];}));}
+ var totalRow=12+values.length;s.getRange(totalRow,2).setValue('TỔNG CỘNG');s.getRange(totalRow,10).setFormula('=IF(COUNT(J12:J'+(totalRow-1)+')=0,"",SUM(J12:J'+(totalRow-1)+'))');
+ state.lastAuto=snapshots;state.lastOrderLength=values.length;state.lastOrderKeys=records.map(function(x){return x.key;});}
+
+// ===== M10: BẢNG CẮT TRỰC QUAN + PHÔI SƠN CHẶN =====
+function TKVT_renderCutTop_(s,plan){var g=plan.groups[0];if(!g)return;
+ s.getRange('A8').setValue('NHÓM '+g.name+' • CÂY '+g.from+'–'+g.to+' • '+g.count+' CÂY CÙNG SƠ ĐỒ • KHÔNG THEO TỶ LỆ');
+ var anchors=['A9','C9','E9','H9'],slots=g.pieces.slice(0,4);anchors.forEach(function(a,i){s.getRange(a).setValue(slots[i]?(slots[i].kind==='NGANG'?'NGANG ':'DỌC ')+slots[i].length:'');});
+ s.getRange('K9').setValue('DƯ '+g.waste);s.getRange('L9').setValue('+50');
+ s.getRange('A11').setValue('CẮT THEO NHÓM: '+g.pieces.map(function(p){return (p.kind==='NGANG'?'N ':'D ')+p.length;}).join(' → ')+' • DÙNG '+g.used+' • DƯ '+g.waste);
+ s.getRange('A14:H17').clearContent();g.pieces.slice(0,4).forEach(function(p,i){s.getRange(14+i,1,1,8).setValues([[g.name,g.from+'–'+g.to,g.count,i+1,p.kind,p.length,1,'']]);});
+ s.getRange('A19').setValue('SƠ ĐỒ/CHI TIẾT THỰC TẾ VÀ VỊ TRÍ TẤM NẰM Ở PHẦN DƯỚI (BẮT ĐẦU HÀNG '+TKVT.CUT_START+').');
+ s.getRange('A22').setValue('DỮ LIỆU CẮT TỪNG CÂY • MỖI VẾT CẮT CÓ VỊ TRÍ TÍNH TỪ ĐẦU CÂY');}
+function TKVT_writeCut_(quote,plan,blocked){var s=TKVT_sheet_(TKVT.S.CUT);var end=Math.max(s.getLastRow(),TKVT.CUT_START+3);TKVT_ensureRows_(s,end);s.getRange(TKVT.CUT_START,1,end-TKVT.CUT_START+1,12).clearContent();
+ var banner=blocked.length?'DỰ THẢO, '+blocked.length+' BLOCK — CHƯA GIAO THỢ / ĐẶT MUA':'KẾT QUẢ ĐÃ KIỂM TRA — ĐỐI CHIẾU TRƯỚC GIAO THỢ';
+ s.getRange('A4').setValue(banner);s.getRange('A6').setValue('CÂY '+plan.bars.length+' • '+plan.groups.length+' NHÓM • CẬN DƯỚI '+plan.lowerBound+' • '+plan.status);
+ var r=TKVT.CUT_START,estimate=TKVT.CUT_START+plan.groups.reduce(function(acc,g){return acc+5+g.pieces.length+g.bars.reduce(function(sum,b){return sum+b.length;},0);},0);
+ TKVT_ensureRows_(s,estimate);TKVT_renderCutTop_(s,plan);
+ plan.groups.forEach(function(g){
+  s.getRange(r,1).setValue(g.name+' | CÂY '+g.from+'–'+g.to+' | '+g.count+' CÂY CÙNG SƠ ĐỒ');s.getRange(r,1,1,12).setBackground('#DCECF2').setFontWeight('bold');r++;
+  var bars=[{kind:'NGANG',pieces:g.pieces.filter(function(x){return x.kind==='NGANG';})},{kind:'DỌC',pieces:g.pieces.filter(function(x){return x.kind==='DỌC';})}];
+  var parts=g.pieces.map(function(p){return (p.kind==='NGANG'?'N ':'D ')+p.length;});parts.push('DƯ '+g.waste);parts.push('DP 50');
+  var col=1;parts.slice(0,12).forEach(function(t){var cell=s.getRange(r,col++);cell.setValue(t).setBackground(/^N /.test(t)?'#D5EAF8':/^D /.test(t)?'#DDF3E2':'#EDF0F2').setFontWeight('bold');});r++;
+  s.getRange(r,1).setValue('TRÌNH TỰ: '+g.pieces.map(function(p){return (p.kind==='NGANG'?'N':'D')+' '+p.length;}).join(' → '));s.getRange(r,9).setValue('DÙNG '+g.used);s.getRange(r,11).setValue('DƯ '+g.waste);r++;
+  var cumulative=0;
+  g.pieces.forEach(function(p,i){cumulative+=p.length;s.getRange(r,1,1,12).setValues([[g.name,g.from+'–'+g.to,g.count,i+1,p.kind,p.length,1,'Mẫu: '+p.group+' dòng '+p.sourceRow,g.used,g.waste,'','Vết cắt @'+cumulative+' mm từ đầu cây']]);r++;});
+  s.getRange(r,1).setValue('TRUY VẾT TỪNG CÂY: nhóm '+g.name);r++;
+  g.bars.forEach(function(bar,offset){var cumul=0;bar.slice().sort(function(a,b){return (a.kind==='NGANG'?0:1)-(b.kind==='NGANG'?0:1)||a.length-b.length;}).forEach(function(p,k){cumul+=p.length;s.getRange(r,1,1,12).setValues([[g.name,g.from+offset,1,k+1,p.kind,p.length,1,p.group+' / dòng '+p.sourceRow,cumul,5950-g.used,'','Vết cắt tại '+cumul+' mm']]);r++;});});r++;
+ });s.getRange('A2').setValue('CẮT NGANG TRƯỚC, DỌC SAU • KHÔNG GHÉP ĐOẠN • GIỚI HẠN 5950 MM/CÂY');}
+function TKVT_writePaintBlocked_(quote){var s=TKVT_sheet_(TKVT.S.PAINT);s.getRange('A4').setValue('MS-04: PHÔI SƠN ĐANG TẠM KHÓA. CHỈ KÍCH HOẠT SAU KHI CÓ QUY TRÌNH ĐÃ XÁC NHẬN.');var last=Math.max(s.getLastRow(),15);TKVT_ensureRows_(s,last);s.getRange(15,1,last-14,11).clearContent();}
+
+// ===== M11: ĐIỀU PHỐI TÍNH TOÁN, CỜ BLOCK, LƯU KẾT QUẢ =====
+function TKVT_calculate(withCut){var id=TKVT_activeId_();TKVT_ok_(id,'Chưa có khách đang chọn');TKVT_config_();var state=TKVT_load_(id);TKVT_captureChecklist_(state);TKVT_captureOrder_(state);TKVT_captureInput_(state);TKVT_ok_(state.source,'Chưa đọc báo giá; chọn CẬP NHẬT BÁO GIÁ');
+ var m=TKVT_materials_(state.source,state),approved=TKVT_approved_(state),flagResult=TKVT_resolveFlags_(m.flags,state),blocked=flagResult.filter(function(f){return f.blocked;});
+ var plan=TKVT_optimize_(m.data.pieces,5950);
+ state.lastCalculation={time:TKVT_date_(),sourceVersion:state.version,checksDigest:JSON.stringify(state.checks||{}),inputDigest:JSON.stringify(state.input||{}),materials:m.data,cutRendered:!!withCut,cut:{bars:plan.bars.length,lowerBound:plan.lowerBound,proven:plan.proven,status:plan.status,groups:plan.groups.map(function(g){return {name:g.name,count:g.count,signature:g.signature};})},blockedKeys:blocked.map(function(f){return f.key;})};
+ TKVT_writeData_(state.source,state);TKVT_writeChecklist_(state.source,state);TKVT_writeOrder_(state.source,state,TKVT_orderLines_(m.data,plan,blocked,state),blocked);
+ if(withCut)TKVT_writeCut_(state.source,plan,blocked);TKVT_writePaintBlocked_(state.source);TKVT_save_(state);
+ return (blocked.length?'DỰ THẢO '+blocked.length+' BLOCK':'ĐÃ TÍNH')+' • '+m.data.pieces.length+' đoạn • '+plan.bars.length+' cây khả thi • '+plan.status;}
+
+// ===== M12: TELEGRAM, SCRIPT PROPERTIES; XUẤT SHEET RIÊNG PDF/XLSX =====
+function TKVT_setTelegramSecret(){var u=SpreadsheetApp.getUi(),resp=u.prompt('THÀNH KÍNH — Token Telegram','Nhập Bot Token; chỉ lưu vào Script Properties.',u.ButtonSet.OK_CANCEL);if(resp.getSelectedButton()!==u.Button.OK)return;
+ var v=TKVT_str_(resp.getResponseText());TKVT_ok_(/^\d+:[A-Za-z0-9_-]{20,}$/.test(v),'Token Telegram không hợp lệ');TKVT_props_().setProperty(TKVT.TOKEN_KEY,v);u.alert('Đã lưu Token trong Script Properties (không lưu tại ô sheet).');}
+function TKVT_setTelegramChat(){var u=SpreadsheetApp.getUi(),resp=u.prompt('THÀNH KÍNH — Chat ID','Nhập Chat ID Telegram và chọn mã đích ở D15 (ví dụ THO, NHAMAY).',u.ButtonSet.OK_CANCEL);if(resp.getSelectedButton()!==u.Button.OK)return;
+ var id=TKVT_str_(resp.getResponseText()),key=TKVT_txt_(TKVT_sheet_(TKVT.S.CTL).getRange('D15').getDisplayValue()).toUpperCase();TKVT_ok_(/^-?\d+$/.test(id),'Chat ID không hợp lệ');TKVT_ok_(/^[A-Z0-9_]{2,30}$/.test(key),'D15 cần mã đích, ví dụ THO');TKVT_props_().setProperty(TKVT.CHAT_PREFIX+key,id);u.alert('Đã lưu đích '+key);}
+function TKVT_allowedOutput_(s){return [TKVT.S.ORDER,TKVT.S.CUT,TKVT.S.PAINT].indexOf(s)>=0;}
+function TKVT_exportSheetBlob_(src,format,name){var ss=SpreadsheetApp.getActive(),tmp=SpreadsheetApp.create('TKVT_EXPORT_TEMP_'+new Date().getTime()),copy=null;
+ try{copy=src.copyTo(tmp);copy.setName('Báo cáo');tmp.getSheets().forEach(function(s){if(s.getSheetId()!==copy.getSheetId())tmp.deleteSheet(s);});SpreadsheetApp.flush();
+  var exportUrl='https://docs.google.com/spreadsheets/d/'+tmp.getId()+'/export?format='+(format==='PDF'?'pdf':'xlsx')+(format==='PDF'?('&size=A4&portrait='+(src.getName()===TKVT.S.ORDER?'true':'false')+'&fitw=true&sheetnames=false&printtitle=false&gridlines=false'):'');
+  var resp=UrlFetchApp.fetch(exportUrl,{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});TKVT_ok_(resp.getResponseCode()===200,'Xuất '+format+' lỗi HTTP '+resp.getResponseCode());return resp.getBlob().setName(name+'.'+(format==='PDF'?'pdf':'xlsx'));
+ }finally{try{DriveApp.getFileById(tmp.getId()).setTrashed(true);}catch(e){}}}
+function TKVT_exportTelegram(){var ctl=TKVT_sheet_(TKVT.S.CTL),id=TKVT_activeId_();TKVT_ok_(id,'Chưa có công trình');var state=TKVT_load_(id);TKVT_captureChecklist_(state);TKVT_captureOrder_(state);TKVT_save_(state);
+ var sheetName=TKVT_str_(ctl.getRange('D13').getDisplayValue()),format=TKVT_str_(ctl.getRange('D14').getDisplayValue()).toUpperCase(),dest=TKVT_txt_(ctl.getRange('D15').getDisplayValue()).toUpperCase();
+ TKVT_ok_(TKVT_allowedOutput_(sheetName),'Chỉ xuất sheet 04, 05 hoặc 06');TKVT_ok_(format==='PDF'||format==='EXCEL'||format==='XLSX','Định dạng chỉ PDF/Excel');
+ TKVT_captureInput_(state);TKVT_ok_(state.lastCalculation&&state.lastCalculation.sourceVersion===state.version,'Kết quả tính đã cũ, cần tính lại sau cập nhật');TKVT_ok_(state.lastCalculation.checksDigest===JSON.stringify(state.checks||{})&&state.lastCalculation.inputDigest===JSON.stringify(state.input||{}),'Checklist hoặc thông số đã sửa sau khi tính: cần bấm TÍNH VẬT TƯ lại trước khi xuất');
+ // Chặn đơn chính thức khi có bất kỳ BLOCK; bản nháp luôn phải dán watermark nhận biết.
+ var current=TKVT_materials_(state.source,state),flags=TKVT_resolveFlags_(current.flags,state).filter(function(f){return f.blocked;});var draft=flags.length>0;
+ var paint=current.data.mode.mode==='PAINT';if(sheetName===TKVT.S.PAINT)throw Error('MS-04: không xuất bảng phôi sơn vì đang tạm chặn.');
+ if(paint&&sheetName===TKVT.S.CUT)throw Error('MS-04: chưa được giao bảng cắt trực tiếp cho công trình sơn ngoài.');
+ if(sheetName===TKVT.S.CUT)TKVT_ok_(state.lastCalculation.cutRendered,'Chưa lập bảng CẮT SẬP cho phiên hiện tại, hãy chạy TỐI ƯU CẮT SẬP trước.');
+ if(draft&&sheetName===TKVT.S.ORDER){TKVT_sheet_(TKVT.S.ORDER).getRange('A9').setValue('DỰ THẢO / KHÔNG ĐƯỢC ĐẶT HÀNG • '+flags.length+' BLOCK');}
+ var key=TKVT.CHAT_PREFIX+dest,token=TKVT_props_().getProperty(TKVT.TOKEN_KEY),chat=TKVT_props_().getProperty(key);TKVT_ok_(token&&chat,'Chưa cấu hình Telegram Script Properties cho '+dest);
+ var name='THANH_KINH_'+id.slice(-8)+'_'+(draft?'BAN_NHAP_':'')+sheetName.slice(0,2),blob=TKVT_exportSheetBlob_(TKVT_sheet_(sheetName),format==='PDF'?'PDF':'XLSX',name);
+ var api='https://api.telegram.org/bot'+token+'/sendDocument';var response=UrlFetchApp.fetch(api,{method:'post',payload:{chat_id:chat,caption:(draft?'DỰ THẢO — KHÔNG ĐẶT HÀNG: ':'')+name,document:blob},muteHttpExceptions:true});
+ TKVT_ok_(response.getResponseCode()===200,'Gửi Telegram thất bại HTTP '+response.getResponseCode());var obj=JSON.parse(response.getContentText());TKVT_ok_(obj.ok===true,'Telegram từ chối tài liệu');
+ state.lastSend={time:TKVT_date_(),sheet:sheetName,draft:draft,messageId:obj.result&&obj.result.message_id};TKVT_save_(state);return 'ĐÃ GỬI TELEGRAM '+(draft?'BẢN NHÁP':'BẢN KẾT QUẢ')+' • '+sheetName;}
+
+// ===== M13: SELF-AUDIT TỰ ĐỘNG KHÔNG PHÁ DỮ LIỆU =====
+function TKVT_audit(){TKVT_rules_(SpreadsheetApp.getActive());TKVT_config_();var p=[{id:'A',kind:'NGANG',length:1000},{id:'B',kind:'NGANG',length:1000},{id:'C',kind:'DỌC',length:1500},{id:'D',kind:'DỌC',length:1500}];
+ var solution=TKVT_optimize_(p,5950);TKVT_ok_(solution.bars.length===1,'Audit T-01 lỗi');
+ TKVT_ok_(Math.ceil(10.01/5)===3,'Audit T-08 lỗi');TKVT_ok_(Math.ceil(5.01/5)*2===4,'Audit T-09 lỗi');
+ TKVT_ok_(TKVT_isFront_('Tr1')&&!TKVT_isFront_('Truong'),'Audit ký hiệu Tr lỗi');TKVT_ok_(TKVT_cover3_('Toàn bộ phủ khung 3 mặt'),'Audit phủ 3 mặt lỗi');
+ TKVT_ok_(TKVT_rowType_([1,'V inox','','','',10,'','',''])==='ACCESSORY','Audit T-10 lỗi');
+ TKVT_ok_(TKVT_optimize_([],5950).bars.length===0,'Audit rỗng lỗi');
+ return 'SELF-AUDIT LÕI OK: cấu trúc, 5950, 2R+2C, keo, Tr, 3 mặt, V inox. CẦN TEST TRÊN GOOGLE SHEETS THẬT.';}

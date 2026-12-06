@@ -1,0 +1,1545 @@
+<script>
+// Không để trang trắng trơn: lỗi giao diện nào cũng hiện ra màn hình để chụp gửi lại.
+(function () {
+  function show(msg) {
+    var host = document.getElementById('view') || document.body;
+    var box = document.createElement('div');
+    box.setAttribute('role', 'alert');
+    box.style.cssText = 'margin:16px;padding:12px 14px;border-radius:8px;background:#fdecec;color:#b32728;font:14px/1.5 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere';
+    box.textContent = 'Lỗi giao diện: ' + msg + '\nHãy chụp màn hình này gửi người phát triển.';
+    host.insertBefore(box, host.firstChild);
+  }
+  window.addEventListener('error', function (e) { show((e.message || e.error || 'không rõ') + (e.lineno ? ' (dòng ' + e.lineno + ')' : '')); });
+  window.addEventListener('unhandledrejection', function (e) { var r = e.reason; show((r && (r.message || r.stack)) || String(r)); });
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  // ---------- Trạng thái & tiện ích ----------
+  const BOOT = window.BOOT || {};
+  const RANK = { viewer: 0, staff: 1, admin: 2 };
+  const ROLE_LABEL = { viewer: 'Xem', staff: 'Nhân viên', admin: 'Quản trị' };
+  const PARAMS = ['Ngày', 'Tiền liên quan', 'Người phụ trách', 'Trạng thái công việc', 'Ghi chú riêng'];
+  const S = {
+    tab: 'overview', dash: null, dashError: '', loading: false,
+    q: '', filter: 'all', stepFilter: null, sort: 'stt', sys: 'cmd', // sys: tab con của Hệ thống
+    hideName: (() => { try { return localStorage.getItem('tt.hideName') === '1'; } catch (e) { return false; } })(),
+    running: '', log: [], users: null, trash: null, diag: BOOT.diag || null,
+    workers: null, // Cài đặt → danh sách thợ: {loading} | {error} | {data:{list, same, template, files}, draft[]}
+    work: null,   // bộ lọc màn hình Công việc: {from, to, kind, worker, pay, cal} – xem workState()
+    board: null, // tab Bảng TH: {lens, from, to, worker, step, chip, q, open, cal} – xem boardState()
+    detail: null, // {id, data, error, loading, editing (số bước | 'info' | null), draft, saving}
+    create: null  // {form, error, loading, saving, draft} – biểu mẫu Thêm khách mới
+  };
+  const $view = document.getElementById('view'), $tabs = document.getElementById('tabs');
+  const $sheet = document.getElementById('sheet'), $toast = document.getElementById('toast');
+  const $refresh = document.getElementById('refresh'), $who = document.getElementById('who');
+  // Index cũ chưa có #scrim: tự tạo để giao diện vẫn chạy.
+  const $scrim = document.getElementById('scrim') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'scrim', className: 'scrim', hidden: true }));
+  const can = r => !!BOOT.role && RANK[BOOT.role] >= RANK[r];
+  const nf = new Intl.NumberFormat('vi-VN');
+  const isNum = n => typeof n === 'number' && isFinite(n);
+  const money = n => isNum(n) ? nf.format(Math.round(n)) + ' đ' : '—';
+  const fold = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
+  const fmtTime = iso => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return isNaN(d) ? String(iso) : d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+  };
+  // Biểu tượng SVG nét (theo Lucide, MIT). Chuỗi cố định trong code, không chứa dữ liệu người dùng.
+  const ICONS = {
+    overview: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+    customers: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    commands: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+    system: '<path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/>',
+    settings: '<path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/>',
+    back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    external: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+    lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    chevron: '<path d="m9 18 6-6-6-6"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+    user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    board: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>',
+    filter: '<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"/>',
+    work: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>',
+    calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+    chevLeft: '<path d="m15 18-6-6 6-6"/>',
+    chevDown: '<path d="m6 9 6 6 6-6"/>',
+    send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>'
+  };
+  function ico(name, cls) {
+    const s = document.createElement('span');
+    s.className = 'ico' + (cls ? ' ' + cls : '');
+    s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">' + (ICONS[name] || '') + '</svg>';
+    return s;
+  }
+  // Hộp nhắc: warn / err / info, luôn có biểu tượng + chữ.
+  function note(kind, text) {
+    return h('div', { class: 'note ' + kind, role: kind === 'err' ? 'alert' : null }, ico(kind === 'info' ? 'info' : 'alert'), h('div', { text: text }));
+  }
+
+  // Tạo phần tử DOM; chuỗi luôn đi qua textContent (không dùng innerHTML với dữ liệu từ Sheet).
+  function h(tag, props) {
+    const e = document.createElement(tag);
+    if (props) for (const k of Object.keys(props)) {
+      const v = props[k];
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'class') e.className = v;
+      else if (k === 'text') e.textContent = v;
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v);
+      else if (k === 'value') e.value = v;
+      else if (k === 'checked' || k === 'disabled' || k === 'selected') e[k] = !!v;
+      else e.setAttribute(k, v === true ? '' : String(v));
+    }
+    const kids = Array.prototype.slice.call(arguments, 2).flat(Infinity);
+    for (const k of kids) {
+      if (k === null || k === undefined || k === false) continue;
+      e.appendChild(k instanceof Node ? k : document.createTextNode(String(k)));
+    }
+    return e;
+  }
+  function api(action, payload) {
+    return new Promise((resolve, reject) => {
+      google.script.run
+        .withSuccessHandler(s => {
+          let r;
+          try { r = JSON.parse(s); } catch (e) { reject({ message: 'Phản hồi không hợp lệ từ máy chủ.' }); return; }
+          if (r.ok) resolve(r); else reject(r);
+        })
+        .withFailureHandler(e => reject({ message: (e && e.message) || String(e) }))
+        .api(action, JSON.stringify(payload || {}));
+    });
+  }
+  let toastTimer = 0;
+  function toast(msg, err) {
+    $toast.replaceChildren(ico(err ? 'alert' : 'checkCircle'), h('span', { text: String(msg || '').slice(0, 600) }));
+    $toast.className = 'toast' + (err ? ' err' : '');
+    $toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $toast.hidden = true; }, err ? 8000 : 4500);
+  }
+  // Hộp xác nhận tự làm (confirm() có thể bị chặn trong iframe Apps Script).
+  function ask(title, text, opts) {
+    opts = opts || {};
+    return new Promise(resolve => {
+      const input = opts.expect ? h('input', { class: 'search', placeholder: 'Nhập: ' + opts.expect, autocomplete: 'off' }) : null;
+      const ok = h('button', { class: 'btn ' + (opts.danger ? 'danger' : 'primary'), type: 'button', text: opts.ok || 'Đồng ý' });
+      const close = v => { wrap.remove(); resolve(v); };
+      const cancel = h('button', { class: 'btn', type: 'button', text: 'Hủy', onclick: () => close(false) });
+      ok.addEventListener('click', () => {
+        if (input && fold(input.value) !== fold(opts.expect)) { input.focus(); toast('Nhập đúng "' + opts.expect + '" để xác nhận.', true); return; }
+        close(true);
+      });
+      const wrap = h('div', { class: 'modal', onclick: e => { if (e.target === wrap) close(false); },
+        onkeydown: e => { if (e.key === 'Escape') { e.stopPropagation(); close(false); } else if (e.key === 'Enter' && input && e.target === input) ok.click(); } },
+        h('div', { class: 'box', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title }, h('h3', { text: title }), h('p', { text: text }), input, h('div', { class: 'acts' }, cancel, ok)));
+      document.body.appendChild(wrap);
+      (input || ok).focus();
+    });
+  }
+
+  // ---------- Khung trang ----------
+  const TABS = [
+    { id: 'overview', label: 'Tổng quan', role: 'viewer' },
+    { id: 'work', label: 'Công việc', role: 'viewer' },
+    { id: 'board', label: 'Bảng TH', role: 'viewer' },
+    { id: 'customers', label: 'Khách hàng', role: 'viewer' },
+    { id: 'system', label: 'Hệ thống', role: 'staff' } // Lệnh + Cài đặt (Cài đặt chỉ quản trị) – xem viewSystem()
+  ];
+  // Tab con của Hệ thống: 'cmd' (Lệnh) | 'set' (Cài đặt, chỉ quản trị).
+  const inSettings = () => S.tab === 'system' && S.sys === 'set' && can('admin');
+  function go(tab, sub) {
+    S.tab = tab; if (sub) S.sys = sub;
+    render(); window.scrollTo(0, 0);
+    if (inSettings()) { if (!S.users) loadUsers(); if (!S.workers || S.workers.error) loadWorkers(); if (window.TTX) TTX.loadTelegram(); }
+  }
+  function render() {
+    $tabs.replaceChildren(...(BOOT.role ? TABS.filter(t => can(t.role)).map(t =>
+      h('button', { type: 'button', class: S.tab === t.id ? 'on' : '', onclick: () => go(t.id), 'aria-current': S.tab === t.id ? 'page' : null },
+        ico(t.id), h('span', { text: t.label }))) : []));
+    let v;
+    if (!BOOT.role) v = viewNoAccess();
+    else if (S.tab === 'customers') v = viewCustomers();
+    else if (S.tab === 'work') v = viewWork();
+    else if (S.tab === 'board') v = viewBoard();
+    else if (S.tab === 'system') v = viewSystem();
+    else v = viewOverview();
+    $view.replaceChildren(v);
+  }
+  function viewNoAccess() {
+    return h('div', null,
+      h('div', { class: 'card empty' },
+        ico('lock'),
+        h('h3', { text: 'Chưa có quyền truy cập' }),
+        h('p', { class: 'muted', style: 'margin:0;max-width:46ch', text: 'Tài khoản ' + (BOOT.email || '(không đọc được email)') + ' chưa được cấp quyền dùng Web App. Nhờ quản trị thêm email này trong Hệ thống → Cài đặt.' })),
+      BOOT.error ? note('err', BOOT.error) : null,
+      S.diag ? diagCard(S.diag) : null);
+  }
+  // Khung chờ giữ chỗ đúng bố cục để trang không bị nhảy khi dữ liệu về.
+  function skeleton(kind) {
+    const box = (hgt, extra) => h('div', { class: 'sk', style: 'height:' + hgt + 'px' + (extra ? ';' + extra : '') });
+    const rows = kind === 'list'
+      ? [box(44, 'margin-bottom:12px'), box(36, 'margin-bottom:10px;width:60%'), box(420)]
+      : [h('div', { class: 'grid kpis' }, box(104), box(104), box(104)), box(18, 'width:120px;margin:28px 2px 12px'), h('div', { class: 'grid counts' }, [0, 1, 2, 3, 4].map(() => box(88))), box(18, 'width:200px;margin:28px 2px 12px'), box(360)];
+    return h('div', { 'aria-busy': 'true' }, h('span', { class: 'sr-only', text: 'Đang tải dữ liệu từ Bảng Tổng Hợp…' }), rows);
+  }
+  function loadingOrError(kind) {
+    if (S.dashError && !S.loading) return h('div', null, note('err', S.dashError), h('button', { class: 'btn', type: 'button', onclick: () => loadDash() }, ico('back'), 'Thử lại'));
+    return skeleton(kind);
+  }
+  async function loadDash(quiet) {
+    if (!BOOT.role) return;
+    S.loading = true; $refresh.classList.add('spin');
+    try { const r = await api('dashboard'); S.dash = r.data; S.dashError = ''; }
+    catch (e) { S.dashError = e.message; if (!quiet || !S.dash) toast(e.message, true); }
+    finally { S.loading = false; $refresh.classList.remove('spin'); render(); if (S.detail || S.create) renderSheet(); }
+  }
+
+  // ---------- Tổng quan ----------
+  function statusCard(st) {
+    if (!st) return null;
+    const warns = [];
+    if (st.pending) warns.push(st.pending === true ? 'Có giao dịch loại khách chưa hoàn tất – quản trị cần chạy phục hồi (Hệ thống → Cài đặt → Loại khách đã xóa).' : String(st.pending));
+    if (st.syncUnfinished) warns.push('Chu kỳ đồng bộ chưa xong – lần chạy sau sẽ tiếp tục.');
+    if (st.scanUnfinished) warns.push('Phiên quét khách chưa xong – chạy lại lệnh quét để xử lý tiếp.');
+    // Đồng bộ tự động bật mà lâu không thành công: thường do trigger thuộc tài khoản đã mất quyền Drive.
+    const lastMs = st.lastSuccess ? new Date(st.lastSuccess).getTime() : 0;
+    if (st.auto && (!lastMs || Date.now() - lastMs > 60 * 60 * 1000)) warns.push('Đồng bộ tự động đang bật nhưng hơn 1 giờ chưa chạy thành công. Có thể trigger thuộc tài khoản đã mất quyền – quản trị chạy "Nhận đồng bộ tự động về tài khoản này" (Hệ thống → Lệnh).');
+    return h('div', { class: 'card' },
+      h('h3', { text: 'Trạng thái hệ thống' }),
+      h('dl', { class: 'kv' },
+        h('dt', { text: 'Đồng bộ tự động' }), h('dd', null, st.auto ? h('span', { class: 'badge good' }, ico('check'), 'Bật · 5 phút/lần') : h('span', { class: 'badge' }, ico('x'), 'Tắt')),
+        h('dt', { text: 'Đồng bộ thành công gần nhất' }), h('dd', { class: 'num', text: fmtTime(st.lastSuccess) }),
+        h('dt', { text: 'Ẩn khách tất toán' }), h('dd', { text: st.hidePaid ? 'Có' : 'Không' }),
+        st.phone === undefined ? null : h('dt', { text: 'Điều khiển điện thoại' }), st.phone === undefined ? null : h('dd', { text: st.phone ? 'Đã cài' : 'Chưa cài' }),
+        st.phoneStatus ? h('dt', { text: 'Thông báo gần nhất' }) : null, st.phoneStatus ? h('dd', { class: 'small', text: st.phoneStatus.slice(0, 300) }) : null),
+      warns.length ? h('div', { style: 'margin-top:12px' }, warns.map(w => note('warn', w))) : null);
+  }
+  function viewOverview() {
+    const d = S.dash;
+    if (!d) return loadingOrError('overview');
+    const cs = d.customers, sum = k => cs.reduce((a, c) => a + (isNum(c[k]) ? c[k] : 0), 0);
+    const T = { total: isNum(d.totals.total) ? d.totals.total : sum('total'), paid: isNum(d.totals.paid) ? d.totals.paid : sum('paid'), debt: isNum(d.totals.debt) ? d.totals.debt : sum('debt') };
+    const paidPct = T.total > 0 ? Math.max(0, Math.min(100, T.paid / T.total * 100)) : null;
+    // Ba số tiền nằm chung một thẻ: máy tính 3 cột, điện thoại 3 dòng (nhãn trái – số phải) để màn hình đầu còn chỗ cho phần khác.
+    const kpi = (label, value, hint, extra, cls) => h('div', { class: 'kpi' + (cls ? ' ' + cls : '') }, h('div', { class: 'label', text: label }), h('div', { class: 'value', text: money(value) }), extra || null, hint ? h('div', { class: 'hint', text: hint }) : null);
+    const noPrice = cs.filter(c => !isNum(c.total)).length;
+    const count = (label, n, filter, cls, icon) => h('button', { type: 'button', class: 'card count', 'aria-label': label + ': ' + n + ' khách. Bấm để xem danh sách',
+      onclick: () => { S.filter = filter; S.stepFilter = null; go('customers'); } },
+      h('span', { class: 'value', text: n }), cls ? h('span', { class: 'badge ' + cls }, icon ? ico(icon) : null, label) : h('span', { class: 'small muted', text: label }));
+    // buckets[k]: số khách có bước hiện tại = k (1..n); k = n + 1: đã xong mọi bước. Ô 0 không dùng.
+    const buckets = Array.from({ length: d.n + 2 }, () => 0);
+    cs.forEach(c => { buckets[curStep(c, d)]++; });
+    const max = Math.max(1, ...buckets);
+    const rows = buckets.map((n, k) => {
+      if (k === 0) return null;
+      const label = stepLabel(k, d, true);
+      return h('button', { type: 'button', class: 'dist-row' + (n ? '' : ' zero'), title: label + ': ' + n + ' khách', 'aria-label': label + ': ' + n + ' khách. Bấm để xem danh sách',
+        onclick: () => { S.stepFilter = k; S.filter = 'all'; go('customers'); } },
+        h('span', { class: 'dist-label', text: label }),
+        h('span', { class: 'dist-track', 'aria-hidden': 'true' }, n ? h('span', { class: 'dist-bar', style: 'width:' + (n / max * 100) + '%' }) : null),
+        h('span', { class: 'dist-n', text: n }));
+    });
+    const top = buckets.reduce((b, n, k) => n > buckets[b] ? k : b, 1);
+    const summary = cs.length ? 'Nhiều khách nhất ở ' + stepLabel(top, d) + ' (' + buckets[top] + ' khách).' : 'Chưa có khách nào.';
+    return h('div', null,
+      h('div', { class: 'card kpis' },
+        kpi('Tổng giá trị đơn hàng', T.total, cs.length + ' khách' + (noPrice ? ' · ' + noPrice + ' chưa có giá' : '')),
+        kpi('Tổng đã thanh toán', T.paid, paidPct === null ? null : 'Đã thu ' + Math.round(paidPct) + '% tổng giá trị',
+          paidPct === null ? null : h('div', { class: 'meter', role: 'img', 'aria-label': 'Đã thu ' + Math.round(paidPct) + '%' }, h('i', { style: 'width:' + paidPct + '%' }))),
+        kpi('Tổng còn nợ', T.debt, cs.filter(c => c.debt > 0).length + ' khách còn nợ', null, T.debt > 0 ? 'accent' : null)),
+      h('h2', { text: 'Khách hàng' }),
+      h('div', { class: 'grid counts' },
+        count('Tất cả', cs.length, 'all'),
+        count('Còn nợ', cs.filter(c => c.debt > 0).length, 'debt'),
+        count('Tất toán', cs.filter(c => c.paidOff).length, 'paid', 'good', 'check'),
+        count('Sự cố', cs.filter(c => c.incident).length, 'incident', 'critical', 'alert'),
+        count('Chưa có giá', cs.filter(c => !isNum(c.total)).length, 'noprice', 'warning', 'tag')),
+      d.blockErrors && d.blockErrors.length ? h('div', { style: 'margin-top:12px' }, note('warn', 'Bảng Tổng Hợp có khối lệch, chưa hiển thị: ' + d.blockErrors.join('; '))) : null,
+      h('div', { class: 'overview-split' },
+        h('div', null,
+          h('h2', null, 'Số khách theo bước hiện tại', h('span', { class: 'aside', text: 'Bấm một dòng để lọc' })),
+          h('p', { class: 'small muted', style: 'margin:-4px 2px 10px', text: 'Bước hiện tại = bước đầu tiên chưa "Đã xong" (tính cả khách đã tất toán).' }),
+          h('div', { class: 'card' }, h('p', { class: 'sr-only', text: summary }), h('div', { class: 'dist' }, rows))),
+        h('div', null,
+          h('h2', { text: 'Hệ thống' }),
+          statusCard(d.status),
+          h('p', { class: 'small muted num', text: 'Cập nhật lúc ' + fmtTime(d.at) }))));
+  }
+
+  // ---------- Danh sách khách ----------
+  const FILTERS = [['all', 'Tất cả'], ['debt', 'Còn nợ'], ['paid', 'Tất toán'], ['incident', 'Sự cố'], ['noprice', 'Chưa có giá']];
+  // Lọc khách theo nút nhanh (Còn nợ / Tất toán / …) – dùng chung cho Khách hàng và Bảng TH.
+  function chipMatch(c, f) {
+    switch (f) {
+      case 'debt': return c.debt > 0;
+      case 'paid': return c.paidOff;
+      case 'incident': return c.incident;
+      case 'noprice': return !isNum(c.total);
+      default: return true;
+    }
+  }
+  function filtered() {
+    const d = S.dash, q = fold(S.q);
+    let list = d.customers.filter(c => {
+      if (q && !fold(c.name + ' ' + c.note).includes(q)) return false;
+      if (S.stepFilter !== null && curStep(c, d) !== S.stepFilter) return false;
+      return chipMatch(c, S.filter);
+    });
+    if (S.sort === 'name') list = list.slice().sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+    else if (S.sort === 'debt') list = list.slice().sort((a, b) => (b.debt || 0) - (a.debt || 0));
+    else if (S.sort === 'step') list = list.slice().sort((a, b) => curStep(b, d) - curStep(a, d));
+    return list;
+  }
+  function custBadges(c) {
+    return [
+      c.incident ? h('span', { class: 'badge critical' }, ico('alert'), 'Sự cố') : null,
+      c.paidOff ? h('span', { class: 'badge good' }, ico('check'), 'Tất toán') : null,
+      !isNum(c.total) ? h('span', { class: 'badge warning' }, ico('tag'), 'Chưa có giá') : null
+    ];
+  }
+  // Bước hiện tại = bước đầu tiên chưa "Đã xong" (máy chủ tính, bỏ qua "Đã hủy"); n + 1 = đã xong mọi bước.
+  const curStep = (c, d) => Math.min(Math.max(Number(c.current) || 1, 1), d.n + 1);
+  const stepLabel = (k, d, long) => k > d.n ? 'Đã xong mọi bước' : long ? 'B' + k + '. ' + d.steps[k - 1] : 'Bước ' + k;
+  function stageText(c, d) { const k = curStep(c, d); return k > d.n ? 'Đã xong mọi bước' : 'Bước ' + k + '/' + d.n + ': ' + d.steps[k - 1]; }
+  // Tên trên Bảng Tổng Hợp có dạng "Tên - Địa chỉ" (giống tên file khách): tách ở dấu " - " đầu tiên.
+  function splitName(s) {
+    s = String(s || '').trim();
+    const i = s.indexOf(' - ');
+    return i < 0 ? { name: s, addr: '' } : { name: s.slice(0, i).trim(), addr: s.slice(i + 3).trim() };
+  }
+  // Mỗi khách một hàng; bấm (hoặc Enter/Space khi đang chọn) để mở chi tiết.
+  function custRow(c, d) {
+    const p = splitName(c.name), pct = isNum(c.total) && c.total > 0 && isNum(c.paid) ? Math.max(0, Math.min(100, c.paid / c.total * 100)) : null;
+    const open = () => openCustomer(c.id), badges = custBadges(c).filter(Boolean);
+    return h('tr', { class: 'cust', 'data-id': c.id, tabindex: '0', 'aria-label': 'Mở chi tiết khách ' + (S.hideName ? (c.stt || '') : (p.name || '')),
+      onclick: open, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } },
+      h('td', { class: 'c-stt num', text: c.stt || '' }),
+      h('td', { class: 'c-name' }, h('span', { class: 'name', text: p.name || '(Chưa có tên)' })),
+      h('td', { class: 'c-addr', text: p.addr || '—' }),
+      h('td', { class: 'c-stage' }, h('div', { text: stageText(c, d) }),
+        pct !== null ? h('div', { class: 'progress', role: 'img', 'aria-label': 'Đã thanh toán ' + Math.round(pct) + '%' }, h('div', { style: 'width:' + pct + '%' })) : null),
+      h('td', { class: 'c-badges' + (badges.length ? '' : ' none') }, h('div', { class: 'badges' }, badges)),
+      h('td', { class: 'c-money c-total num', text: money(c.total) }),
+      h('td', { class: 'c-money c-paid num', text: money(c.paid) }),
+      h('td', { class: 'c-money c-debt num' + (c.debt > 0 ? ' debt' : ''), 'data-label': 'Còn nợ', text: isNum(c.debt) ? money(c.debt) : (c.debtText || '—') }));
+  }
+  function custTable(items, d) {
+    const th = (t, cls) => h('th', { scope: 'col', class: cls || null, text: t });
+    return h('div', { class: 'tbl-wrap' },
+      h('table', { class: 'cust-table' + (S.hideName ? ' hide-name' : '') },
+        h('thead', null, h('tr', null, th('STT', 'c-stt'), th('Tên khách hàng', 'c-name'), th('Địa chỉ', 'c-addr'), th('Tiến độ', 'c-stage'), th('Trạng thái', 'c-badges'),
+          th('Giá trị', 'c-money'), th('Đã TT', 'c-money'), th('Còn nợ', 'c-money'))),
+        h('tbody', null, items.map(c => custRow(c, d)))));
+  }
+  function viewCustomers() {
+    const d = S.dash;
+    if (!d) return loadingOrError('list');
+    const curLabel = k => 'Hiện tại: ' + stepLabel(k, d); // lọc "bước hiện tại" (bấm biểu đồ ở Tổng quan)
+    const list = h('div', { class: 'cust-list' });
+    const info = h('p', { class: 'small muted num', role: 'status' });
+    const sumCard = h('div', { class: 'card cust-sum' });
+    // Tổng tiền (cả đơn) của đúng danh sách đang hiện (bộ lọc + ô tìm). Lọc theo ngày / thợ / bước nằm ở tab Bảng TH.
+    const fill = () => {
+      const items = filtered();
+      info.textContent = items.length + ' / ' + d.customers.length + ' khách';
+      const sum = k => items.reduce((a, c) => a + (isNum(c[k]) ? c[k] : 0), 0);
+      const debt = sum('debt'), fLabel = (FILTERS.find(f => f[0] === S.filter) || [, ''])[1];
+      const cell = (label, n, cls) => h('div', { class: 'cust-sum-cell' }, h('div', { class: 'small muted', text: label }), h('b', { class: 'num' + (cls ? ' ' + cls : ''), text: money(n) }));
+      sumCard.replaceChildren(
+        h('div', { class: 'small muted', text: fLabel + (S.stepFilter !== null ? ' · ' + curLabel(S.stepFilter) : '') + (S.q ? ' · "' + S.q + '"' : '') + ' · ' + items.length + ' khách' }),
+        h('div', { class: 'cust-sum-grid' },
+          cell('Giá trị đơn hàng', sum('total')),
+          cell('Đã thanh toán', sum('paid')),
+          cell('Còn nợ', debt, debt > 0 ? 'debt' : '')));
+      list.replaceChildren(items.length ? custTable(items, d) : h('div', { class: 'card empty' }, ico('search'), h('div', { text: 'Không có khách phù hợp.' }),
+        S.q || S.filter !== 'all' || S.stepFilter !== null ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc', onclick: () => { S.q = ''; S.filter = 'all'; S.stepFilter = null; render(); } }) : null));
+    };
+    const hideName = h('label', { class: 'chip toggle' + (S.hideName ? ' on' : '') },
+      h('input', { type: 'checkbox', checked: S.hideName, onchange: e => {
+        S.hideName = e.target.checked;
+        try { localStorage.setItem('tt.hideName', S.hideName ? '1' : ''); } catch (err) { /* iframe chặn lưu: chỉ nhớ trong phiên */ }
+        hideName.classList.toggle('on', S.hideName);
+        fill();
+      } }), 'Ẩn tên khách');
+    const search = h('div', { class: 'searchbox' }, ico('search'),
+      h('input', { class: 'search', type: 'search', placeholder: 'Tìm tên khách, ghi chú…', 'aria-label': 'Tìm khách hàng', value: S.q, autocomplete: 'off', oninput: e => { S.q = e.target.value; fill(); } }));
+    const sort = h('select', { class: 'sort', 'aria-label': 'Sắp xếp', onchange: e => { S.sort = e.target.value; fill(); } },
+      [['stt', 'Theo thứ tự bảng'], ['name', 'Theo tên'], ['debt', 'Nợ nhiều nhất'], ['step', 'Bước xa nhất']].map(([v, t]) => h('option', { value: v, text: t, selected: S.sort === v })));
+    const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Lọc khách' },
+      FILTERS.map(([v, t]) => h('button', { type: 'button', class: 'chip' + (S.filter === v ? ' on' : ''), 'aria-pressed': S.filter === v ? 'true' : 'false', text: t, onclick: () => { S.filter = v; render(); } })),
+      S.stepFilter !== null ? h('button', { type: 'button', class: 'chip on', 'aria-label': 'Bỏ lọc ' + curLabel(S.stepFilter), onclick: () => { S.stepFilter = null; render(); } },
+        curLabel(S.stepFilter), ico('x')) : null);
+    const add = can('staff') ? h('button', { id: 'addCust', class: 'btn primary', type: 'button', onclick: openCreate }, ico('plus'), 'Thêm khách') : null;
+    fill();
+    return h('div', null, h('div', { class: 'toolbar' }, search, sort, add),
+      h('p', { class: 'small muted', style: 'margin:-4px 2px 10px' }, 'Lọc theo ngày, thợ, bước: xem tab ', h('a', { href: '#', onclick: e => { e.preventDefault(); go('board'); }, text: 'Bảng TH' }), '.'),
+      chips, sumCard, h('div', { class: 'list-head' }, info, hideName), list);
+  }
+
+  // ---------- Công việc: hàm thuần (giữ tách riêng để chép sang domain.js của App-Firebase) ----------
+  // Một "việc" = một bước của một khách có ít nhất một ô dữ liệu; bước "Đã hủy" bị bỏ qua.
+  const WORK_KINDS = [['done', 'Đã thực hiện'], ['doing', 'Đang thực hiện'], ['todo', 'Sắp thực hiện']];
+  const NOT_WORKERS = ['ke toan']; // có trong danh sách Người phụ trách nhưng không phải thợ
+  function workKind(status) {
+    const s = fold(status);
+    if (s === 'da huy') return null;
+    if (s === 'da xong') return 'done';
+    if (s === '' || s === 'chua lam') return 'todo';
+    return 'doing'; // Đang làm, Đang chờ, Sự cố (và giá trị gõ tay khác)
+  }
+  const pad2 = n => String(n).padStart(2, '0');
+  const isoOf = (y, m, d) => y + '-' + pad2(m) + '-' + pad2(d);
+  const isoDate = dt => isoOf(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+  const isoAdd = (iso, days) => { const p = iso.split('-').map(Number); return isoDate(new Date(p[0], p[1] - 1, p[2] + days)); };
+  const vnDate = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
+  // Ngày của bước: ưu tiên yyyy-mm-dd máy chủ gửi; dự phòng ô chữ dạng d/m/yyyy.
+  function stepDate(c, j) {
+    if (c.dates && c.dates[j]) return c.dates[j];
+    const m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(String(c.steps[j][0] || '').trim());
+    return m ? isoOf(+m[3], +m[2], +m[1]) : '';
+  }
+  const splitPeople = s => String(s || '').split(/[,;\/+&]|\svà\s/i).map(x => x.trim()).filter(Boolean);
+  function workItems(d, today) {
+    const out = [];
+    d.customers.forEach(c => c.steps.forEach((s, j) => {
+      if (!s.some(x => x !== '' && x !== null)) return;
+      const kind = workKind(s[3]); if (!kind) return;
+      const date = stepDate(c, j);
+      out.push({ c, j, s, kind, date, money: isNum(s[1]) ? s[1] : 0, people: splitPeople(s[2]).map(fold),
+        overdue: kind === 'todo' && !!date && date < today });
+    }));
+    return out;
+  }
+  // f: {from, to, worker, kind, step}; bỏ trống = không lọc. Việc không có ngày bị loại khi đã chọn khoảng ngày.
+  function matchWork(it, f, skip) {
+    if (f.from && !(it.date && it.date >= f.from)) return false;
+    if (f.to && !(it.date && it.date <= f.to)) return false;
+    if (f.worker && !it.people.includes(fold(f.worker))) return false;
+    if (skip !== 'kind' && f.kind && it.kind !== f.kind) return false;
+    if (skip !== 'step' && f.step && it.j + 1 !== f.step) return false;
+    return true;
+  }
+  // "Tiền liên quan" = tiền khách ĐÃ trả ở bước đó: cột "Tổng đã thanh toán" của Bảng Tổng Hợp = tổng hàng này.
+  // Bước thu tiền nhận theo tên bước (nhận cọc / thanh toán / nhận tiền); "Nhắc khách ngày tất toán" không tính.
+  const isPayStep = name => /nhan coc|thanh toan|nhan tien/.test(fold(name));
+  // Cộng tiền theo người phụ trách đúng như ghi trong ô (ô ghi 2 người thì giữ nguyên cả cụm). → [{name, sum, n}], nhiều tiền trước.
+  function moneyByPerson(items) {
+    const m = new Map();
+    items.forEach(it => {
+      if (!it.money) return;
+      const name = String(it.s[2] || '').trim() || '(Chưa ghi người)', k = fold(name);
+      const x = m.get(k) || m.set(k, { name, sum: 0, n: 0 }).get(k);
+      x.sum += it.money; x.n++;
+    });
+    return [...m.values()].sort((a, b) => b.sum - a.sum || a.name.localeCompare(b.name, 'vi'));
+  }
+  function sortWork(list) {
+    return list.slice().sort((a, b) => (a.date ? 0 : 1) - (b.date ? 0 : 1) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
+      || (Number(a.c.stt) || 0) - (Number(b.c.stt) || 0) || a.j - b.j);
+  }
+  // Danh sách lọc thợ: theo Cài đặt (d.workers, giữ thứ tự), thêm tên có trong dữ liệu mà ngoài danh sách; bỏ Kế Toán.
+  // Trả về [{name, extra}] (extra = ngoài danh sách Cài đặt).
+  function workerList(d) {
+    const seen = new Set(), out = [];
+    const put = (p, extra) => { const k = fold(p); if (k && !NOT_WORKERS.includes(k) && !seen.has(k)) { seen.add(k); out.push({ name: p, extra }); } };
+    (d.workers || []).forEach(p => put(String(p).trim(), false));
+    const more = [];
+    d.customers.forEach(c => c.steps.forEach(s => splitPeople(s[2]).forEach(p => { if (!seen.has(fold(p)) && !more.some(m => fold(m) === fold(p))) more.push(p); })));
+    more.sort((a, b) => a.localeCompare(b, 'vi')).forEach(p => put(p, !!d.workers));
+    return out;
+  }
+  // Khoảng ngày chọn nhanh: [nhãn, () => [from, to]]
+  function quickRanges(today) {
+    const p = today.split('-').map(Number), t = new Date(p[0], p[1] - 1, p[2]);
+    const mon = isoAdd(today, -((t.getDay() + 6) % 7));
+    const monthEnd = (y, m) => isoDate(new Date(y, m, 0));
+    return [
+      ['Hôm nay', [today, today]],
+      ['Tuần này', [mon, isoAdd(mon, 6)]],
+      ['Tuần sau', [isoAdd(mon, 7), isoAdd(mon, 13)]],
+      ['Tháng này', [isoOf(p[0], p[1], 1), monthEnd(p[0], p[1])]],
+      ['Tháng trước', p[1] === 1 ? [isoOf(p[0] - 1, 12, 1), monthEnd(p[0] - 1, 12)] : [isoOf(p[0], p[1] - 1, 1), monthEnd(p[0], p[1] - 1)]],
+      ['Tất cả ngày', ['', '']]
+    ];
+  }
+
+  // ---------- Công việc: giao diện ----------
+  // Thợ đã chọn được nhớ trên máy này (localStorage) để mỗi người chỉ chọn tên mình một lần.
+  const WORK_WORKER_KEY = 'tt.workWorker';
+  // "Việc của tôi": giá trị ME trong ô lọc thợ = tên thợ quản trị đã gắn cho email đang đăng nhập (BOOT.worker).
+  // Chưa từng chọn trên máy này và tài khoản có gắn thợ → mặc định Việc của tôi.
+  const ME = '@me';
+  function workState() {
+    if (!S.work) {
+      const wk = quickRanges(todayIso())[1][1];
+      let saved = null; try { saved = localStorage.getItem(WORK_WORKER_KEY); } catch (e) { /* iframe chặn lưu */ }
+      let worker = saved === null ? (BOOT.worker ? ME : '') : saved;
+      if (worker === ME && !BOOT.worker) worker = '';
+      // open: khung chọn ngày / thợ; điện thoại mặc định thu gọn thành một dòng tóm tắt (giống Bộ lọc ở Bảng TH).
+      S.work = { from: wk[0], to: wk[1], kind: 'todo', worker, pay: false, cal: null, open: window.innerWidth >= 900 };
+    }
+    return S.work;
+  }
+  const effWorker = w => w.worker === ME ? (BOOT.worker || '') : w.worker;
+  const workerText = w => w.worker === ME ? 'Việc của tôi (' + BOOT.worker + ')' : w.worker;
+  function setWorkWorker(w, name) {
+    w.worker = name;
+    try { localStorage.setItem(WORK_WORKER_KEY, name); } catch (e) { /* chỉ nhớ trong phiên */ }
+  }
+  const DOW = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+  function dayLabel(iso, today) {
+    if (iso === today) return 'Hôm nay';
+    if (iso === isoAdd(today, 1)) return 'Ngày mai';
+    if (iso === isoAdd(today, -1)) return 'Hôm qua';
+    const p = iso.split('-').map(Number);
+    return DOW[new Date(p[0], p[1] - 1, p[2]).getDay()] + ', ' + vnDate(iso);
+  }
+  // Nhóm việc theo ngày → [{key, label, items, late}]: "Quá hạn" (chưa làm, ngày đã qua) lên đầu, việc chưa có ngày xuống cuối.
+  // desc = true (tab Đã thực hiện): ngày mới nhất trước. Trong một ngày giữ thứ tự sortWork (STT khách, số bước).
+  function groupWork(list, today, desc) {
+    const groups = [], late = list.filter(it => it.overdue), by = new Map();
+    if (late.length) groups.push({ key: 'late', label: 'Quá hạn', items: late, late: true });
+    list.forEach(it => { if (it.overdue) return; const k = it.date || ''; if (!by.has(k)) by.set(k, []); by.get(k).push(it); });
+    const keys = [...by.keys()].filter(Boolean).sort(); if (desc) keys.reverse();
+    keys.forEach(k => groups.push({ key: k, label: dayLabel(k, today), items: by.get(k), today: k === today }));
+    if (by.has('')) groups.push({ key: 'nodate', label: 'Chưa có ngày', items: by.get('') });
+    return groups;
+  }
+  const todayIso = () => isoDate(new Date());
+  function rangeText(w) {
+    if (!w.from && !w.to) return 'Tất cả ngày';
+    if (!w.to) return 'Từ ' + vnDate(w.from);
+    if (!w.from) return 'Đến ' + vnDate(w.to);
+    return w.from === w.to ? vnDate(w.from) : vnDate(w.from) + ' → ' + vnDate(w.to);
+  }
+  // Lịch bung ra dưới ô Từ ngày / Đến ngày (cal.field). Chọn xong thì đóng; nếu Từ ngày > Đến ngày thì ô kia theo cùng ngày.
+  function calendar(w) {
+    const cal = w.cal, today = todayIso();
+    const first = new Date(cal.y, cal.m, 1), lead = (first.getDay() + 6) % 7, days = new Date(cal.y, cal.m + 1, 0).getDate();
+    const move = n => { const t = new Date(cal.y, cal.m + n, 1); cal.y = t.getFullYear(); cal.m = t.getMonth(); render(); };
+    const pick = iso => {
+      const field = cal.field, other = field === 'from' ? 'to' : 'from';
+      w[field] = iso;
+      if (w.from && w.to && w.from > w.to) w[other] = iso;
+      w.cal = null; render();
+      const b = document.getElementById(field === 'from' ? 'dateFrom' : 'dateTo'); if (b) b.focus();
+    };
+    const cells = [];
+    for (let i = 0; i < lead; i++) cells.push(h('span'));
+    for (let dd = 1; dd <= days; dd++) {
+      const iso = isoOf(cal.y, cal.m + 1, dd);
+      const inRange = !!(w.from && w.to) && iso >= w.from && iso <= w.to;
+      const edge = iso === w.from || iso === w.to;
+      cells.push(h('button', { type: 'button', class: 'day' + (inRange ? ' in' : '') + (edge ? ' edge' : '') + (iso === today ? ' today' : ''),
+        'data-iso': iso, 'aria-label': vnDate(iso) + (iso === today ? ' (hôm nay)' : ''), 'aria-pressed': edge ? 'true' : 'false', text: dd, onclick: () => pick(iso) }));
+    }
+    return h('div', { class: 'card cal', role: 'group', 'aria-label': cal.field === 'from' ? 'Chọn Từ ngày' : 'Chọn Đến ngày' },
+      h('div', { class: 'cal-head' },
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Xem tháng trước', onclick: () => move(-1) }, ico('chevLeft')),
+        h('b', { text: 'Tháng ' + (cal.m + 1) + '/' + cal.y }),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Xem tháng sau', onclick: () => move(1) }, ico('chevron'))),
+      h('p', { class: 'small muted', style: 'margin:0 0 8px', text: cal.field === 'to' ? 'Chọn Đến ngày.' : 'Chọn Từ ngày.' }),
+      h('div', { class: 'cal-grid' }, ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(t => h('span', { class: 'dow', text: t })), cells),
+      h('div', { class: 'chips', style: 'margin:12px 0 0' }, quickRanges(today).map(([t, r]) => h('button', { type: 'button', class: 'chip', text: t,
+        onclick: () => { w.from = r[0]; w.to = r[1]; w.cal = null; render(); } }))));
+  }
+  // Hai ô Từ ngày / Đến ngày (dùng chung cho Công việc và Khách hàng; w = {from, to, cal}).
+  // Bấm ô nào bung lịch cho ô đó, bấm lại thì đóng. Nút × bỏ trống (không giới hạn phía đó).
+  function dateRow(w) {
+    const today = todayIso();
+    const dateField = (field, id, label) => {
+      const open = w.cal && w.cal.field === field, val = w[field];
+      return h('div', { class: 'field' }, h('label', { for: id, text: label }),
+        h('div', { class: 'date-box' },
+          h('button', { id, type: 'button', class: 'btn date-btn' + (open ? ' open' : ''), 'aria-expanded': open ? 'true' : 'false', onclick: () => {
+            if (open) { w.cal = null; render(); return; }
+            // Mở ở tháng của ngày trong ô; ô trống thì theo ô kia, cả hai trống thì tháng hiện tại.
+            const ref = (val || w[field === 'from' ? 'to' : 'from'] || today).split('-').map(Number);
+            w.cal = { y: ref[0], m: ref[1] - 1, field }; render();
+          } }, ico('calendar'), h('span', { class: 'num' + (val ? '' : ' muted'), text: val ? vnDate(val) : 'Không giới hạn' })),
+          val ? h('button', { type: 'button', class: 'date-clear', 'aria-label': 'Bỏ ' + label, onclick: () => { w[field] = ''; w.cal = null; render(); } }, ico('x')) : null));
+    };
+    return h('div', { class: 'row date-row' }, dateField('from', 'dateFrom', 'Từ ngày'), dateField('to', 'dateTo', 'Đến ngày'));
+  }
+  function focusDay(iso) { const b = $view.querySelector('.day[data-iso="' + iso + '"]'); if (b) b.focus(); }
+  function statusBadge(it) {
+    const st = String(it.s[3] || '').trim(), f = fold(st);
+    const main = it.kind === 'done' ? h('span', { class: 'badge good' }, ico('check'), st)
+      : f === 'su co' ? h('span', { class: 'badge critical' }, ico('alert'), st)
+      : f === 'dang cho' ? h('span', { class: 'badge warning' }, st)
+      : h('span', { class: 'badge', text: st || 'Chưa làm' });
+    return [main, it.overdue ? h('span', { class: 'badge critical' }, ico('alert'), 'Quá hạn') : null];
+  }
+  // Thẻ việc gọn: khách / tên bước / một dòng (trạng thái · người · tiền · ngày) / ghi chú nếu có.
+  // Trạng thái chỉ hiện ở nhãn màu. Ngày đã có ở tiêu đề nhóm nên chỉ hiện khi tiêu đề không phải là ngày
+  // (nhóm Quá hạn, hoặc ô Ngày không đọc được là ngày). Tiền: bước thu tiền luôn hiện (trống = 0 đ),
+  // bước khác chỉ hiện khi đã ghi tiền.
+  function jobCard(it, d, showDate) {
+    const c = it.c, p = splitName(c.name);
+    const who = S.hideName ? 'Khách số ' + (c.stt || '?') : (p.name || '(Chưa có tên)');
+    const person = String(it.s[2] || '').trim(), noteText = String(it.s[4] || '').trim();
+    const dateText = it.date ? (showDate ? vnDate(it.date) : '') : String(it.s[0] || '').trim();
+    const pay = isPayStep(d.steps[it.j]);
+    const open = () => openCustomer(c.id);
+    return h('li', { class: 'job' + (it.overdue ? ' overdue' : ''), tabindex: '0', 'data-id': c.id, 'aria-label': 'Mở chi tiết khách ' + who + ', Bước ' + (it.j + 1),
+      onclick: open, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } },
+      h('span', { class: 'job-step', text: 'B' + (it.j + 1) }),
+      h('div', { class: 'job-body' },
+        h('div', { class: 'job-who' }, h('b', { text: who }), !S.hideName && p.addr ? h('span', { class: 'muted', text: ' · ' + p.addr }) : null),
+        h('div', { class: 'small muted job-desc', text: d.steps[it.j] || '' }),
+        h('div', { class: 'job-meta' }, statusBadge(it),
+          h('span', { class: 'job-m' + (person ? '' : ' muted') }, ico('user'), person || 'Chưa giao'),
+          pay || it.money ? h('span', { class: 'job-m num' + (it.money ? ' money' : '') }, ico('tag'), money(it.money)) : null,
+          dateText ? h('span', { class: 'job-m num' }, ico('calendar'), dateText) : null),
+        noteText ? h('div', { class: 'job-note', text: noteText }) : null));
+  }
+  function viewWork() {
+    const d = S.dash;
+    if (!d) return loadingOrError('list');
+    const w = workState(), today = todayIso();
+    const wf = Object.assign({}, w, { worker: effWorker(w) });       // bộ lọc thật (ME → tên thợ)
+    const all = workItems(d, today).filter(it => !w.pay || isPayStep(d.steps[it.j]));
+    const base = all.filter(it => matchWork(it, wf, 'kind'));         // để đếm số việc từng tab
+    const list = sortWork(all.filter(it => matchWork(it, wf)));
+    const dates = dateRow(w);
+    const kinds = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Loại việc' }, WORK_KINDS.map(([k, t]) => {
+      const n = base.filter(it => it.kind === k).length;
+      return h('button', { type: 'button', role: 'tab', 'aria-selected': w.kind === k ? 'true' : 'false', class: w.kind === k ? 'on' : '',
+        onclick: () => { w.kind = k; render(); } }, h('span', { text: t }), h('span', { class: 'seg-n num', text: n }));
+    }));
+    // Lọc thợ: cùng danh sách với Bảng TH; tên đã chọn được nhớ trên máy (setWorkWorker).
+    const workers = workerList(d);
+    if (w.worker && w.worker !== ME && !workers.some(x => fold(x.name) === fold(w.worker))) workers.push({ name: w.worker, extra: true });
+    const worker = h('div', { class: 'field' }, h('label', { for: 'wWorker', text: 'Thợ / người phụ trách' }),
+      h('select', { id: 'wWorker', onchange: e => { setWorkWorker(w, e.target.value); render(); } },
+        BOOT.worker ? h('option', { value: ME, text: 'Việc của tôi (' + BOOT.worker + ')', selected: w.worker === ME }) : null,
+        h('option', { value: '', text: 'Tất cả', selected: !w.worker }),
+        workers.map(x => h('option', { value: x.name, text: x.name + (x.extra ? ' (ngoài danh sách)' : ''), selected: w.worker !== ME && fold(x.name) === fold(w.worker) }))));
+    const show = h('div', { class: 'chips', role: 'group', 'aria-label': 'Lọc thêm' },
+      h('label', { class: 'chip toggle' + (w.pay ? ' on' : '') },
+        h('input', { type: 'checkbox', checked: w.pay, onchange: e => { w.pay = e.target.checked; render(); } }), 'Chỉ bước thu tiền'));
+
+    // Tiền: tab Đã TH = tiền đã thu trong kỳ (+ theo người thu). Tab Đang / Sắp TH: chưa thu nên không cộng tiền,
+    // chỉ đếm bước thu tiền (và quá hạn); bước chưa xong mà đã ghi tiền thì cảnh báo vì cột Đã thanh toán đã tính nó.
+    const kindLabel = (WORK_KINDS.find(k => k[0] === w.kind) || [, ''])[1];
+    const withMoney = list.filter(it => it.money), total = withMoney.reduce((a, it) => a + it.money, 0);
+    let moneyBox = null, moneyMore = null;
+    if (w.kind === 'done') {
+      moneyBox = h('div', { class: 'work-money' }, h('div', { class: 'small muted', text: 'Đã thu trong kỳ' }), h('b', { class: 'num', text: money(total) }));
+      const people = moneyByPerson(withMoney);
+      if (people.length) moneyMore = h('div', { class: 'work-people' }, h('div', { class: 'small muted', text: 'Theo người phụ trách bước thu' }),
+        people.map(p => h('div', { class: 'work-person' }, h('span', { text: p.name }), h('span', { class: 'small muted num', text: p.n + ' khoản' }), h('b', { class: 'num', text: money(p.sum) }))));
+    } else {
+      const pay = list.filter(it => isPayStep(d.steps[it.j])), late = pay.filter(it => it.overdue).length;
+      moneyBox = h('div', { class: 'work-money' }, h('div', { class: 'small muted', text: 'Bước thu tiền' }),
+        h('b', { class: 'num', text: pay.length }), late ? h('span', { class: 'badge critical' }, ico('alert'), late + ' quá hạn') : null);
+      if (withMoney.length) moneyMore = note('warn', withMoney.length + ' bước chưa "Đã xong" đã ghi Tiền liên quan ' + money(total)
+        + ' – số này đang được tính vào "Đã thanh toán". Chỉ ghi Tiền liên quan khi đã nhận tiền.');
+    }
+
+    // Dòng tóm tắt bộ lọc: bấm để mở / thu khung chọn ngày, thợ, bước thu tiền.
+    const sumText = rangeText(w) + ' · ' + (w.worker ? workerText(w) : 'Tất cả thợ') + (w.pay ? ' · Bước thu tiền' : '');
+    const toggle = h('button', { type: 'button', class: 'work-toggle', 'aria-expanded': w.open ? 'true' : 'false', 'aria-controls': 'workFilters',
+      onclick: () => { w.open = !w.open; if (!w.open) w.cal = null; render(); } },
+      ico('filter'), h('span', { class: 'num', text: sumText }), h('span', { class: 'work-toggle-act', text: w.open ? 'Thu gọn' : 'Đổi' }), ico('chevDown'));
+    const panel = w.open ? h('div', { id: 'workFilters', class: 'work-panel' }, dates, w.cal ? calendar(w) : null, h('div', { class: 'row' }, worker), show) : null;
+
+    return h('div', null,
+      h('div', { class: 'work-filters' + (w.open ? ' open' : '') }, toggle, panel, kinds),
+      h('div', { class: 'card work-sum' },
+        h('div', { class: 'small muted', text: kindLabel + (w.worker ? ' · ' + workerText(w) : '') + (w.pay ? ' · Bước thu tiền' : '') + ' · ' + rangeText(w) }),
+        h('div', { class: 'work-sum-top' },
+          h('div', { class: 'work-n' }, h('b', { class: 'num', text: list.length }), ' việc'),
+          moneyBox),
+        moneyMore),
+      list.length ? groupWork(list, today, w.kind === 'done').map(g => h('section', { class: 'work-day', 'aria-label': g.label + ': ' + g.items.length + ' việc' },
+          h('h3', { class: 'work-day-h' + (g.late ? ' late' : '') + (g.today ? ' today' : '') }, g.late ? ico('alert') : null, h('span', { text: g.label }), h('span', { class: 'muted num', text: g.items.length + ' việc' })),
+          h('ul', { class: 'jobs' }, g.items.map(it => jobCard(it, d, !!g.late)))))
+        : h('div', { class: 'card empty' }, ico('search'), h('div', { text: 'Không có việc nào khớp bộ lọc.' }),
+          (w.from || w.to) ? h('div', { class: 'small', text: 'Lưu ý: khi chọn khoảng ngày, các bước chưa nhập Ngày sẽ không hiện.' }) : null,
+          (w.from || w.to) ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc ngày', onclick: () => { w.from = ''; w.to = ''; w.cal = null; render(); } }) : null,
+          w.worker ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ lọc thợ', onclick: () => { setWorkWorker(w, ''); render(); } }) : null));
+  }
+
+  // ---------- Bảng TH: khách × bước, xem theo MỘT thông số (như lọc cột C trên Tổng Hợp Tháng) ----------
+  // Ô luôn tô màu theo Trạng thái nên xem Ngày / Tiền / Người vẫn thấy tiến độ. Lọc ngày / thợ / bước: chỉ giữ khách có
+  // ít nhất một bước khớp (cùng quy tắc tab Công việc); ô không khớp bị làm mờ. Bấm ô để mở đúng bước đó của khách.
+  const LENSES = [['status', 'Trạng thái'], ['date', 'Ngày'], ['money', 'Tiền'], ['person', 'Người'], ['note', 'Ghi chú']];
+  const STATUS_SHORT = { 'da xong': 'Xong', 'dang lam': 'Đang làm', 'dang cho': 'Chờ', 'su co': 'Sự cố', 'da huy': 'Hủy', 'chua lam': 'Chưa làm' };
+  function boardState() {
+    if (!S.board) S.board = { lens: 'status', from: '', to: '', worker: '', step: 0, chip: 'all', q: '', open: window.innerWidth >= 900, cal: null };
+    return S.board;
+  }
+  // Tiền gọn cho ô bảng (15tr, 1,5tr, 500k, 1,2 tỷ); số đầy đủ nằm ở title và thẻ tổng.
+  function moneyShort(n) {
+    if (!isNum(n)) return '';
+    const a = Math.abs(n), r = x => nf.format(Math.round(x * 10) / 10);
+    return a >= 1e9 ? r(n / 1e9) + ' tỷ' : a >= 1e6 ? r(n / 1e6) + 'tr' : a >= 1e3 ? r(n / 1e3) + 'k' : nf.format(n) + 'đ';
+  }
+  function statusCls(st) {
+    const f = fold(st);
+    return f === 'da xong' ? 'st-done' : f === 'su co' ? 'st-inc' : f === 'dang cho' ? 'st-wait' : f === 'da huy' ? 'st-cancel'
+      : f === 'dang lam' ? 'st-doing' : f && f !== 'chua lam' ? 'st-doing' : '';
+  }
+  const boardFiltered = b => !!(b.from || b.to || b.worker || b.step);
+  // Dữ liệu bảng: hàng khách đang hiện + Set ô khớp bộ lọc ('id:j'), null khi không lọc ngày / thợ / bước.
+  function boardRows(d, b) {
+    const hits = boardFiltered(b) ? new Set(workItems(d, todayIso()).filter(it => matchWork(it, b)).map(it => it.c.id + ':' + it.j)) : null;
+    const q = fold(b.q);
+    const rows = d.customers.filter(c => chipMatch(c, b.chip) && (!q || fold(c.name + ' ' + c.note).includes(q))
+      && (!hits || c.steps.some((s, j) => hits.has(c.id + ':' + j))));
+    return { rows, hits };
+  }
+  // Một ô: giá trị theo thông số đang xem + các cờ để tô màu / cộng tổng.
+  function boardCell(c, j, b, hits, today) {
+    const s = c.steps[j], filled = s.some(x => x !== '' && x !== null);
+    const st = String(s[3] || '').trim(), kind = workKind(st), date = stepDate(c, j);
+    const hit = hits ? hits.has(c.id + ':' + j) : true;
+    const paid = isNum(s[1]) && s[1] !== 0 ? s[1] : 0;
+    let text = '';
+    if (b.lens === 'status') text = st ? (STATUS_SHORT[fold(st)] || st) : filled ? 'Chưa làm' : '';
+    else if (b.lens === 'date') text = date ? date.slice(8, 10) + '/' + date.slice(5, 7) : String(s[0] || '');
+    else if (b.lens === 'money') text = paid ? moneyShort(paid) : (isNum(s[1]) ? '' : String(s[1] || ''));
+    else if (b.lens === 'person') text = String(s[2] || '');
+    else text = String(s[4] || '');
+    return { s, st, kind, date, hit, paid, text, filled,
+      late: kind === 'todo' && filled && !!date && date < today,
+      warn: !!paid && kind !== 'done' }; // đã ghi tiền nhưng bước chưa Đã xong: cột Đã thanh toán vẫn cộng
+  }
+  function viewBoard() {
+    const d = S.dash;
+    if (!d) return loadingOrError('list');
+    const b = boardState(), today = todayIso(), lensLabel = (LENSES.find(l => l[0] === b.lens) || [, ''])[1];
+    const isMoney = b.lens === 'money';
+    const sumCard = h('div', { class: 'card cust-sum board-sum' });
+    const wrap = h('div', { class: 'board-wrap' });
+    const fill = () => {
+      const { rows, hits } = boardRows(d, b);
+      const cur = new Map(rows.map(c => [c.id, curStep(c, d)]));
+      const perStep = d.steps.map(() => ({ paid: 0, done: 0 }));
+      let total = 0, warnN = 0, warnSum = 0, lateN = 0, incN = 0;
+      const th = (t, cls, title) => h('th', { scope: 'col', class: cls || null, title: title || null }, t);
+      const head = h('tr', null, th('Khách hàng', 'b-name'),
+        d.steps.map((s, j) => th([h('span', { class: 'b-k', text: 'B' + (j + 1) }), h('span', { class: 'b-sn', text: s })], 'b-h' + (b.step === j + 1 ? ' on' : ''), 'B' + (j + 1) + '. ' + s)),
+        isMoney ? [th('Giá trị', 'b-m'), th('Đã TT', 'b-m'), th('Còn nợ', 'b-m')] : null);
+      const body = rows.map(c => {
+        const p = splitName(c.name), who = S.hideName ? 'Khách số ' + (c.stt || '?') : (p.name || '(Chưa có tên)');
+        const open = j => openCustomer(c.id, j);
+        const tds = d.steps.map((name, j) => {
+          const x = boardCell(c, j, b, hits, today);
+          if (x.hit && x.kind === 'done') { perStep[j].done++; if (x.paid) { perStep[j].paid += x.paid; total += x.paid; } }
+          if (x.hit && x.warn) { warnN++; warnSum += x.paid; }
+          if (x.hit && x.late) lateN++;
+          if (x.hit && fold(x.st) === 'su co') incN++;
+          const tip = 'B' + (j + 1) + '. ' + name + '\n' + PARAMS.map((t, i) => t + ': ' + (i === 0 && x.date ? vnDate(x.date) : i === 1 && isNum(x.s[1]) ? money(x.s[1]) : (String(x.s[i] || '') || '—'))).join('\n')
+            + (x.late ? '\n⚠ Quá hạn' : '') + (x.warn ? '\n⚠ Đã ghi tiền nhưng bước chưa Đã xong' : '');
+          return h('td', { class: 'bc ' + statusCls(x.st) + (x.late ? ' late' : '') + (cur.get(c.id) === j + 1 ? ' cur' : '') + (x.hit ? '' : ' dim') + (isMoney && x.warn ? ' mwarn' : ''),
+            title: tip, onclick: () => open(j) }, x.text);
+        });
+        return h('tr', { class: 'b-row', tabindex: '0', 'data-id': c.id, 'aria-label': 'Mở chi tiết khách ' + who,
+          onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(null); } } },
+          h('th', { scope: 'row', class: 'b-name', title: S.hideName ? null : c.name, onclick: () => open(null) },
+            h('span', { class: 'b-stt num', text: c.stt || '' }), h('span', { text: who })),
+          tds,
+          isMoney ? [
+            h('td', { class: 'b-m num', title: money(c.total) }, moneyShort(c.total) || '—'),
+            h('td', { class: 'b-m num', title: money(c.paid) }, moneyShort(c.paid) || '0'),
+            h('td', { class: 'b-m num' + (c.debt > 0 ? ' debt' : ''), title: isNum(c.debt) ? money(c.debt) : (c.debtText || '') }, isNum(c.debt) ? moneyShort(c.debt) || '0' : (c.debtText || '—'))] : null);
+      });
+      const sum = k => rows.reduce((a, c) => a + (isNum(c[k]) ? c[k] : 0), 0);
+      let foot = null;
+      if (isMoney) foot = h('tr', null, h('th', { scope: 'row', class: 'b-name', text: hits ? 'Đã thu (ô khớp lọc)' : 'Đã thu' }),
+        perStep.map(x => h('td', { class: 'bc num', title: money(x.paid) }, x.paid ? moneyShort(x.paid) : '')),
+        h('td', { class: 'b-m num', title: money(sum('total')) }, moneyShort(sum('total'))), h('td', { class: 'b-m num', title: money(sum('paid')) }, moneyShort(sum('paid'))),
+        h('td', { class: 'b-m num', title: money(sum('debt')) }, moneyShort(sum('debt'))));
+      else if (b.lens === 'status') foot = h('tr', null, h('th', { scope: 'row', class: 'b-name', text: 'Số khách đã xong' }),
+        perStep.map(x => h('td', { class: 'bc num' }, x.done ? String(x.done) : '')));
+      wrap.replaceChildren(rows.length
+        ? h('table', { class: 'board lens-' + b.lens + (S.hideName ? ' hide-name' : '') }, h('thead', null, head), h('tbody', null, body), foot ? h('tfoot', null, foot) : null)
+        : h('div', { class: 'card empty' }, ico('search'), h('div', { text: 'Không có khách phù hợp.' }),
+          b.from || b.to ? h('div', { class: 'small', text: 'Lưu ý: khi chọn khoảng ngày, chỉ hiện khách có bước đã nhập Ngày trong khoảng đó.' }) : null));
+      // Thẻ tổng: Tiền = đã thu (bước Đã xong) + số cả đơn; các thông số khác = đếm quá hạn / sự cố.
+      const cell = (label, n, cls) => h('div', { class: 'cust-sum-cell' }, h('div', { class: 'small muted', text: label }), h('b', { class: 'num' + (cls ? ' ' + cls : ''), text: money(n) }));
+      const fLabel = (FILTERS.find(f => f[0] === b.chip) || [, ''])[1];
+      sumCard.replaceChildren(...[ // replaceChildren không bỏ qua null: lọc trước
+        h('div', { class: 'small muted', text: lensLabel + ' · ' + fLabel + ' · ' + rangeText(b) + (b.worker ? ' · ' + b.worker : '') + (b.step ? ' · B' + b.step : '')
+          + (b.q ? ' · "' + b.q + '"' : '') + ' · ' + rows.length + ' / ' + d.customers.length + ' khách' }),
+        isMoney ? h('div', { class: 'cust-sum-grid four' },
+          cell(hits ? 'Đã thu trong kỳ' : 'Đã thu (các bước Đã xong)', total, 'in-range'),
+          cell('Giá trị đơn hàng (cả đơn)', sum('total')), cell('Đã thanh toán (cả đơn)', sum('paid')), cell('Còn nợ', sum('debt'), sum('debt') > 0 ? 'debt' : '')) : null,
+        isMoney && warnN ? note('warn', warnN + ' ô đã ghi tiền ' + money(warnSum) + ' nhưng bước chưa "Đã xong" (góc vàng) – không tính vào "Đã thu" nhưng cột Đã thanh toán vẫn cộng. Chỉ ghi Tiền liên quan khi đã nhận tiền.') : null,
+        !isMoney && (lateN || incN) ? h('div', { class: 'badges', style: 'margin-top:8px' },
+          lateN ? h('span', { class: 'badge critical' }, ico('alert'), lateN + ' bước quá hạn') : null,
+          incN ? h('span', { class: 'badge critical' }, ico('alert'), incN + ' bước sự cố') : null) : null].filter(Boolean));
+    };
+
+    const lenses = h('div', { class: 'seg board-lens', role: 'radiogroup', 'aria-label': 'Xem theo thông số' }, LENSES.map(([k, t]) =>
+      h('button', { type: 'button', role: 'radio', 'aria-checked': b.lens === k ? 'true' : 'false', class: b.lens === k ? 'on' : '', onclick: () => { b.lens = k; render(); } }, h('span', { text: t }))));
+    const search = h('div', { class: 'searchbox' }, ico('search'),
+      h('input', { class: 'search', type: 'search', placeholder: 'Tìm tên khách, ghi chú…', 'aria-label': 'Tìm khách trong bảng', value: b.q, autocomplete: 'off', oninput: e => { b.q = e.target.value; fill(); } }));
+    const nOn = (b.from || b.to ? 1 : 0) + (b.worker ? 1 : 0) + (b.step ? 1 : 0) + (b.chip !== 'all' ? 1 : 0);
+    const toggle = h('button', { type: 'button', class: 'btn' + (nOn ? ' on' : ''), 'aria-expanded': b.open ? 'true' : 'false', 'aria-controls': 'boardFilters',
+      onclick: () => { b.open = !b.open; render(); } }, ico('filter'), 'Bộ lọc', nOn ? h('span', { class: 'seg-n num', text: nOn }) : null);
+    const workers = workerList(d);
+    if (b.worker && !workers.some(x => fold(x.name) === fold(b.worker))) workers.push({ name: b.worker, extra: true });
+    const panel = b.open ? h('div', { id: 'boardFilters', class: 'card board-filters' },
+      dateRow(b), b.cal ? calendar(b) : null,
+      h('div', { class: 'row' },
+        h('div', { class: 'field' }, h('label', { for: 'bWorker', text: 'Thợ / người phụ trách' }),
+          h('select', { id: 'bWorker', onchange: e => { b.worker = e.target.value; render(); } },
+            h('option', { value: '', text: 'Tất cả', selected: !b.worker }), workers.map(x => h('option', { value: x.name, text: x.name + (x.extra ? ' (ngoài danh sách)' : ''), selected: fold(x.name) === fold(b.worker) })))),
+        h('div', { class: 'field' }, h('label', { for: 'bStep', text: 'Bước' }),
+          h('select', { id: 'bStep', onchange: e => { b.step = Number(e.target.value); render(); } },
+            h('option', { value: 0, text: 'Tất cả bước', selected: !b.step }), d.steps.map((s, i) => h('option', { value: i + 1, text: 'B' + (i + 1) + '. ' + s, selected: b.step === i + 1 }))))),
+      h('div', { class: 'chips', role: 'group', 'aria-label': 'Lọc khách' },
+        FILTERS.map(([v, t]) => h('button', { type: 'button', class: 'chip' + (b.chip === v ? ' on' : ''), 'aria-pressed': b.chip === v ? 'true' : 'false', text: t, onclick: () => { b.chip = v; render(); } }))),
+      h('p', { class: 'small muted', style: 'margin:0', text: 'Ngày / thợ / bước cùng khớp trên MỘT bước thì khách mới hiện; ô không khớp bị làm mờ.' }),
+      nOn ? h('button', { class: 'btn sm', type: 'button', style: 'justify-self:start', text: 'Bỏ lọc', onclick: () => { Object.assign(b, { from: '', to: '', worker: '', step: 0, chip: 'all', cal: null }); render(); } }) : null) : null;
+    const legend = h('div', { class: 'board-legend small', 'aria-label': 'Chú thích màu' },
+      [['st-done', 'Xong'], ['st-doing', 'Đang làm'], ['st-wait', 'Chờ'], ['st-inc', 'Sự cố'], ['st-cancel', 'Hủy'], ['late', 'Quá hạn'], ['cur', 'Bước hiện tại']]
+        .map(([cls, t]) => h('span', null, h('i', { class: 'sw ' + cls, 'aria-hidden': 'true' }), t)),
+      isMoney ? h('span', null, h('i', { class: 'sw mwarn', 'aria-hidden': 'true' }), 'Ghi tiền khi chưa xong') : null);
+    const names = h('details', { class: 'board-steps small' }, h('summary', { text: 'Tên các bước' }),
+      h('ol', null, d.steps.map(s => h('li', { text: s }))));
+    fill();
+    return h('div', null,
+      h('div', { class: 'board-top' }, lenses, h('div', { class: 'toolbar', style: 'margin:0' }, search, toggle)),
+      panel, sumCard, legend, names, wrap);
+  }
+
+  // ---------- Chi tiết khách & sửa dữ liệu bước ----------
+  function showSheet() {
+    $sheet.hidden = false; $scrim.hidden = false; document.body.style.overflow = 'hidden';
+    renderSheet();
+    const back = $sheet.querySelector('.bar .icon-btn'); if (back) back.focus();
+  }
+  // step (0-based, tùy chọn): cuộn tới bước đó sau khi mở (bấm ô ở Bảng TH).
+  function openCustomer(id, step) {
+    S.create = null;
+    S.detail = { id, data: null, error: '', loading: true, editing: null, saving: false, focusStep: Number.isInteger(step) ? step : null };
+    showSheet(); loadCustomer();
+  }
+  function closeSheet() {
+    const id = S.detail && S.detail.id, wasCreate = !!S.create;
+    S.detail = null; S.create = null; $sheet.hidden = true; $scrim.hidden = true; document.body.style.overflow = ''; $sheet.replaceChildren();
+    // Trả focus về thẻ khách vừa mở / nút Thêm khách (danh sách có thể đã vẽ lại).
+    const back = wasCreate ? document.getElementById('addCust') : id && Array.prototype.find.call($view.querySelectorAll('.cust, .job, .b-row'), el => el.getAttribute('data-id') === id);
+    if (back) back.focus();
+  }
+  const hasDraft = dr => !!dr && Object.keys(dr).some(k => String(dr[k] || '').trim() !== '');
+  // Đóng có hỏi lại khi đang sửa dở để không mất chữ đã nhập.
+  async function requestClose() {
+    const cr = S.create, det = S.detail, cur = cr || det; if (!cur) return;
+    if (det && det.export) { if (!det.export.sending) { det.export = null; renderSheet(); } else toast('Đang gửi, chờ một chút.', true); return; }
+    if (cur.saving) { toast('Đang lưu, chờ một chút.', true); return; }
+    const what = cr ? 'thông tin khách mới' : det.editing === 'info' ? 'thông tin khách' : 'Bước ' + (Number(det.editing) + 1);
+    const dirty = cr ? hasDraft(cr.draft) : det.editing !== null && det.draft && Object.keys(det.draft).length > 0;
+    if (dirty && !(await ask('Bỏ thay đổi?', 'Bạn đang nhập dở ' + what + '. Đóng sẽ mất các thay đổi chưa lưu.', { danger: true, ok: 'Bỏ thay đổi' }))) return;
+    if (S.create === cr && S.detail === det) closeSheet();
+  }
+  async function loadCustomer() {
+    const det = S.detail; if (!det) return;
+    det.loading = true; renderSheet();
+    try { const r = await api('customer', { id: det.id }); if (S.detail === det) { det.data = r.data; det.error = ''; } }
+    catch (e) { if (S.detail === det) det.error = e.message; }
+    finally {
+      if (S.detail === det) {
+        det.loading = false; renderSheet();
+        if (det.focusStep !== null) { const el = document.getElementById('step' + det.focusStep); det.focusStep = null; if (el) { el.classList.add('flash'); el.scrollIntoView({ block: 'center' }); } }
+      }
+    }
+  }
+  function masterOf(id) { return S.dash && S.dash.customers.find(c => c.id === id); }
+  function renderSheet() {
+    if (S.create) return renderCreate();
+    const det = S.detail; if (!det) return;
+    if (det.export && window.TTX) return TTX.renderExport(det); // XuatFile.html
+    const m = masterOf(det.id), x = det.data, d = S.dash;
+    const title = (x && x.name) || (m && m.name) || 'Khách hàng';
+    const fileUrl = (x && x.url) || (m && m.url) || '';
+    const bar = h('div', { class: 'bar' },
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Đóng chi tiết khách', title: 'Quay lại', onclick: requestClose }, ico('back')),
+      h('div', { class: 't', text: title }),
+      can('admin') && window.TTX ? h('button', { class: 'btn sm', type: 'button', 'aria-label': 'Xuất & gửi', title: 'Xuất & gửi Telegram', onclick: () => TTX.openExport(det) }, ico('send'), h('span', { class: 'hide-xs', text: 'Xuất & gửi' })) : null,
+      fileUrl ? h('a', { class: 'btn sm', href: fileUrl, target: '_blank', rel: 'noopener' }, ico('external'), 'Mở file') : null);
+    const body = h('div', { class: 'inner' });
+    if (m) body.append(h('div', { class: 'card' },
+      h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px' }, custBadges(m)),
+      h('div', { class: 'small muted', text: stageText(m, d) + ' · theo Bảng Tổng Hợp' }),
+      h('div', { class: 'money-line' },
+        h('span', null, 'Giá trị ', h('b', { text: money(x && x.finance ? x.finance.total : m.total) })),
+        h('span', null, 'Đã TT ', h('b', { text: money(x && x.finance ? x.finance.paid : m.paid) })),
+        h('span', null, 'Còn nợ ', h('b', { text: x && x.finance ? (isNum(x.finance.debt) ? money(x.finance.debt) : (x.finance.debtText || '—')) : (isNum(m.debt) ? money(m.debt) : (m.debtText || '—')) }))),
+      m.note ? h('div', { class: 'small', style: 'margin-top:6px', text: 'Ghi chú: ' + m.note }) : null));
+    if (det.loading && !x) body.append(h('div', { 'aria-busy': 'true' }, h('span', { class: 'sr-only', text: 'Đang đọc file khách…' }),
+      h('div', { class: 'sk', style: 'height:150px;margin-bottom:12px' }), h('div', { class: 'sk', style: 'height:420px' })));
+    if (det.error) body.append(note('err', 'Không đọc được file khách: ' + det.error),
+      h('button', { class: 'btn sm', type: 'button', style: 'margin-bottom:12px', text: 'Thử lại', onclick: loadCustomer }));
+    if (x) {
+      if (x.issue) body.append(note('warn', 'File đang có dấu lỗi cấu trúc: ' + x.issue + '. Tạm khóa sửa từ web.'));
+      if (!x.canEdit && !x.issue && can('staff')) body.append(note('info', 'Tài khoản của bạn không có quyền sửa file này trên Drive.'));
+      const infoEditable = x.canEditInfo && can('staff'), infoEditing = det.editing === 'info';
+      body.append(h('h2', null, 'Thông tin khách',
+        infoEditable && !infoEditing ? h('button', { class: 'btn sm', type: 'button', 'aria-label': 'Sửa thông tin khách', disabled: det.saving || det.editing !== null,
+          onclick: () => { det.editing = 'info'; det.draft = null; renderSheet(); const f = $sheet.querySelector('.info-edit input:not([disabled]), .info-edit textarea'); if (f) f.focus(); } }, ico('pencil'), 'Sửa') : null),
+        h('div', { class: 'card' }, infoEditing ? infoForm(x) :
+          h('dl', { class: 'kv' }, x.info.map(i => [h('dt', { text: i.label }), h('dd', { class: i.multi ? 'pre' : null, text: i.value || '—' })]),
+            x.incident ? [h('dt', { text: 'Cảnh báo sự cố' }), h('dd', null, x.incident === 'Sự cố' ? h('span', { class: 'badge critical' }, ico('alert'), 'Sự cố') : x.incident)] : null,
+            x.driveLink ? [h('dt', { text: 'Ảnh/video' }), h('dd', null, h('a', { href: x.driveLink, target: '_blank', rel: 'noopener' }, 'Mở thư mục Drive'))] : null,
+            [h('dt', { text: 'File sửa lần cuối' }), h('dd', { class: 'num', text: fmtTime(x.updated) })])));
+      body.append(h('h2', { text: 'Quy trình ' + x.steps.length + ' bước' }), h('div', { class: 'card' }, h('ol', { class: 'steps' }, x.steps.map((s, j) => stepItem(s, j, x)))));
+    } else if (m && d && !det.loading) {
+      // Dự phòng: hiển thị bản đồng bộ trên Bảng Tổng Hợp (chỉ xem).
+      body.append(h('h2', { text: 'Quy trình (bản trên Bảng Tổng Hợp, chỉ xem)' }), h('div', { class: 'card' }, h('ol', { class: 'steps' },
+        m.steps.map((s, j) => stepItem({ desc: d.steps[j], cells: s.map(v => ({ show: isNum(v) ? money(v) : String(v || '') })) }, j, null)))));
+    }
+    $sheet.replaceChildren(bar, body);
+  }
+  function stepItem(s, j, x) {
+    const det = S.detail, filled = s.cells.some(c => c.show !== '');
+    const incident = fold(s.cells[3] && s.cells[3].show) === 'su co';
+    const editable = x && x.canEdit && can('staff');
+    const editing = det && det.editing === j;
+    const vals = [];
+    s.cells.forEach((c, i) => { if (c.show !== '') vals.push(h('span', { text: PARAMS[i] }), h('span', { text: c.show })); });
+    return h('li', { id: 'step' + j, class: 'step' + (filled ? ' done' : '') + (incident ? ' incident' : '') },
+      h('span', { class: 'dot', 'aria-hidden': 'true' }, incident ? ico('alert') : String(j + 1)),
+      h('div', { class: 'head' },
+        h('div', { class: 'title', text: 'Bước ' + (j + 1) + ': ' + s.desc }),
+        editable && !editing ? h('button', { class: 'btn sm', type: 'button', 'aria-label': 'Sửa Bước ' + (j + 1), disabled: det.saving || det.editing !== null,
+          onclick: () => { det.editing = j; det.draft = null; renderSheet(); const f = document.getElementById('f' + j + '_0'); if (f && !f.disabled) f.focus(); } }, ico('pencil'), 'Sửa') : null),
+      incident ? h('span', { class: 'badge critical' }, ico('alert'), 'Sự cố') : null,
+      vals.length ? h('div', { class: 'vals' }, vals) : h('div', { class: 'small muted', text: 'Chưa có dữ liệu' }),
+      editing ? editForm(s, j, x) : null);
+  }
+  function editForm(s, j, x) {
+    const det = S.detail, inputs = [];
+    det.draft = det.draft || {};
+    const fields = s.cells.map((c, i) => {
+      const id = 'f' + j + '_' + i, orig = c.input === null || c.input === undefined ? '' : String(c.input);
+      // Bản nháp giữ chữ đang nhập khi giao diện vẽ lại (đang lưu, lỗi, tải lại dữ liệu).
+      const val = Object.prototype.hasOwnProperty.call(det.draft, i) ? det.draft[i] : orig;
+      const keep = e => { det.draft[i] = e.target.value; };
+      let ctrl, hint = null, get = null, box = null;
+      if (c.formula) {
+        ctrl = h('input', { id, value: c.show, disabled: true }); hint = 'Ô công thức – không sửa từ web.';
+      } else if (i === 0) {
+        // Hiển thị dd/mm/yyyy; khi lưu, ngày gõ/chọn được đổi về yyyy-mm-dd cho máy chủ, chữ thường giữ nguyên.
+        const origShown = /^\d{4}-\d{2}-\d{2}$/.test(orig) ? vnDate(orig) : orig;
+        const shown = Object.prototype.hasOwnProperty.call(det.draft, i) ? det.draft[i] : origShown;
+        ctrl = h('input', { id, type: 'text', value: shown, oninput: keep, autocomplete: 'off', maxlength: 1000 });
+        get = () => ctrl.value === origShown ? orig : (parseAnyDate(ctrl.value) || ctrl.value); // không đụng tới thì giữ nguyên ô cũ
+        box = dateBox(ctrl); hint = DATE_HINT;
+      } else if (i === 1) {
+        const out = h('div', { class: 'small muted' });
+        const upd = v => { const n = Number(String(v).replace(/[.\s đ₫]/g, '').replace(',', '.')); out.textContent = v === '' ? '' : (isFinite(n) ? '= ' + money(n) : 'Số tiền chưa hợp lệ'); };
+        ctrl = h('input', { id, type: 'text', inputmode: 'decimal', value: val, placeholder: 'Ví dụ 15000000', oninput: e => { keep(e); upd(e.target.value); } });
+        upd(val); hint = out;
+      } else if ((i === 2 || i === 3) && c.choices && c.choices.unsupported) {
+        ctrl = h('input', { id, value: c.show, disabled: true }); hint = 'Kiểu chọn đặc biệt – sửa trực tiếp trên Sheet.';
+      } else if ((i === 2 || i === 3) && c.choices && c.choices.strict) {
+        const opts = c.choices.list.slice();
+        ctrl = h('select', { id, onchange: keep }, h('option', { value: '', text: '— Trống —', selected: val === '' }),
+          orig && !opts.includes(orig) ? h('option', { value: orig, text: orig + ' (ngoài danh sách)', selected: val === orig }) : null,
+          opts.map(o => h('option', { value: o, text: o, selected: o === val })));
+      } else if (i === 2 || i === 3) {
+        const listId = 'dl' + j + '_' + i;
+        ctrl = h('input', { id, value: val, list: c.choices ? listId : null, oninput: keep });
+        if (c.choices) hint = h('datalist', { id: listId }, c.choices.list.map(o => h('option', { value: o })));
+      } else {
+        ctrl = h('textarea', { id, rows: 3, oninput: keep }); ctrl.value = val;
+      }
+      if (!c.formula && !(c.choices && c.choices.unsupported)) inputs.push({ key: i, ctrl, orig, old: c.old, get });
+      return h('div', { class: 'field' }, h('label', { for: id, text: PARAMS[i] }), box || ctrl, typeof hint === 'string' ? h('div', { class: 'small muted', text: hint }) : hint);
+    });
+    const save = h('button', { class: 'btn primary', type: 'button', text: det.saving ? 'Đang lưu…' : 'Lưu', disabled: det.saving });
+    const cancel = h('button', { class: 'btn', type: 'button', text: 'Hủy', disabled: det.saving, onclick: () => { det.editing = null; det.draft = null; renderSheet(); } });
+    save.addEventListener('click', () => {
+      const valueOf = f => String(f.get ? f.get() : f.ctrl.value);
+      const changes = inputs.filter(f => valueOf(f) !== f.orig).map(f => ({ step: j + 1, param: f.key, old: f.old, value: valueOf(f) }));
+      submitEdit('editSteps', { id: x.id, signature: x.signature, changes }, inputs);
+    });
+    return h('div', { class: 'edit' }, fields, h('div', { class: 'row' }, cancel, save),
+      h('p', { class: 'small muted', text: 'Lưu thẳng vào file khách, sau đó cập nhật Bảng Tổng Hợp. Mọi thay đổi được ghi vào sheet "Nhật ký Web App".' }));
+  }
+  // Lưu chung cho sửa bước và sửa thông tin: giữ bản nháp khi lỗi, bỏ bản nháp và tải lại khi xung đột.
+  async function submitEdit(action, payload, inputs) {
+    const det = S.detail; if (!det || det.saving) return;
+    if (!payload.changes.length) { det.editing = null; det.draft = null; renderSheet(); return; }
+    inputs.forEach(f => { det.draft[f.key] = f.ctrl.value; });
+    det.saving = true; renderSheet();
+    try {
+      const r = await api(action, payload);
+      toast(r.message); det.editing = null; det.draft = null;
+      loadDash(true);
+    } catch (e) {
+      toast(e.message, true);
+      if (!e.conflict) { det.saving = false; renderSheet(); return; }
+      det.editing = null; det.draft = null; // xung đột: bỏ bản nháp, tải lại dữ liệu mới nhất
+    }
+    det.saving = false;
+    await loadCustomer();
+  }
+  // Ô nhập chữ có bản nháp: giữ chữ đang gõ khi giao diện vẽ lại.
+  // opts.choices {list, strict}: strict → ô chọn (chỉ trong danh sách); không strict → ô gõ có gợi ý (combo).
+  function textInput(draft, key, id, orig, opts) {
+    opts = opts || {};
+    const val = Object.prototype.hasOwnProperty.call(draft, key) ? draft[key] : orig;
+    const keep = e => { draft[key] = e.target.value; if (opts.oninput) opts.oninput(e); };
+    const ch = opts.multi ? null : opts.choices;
+    if (opts.multi) { const t = h('textarea', { id, rows: 3, oninput: keep, placeholder: opts.placeholder, maxlength: 1000 }); t.value = val; return t; }
+    if (ch && ch.strict) {
+      return h('select', { id, onchange: keep, required: opts.required },
+        h('option', { value: '', text: '— Chọn —', selected: val === '' }),
+        val && !ch.list.includes(val) ? h('option', { value: val, text: val + ' (ngoài danh sách)', selected: true }) : null,
+        ch.list.map(o => h('option', { value: o, text: o, selected: o === val })));
+    }
+    return h('input', { id, type: opts.type || 'text', value: val, oninput: keep, placeholder: opts.placeholder, autocomplete: 'off', inputmode: opts.inputmode, maxlength: opts.max || 1000, required: opts.required,
+      list: ch && ch.list.length ? id + '_dl' : null });
+  }
+  // Danh sách gợi ý đi kèm ô combo (đặt cạnh ô nhập, cùng id + "_dl").
+  const comboList = (id, ch) => ch && !ch.strict && ch.list.length ? h('datalist', { id: id + '_dl' }, ch.list.map(o => h('option', { value: o }))) : null;
+  const comboHint = ch => !ch ? null : ch.strict ? 'Chọn trong danh sách của File Mẫu.' : ch.list.length ? 'Chọn gợi ý hoặc gõ mới.' : null;
+  const fieldBox = (id, label, ctrl, hint, required) => h('div', { class: 'field' },
+    h('label', { for: id }, label, required ? h('span', { class: 'req', 'aria-hidden': 'true', text: ' *' }) : null), ctrl,
+    hint ? h('div', { class: 'small muted', text: hint }) : null);
+  const LINK_HINT = 'Dán link thư mục Google Drive chứa ảnh/video của công trình.';
+
+  // ---------- Ô ngày có lịch bung ra ----------
+  // Ô vẫn gõ tay được (kể cả ghi chữ); bấm vào ô hoặc nút lịch thì bung lịch ngay bên dưới, chọn ngày điền dạng dd/mm/yyyy.
+  const isDateLabel = l => fold(l).startsWith('ngay');
+  const DATE_HINT = 'Bấm vào ô để chọn trên lịch, hoặc gõ dạng dd/mm/yyyy.';
+  // Chuỗi ngày (yyyy-mm-dd hoặc d/m/yyyy) → yyyy-mm-dd; không phải ngày → ''.
+  function parseAnyDate(s) {
+    const t = String(s || '').trim();
+    let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+    if (m) return isoOf(+m[1], +m[2], +m[3]);
+    m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(t);
+    return m ? isoOf(+m[3], +m[2], +m[1]) : '';
+  }
+  function dateBox(input) {
+    let pop = null;
+    if (!input.placeholder) input.placeholder = 'dd/mm/yyyy';
+    input.setAttribute('aria-haspopup', 'dialog'); input.setAttribute('aria-expanded', 'false');
+    const btn = h('button', { type: 'button', class: 'date-pick', 'aria-label': 'Mở lịch chọn ngày', title: 'Chọn trên lịch', onclick: () => pop ? close(true) : open(true) }, ico('calendar'));
+    const box = h('div', { class: 'date-input' }, h('div', { class: 'date-wrap' }, input, btn));
+    const outside = e => { if (!box.contains(e.target)) close(false); };
+    function close(refocus) {
+      if (!pop) return;
+      pop.remove(); pop = null; btn.classList.remove('open'); input.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('pointerdown', outside, true);
+      if (refocus) input.focus();
+    }
+    function set(v) { input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })); close(true); }
+    function draw(y, m, focusSel) {
+      const sel = parseAnyDate(input.value), today = todayIso();
+      const lead = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
+      const move = (n, cls) => { const t = new Date(y, m + n, 1); draw(t.getFullYear(), t.getMonth(), '.' + cls); };
+      const cells = [];
+      for (let i = 0; i < lead; i++) cells.push(h('span'));
+      for (let dd = 1; dd <= days; dd++) {
+        const iso = isoOf(y, m + 1, dd);
+        cells.push(h('button', { type: 'button', class: 'day' + (iso === sel ? ' edge' : '') + (iso === today ? ' today' : ''), 'data-iso': iso,
+          'aria-label': vnDate(iso) + (iso === today ? ' (hôm nay)' : ''), 'aria-pressed': iso === sel ? 'true' : 'false', text: dd, onclick: () => set(vnDate(iso)) }));
+      }
+      const card = h('div', { class: 'card cal cal-pop', role: 'dialog', 'aria-label': 'Chọn ngày' },
+        h('div', { class: 'cal-head' },
+          h('button', { type: 'button', class: 'icon-btn cal-prev', 'aria-label': 'Xem tháng trước', onclick: () => move(-1, 'cal-prev') }, ico('chevLeft')),
+          h('b', { text: 'Tháng ' + (m + 1) + '/' + y }),
+          h('button', { type: 'button', class: 'icon-btn cal-next', 'aria-label': 'Xem tháng sau', onclick: () => move(1, 'cal-next') }, ico('chevron'))),
+        h('div', { class: 'cal-grid' }, ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(t => h('span', { class: 'dow', text: t })), cells),
+        h('div', { class: 'chips', style: 'margin:10px 0 0' },
+          h('button', { type: 'button', class: 'chip', text: 'Hôm nay', onclick: () => set(vnDate(today)) }),
+          input.value.trim() ? h('button', { type: 'button', class: 'chip', text: 'Xóa ngày', onclick: () => set('') }) : null,
+          h('button', { type: 'button', class: 'chip', text: 'Đóng', onclick: () => close(true) })));
+      if (pop) pop.replaceWith(card); else box.append(card);
+      pop = card;
+      if (focusSel) { const f = card.querySelector(focusSel); if (f) f.focus(); }
+    }
+    function open(focusDay) {
+      if (pop || input.matches(':disabled')) return;
+      const ref = (parseAnyDate(input.value) || todayIso()).split('-').map(Number);
+      draw(ref[0], ref[1] - 1, focusDay ? '.day.edge, .day.today' : null);
+      btn.classList.add('open'); input.setAttribute('aria-expanded', 'true');
+      document.addEventListener('pointerdown', outside, true);
+      if (pop.scrollIntoView) pop.scrollIntoView({ block: 'nearest' });
+    }
+    input.addEventListener('click', () => open(false));
+    // Gõ tay ngày hợp lệ khi lịch đang mở → lịch nhảy tới tháng đó.
+    input.addEventListener('input', () => { const iso = pop && parseAnyDate(input.value); if (iso) draw(+iso.slice(0, 4), +iso.slice(5, 7) - 1); });
+    box.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && pop) { e.stopPropagation(); close(true); }
+      else if (e.target === input && e.key === 'ArrowDown' && !pop) { e.preventDefault(); open(true); }
+    });
+    return box;
+  }
+
+  // ---------- Sửa thông tin khách (A5:I10 + link N11) ----------
+  // Khóa trường: "5".."10" (giá trị ở cột C) hoặc "8D", "8G"… khi hàng tách nhiều ô nhãn/giá trị (File Mẫu 12/2026).
+  const infoKey = f => f.key || String(f.row);
+  function infoForm(x) {
+    const det = S.detail, inputs = [];
+    det.draft = det.draft || {};
+    const fields = x.info.map(f => {
+      const key = infoKey(f), id = 'inf' + key, orig = f.input === null || f.input === undefined ? '' : String(f.input);
+      if (f.formula) return fieldBox(id, f.label, h('input', { id, value: f.value, disabled: true }), 'Ô công thức – không sửa từ web.');
+      const ctrl = textInput(det.draft, key, id, orig, { multi: f.multi, required: f.required, choices: f.choices });
+      inputs.push({ key, ctrl, orig, old: f.old, label: f.label, required: f.required });
+      if (!f.multi && isDateLabel(f.label) && ctrl.tagName === 'INPUT') return fieldBox(id, f.label, dateBox(ctrl), DATE_HINT, f.required);
+      return fieldBox(id, f.label, [ctrl, comboList(id, f.choices)], comboHint(f.choices), f.required);
+    });
+    if (x.link && !x.link.formula) {
+      const orig = x.link.input || '';
+      const ctrl = textInput(det.draft, 'link', 'infLink', orig, { type: 'url', inputmode: 'url', placeholder: 'https://drive.google.com/…', max: 2000 });
+      inputs.push({ key: 'link', ctrl, orig, old: x.link.old });
+      fields.push(fieldBox('infLink', 'Link thư mục ảnh/video', ctrl, LINK_HINT));
+    }
+    const save = h('button', { class: 'btn primary', type: 'button', text: det.saving ? 'Đang lưu…' : 'Lưu', disabled: det.saving, onclick: () => {
+      const empty = inputs.find(f => f.required && !f.ctrl.value.trim());
+      if (empty) { empty.ctrl.focus(); toast(empty.label + ' không được để trống.', true); return; }
+      const changes = inputs.filter(f => String(f.ctrl.value) !== f.orig).map(f => ({ key: f.key, label: f.label, old: f.old, value: f.ctrl.value }));
+      submitEdit('editInfo', { id: x.id, changes }, inputs);
+    } });
+    const cancel = h('button', { class: 'btn', type: 'button', text: 'Hủy', disabled: det.saving, onclick: () => { det.editing = null; det.draft = null; renderSheet(); } });
+    return h('div', { class: 'info-edit' }, fields, h('div', { class: 'row form-acts' }, cancel, save),
+      h('p', { class: 'small muted', text: 'Lưu vào "Bảng Số Liệu Gốc" của file khách (Báo giá, Đặt hàng, Biên bản, Tài chính tự lấy theo), rồi cập nhật tên khách trên Bảng Tổng Hợp. Tên file trên Drive không đổi.' }));
+  }
+
+  // ---------- Thêm khách mới ----------
+  function openCreate() {
+    if (!can('staff')) return;
+    S.detail = null;
+    S.create = { form: null, error: '', loading: true, saving: false, draft: {}, mode: 'form', imp: null };
+    showSheet(); loadCreateForm();
+  }
+  async function loadCreateForm() {
+    const cr = S.create; if (!cr) return;
+    cr.loading = true; cr.error = ''; renderSheet();
+    try { const r = await api('newCustomerForm'); if (S.create === cr) cr.form = r.data; }
+    catch (e) { if (S.create === cr) cr.error = e.message; }
+    finally { if (S.create === cr) { cr.loading = false; renderSheet(); } }
+  }
+  const autoFileName = dr => [dr['5'], dr['6']].map(s => String(s || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' - ');
+  function renderCreate() {
+    const cr = S.create, fm = cr.form;
+    const bar = h('div', { class: 'bar' },
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Đóng biểu mẫu thêm khách', title: 'Quay lại', onclick: requestClose }, ico('back')),
+      h('div', { class: 't', text: 'Thêm khách mới' }));
+    const body = h('div', { class: 'inner' });
+    if (cr.loading && !fm) body.append(h('div', { 'aria-busy': 'true' }, h('span', { class: 'sr-only', text: 'Đang đọc File Mẫu…' }), h('div', { class: 'sk', style: 'height:420px' })));
+    if (cr.error) body.append(note('err', cr.error), h('button', { class: 'btn sm', type: 'button', style: 'margin-bottom:12px', text: 'Thử lại', onclick: loadCreateForm }));
+    if (fm) body.append(h('div', { class: 'seg two', role: 'tablist', 'aria-label': 'Cách thêm khách', style: 'margin-bottom:14px' },
+      [['form', 'Nhập thông tin', 'Tạo file mới từ File Mẫu'], ['link', 'Dán link file', 'File đã nhập sẵn trên Sheets']].map(([k, t, sub]) =>
+        h('button', { type: 'button', role: 'tab', 'aria-selected': cr.mode === k ? 'true' : 'false', class: cr.mode === k ? 'on' : '', disabled: cr.saving,
+          onclick: () => { if (cr.mode !== k) { cr.mode = k; renderSheet(); } } }, h('span', { text: t }), h('span', { class: 'seg-sub', text: sub })))));
+    if (fm && cr.mode === 'link') body.append(...renderImport(cr, fm));
+    else if (fm) {
+      let fileInput = null;
+      const syncName = () => { if (fileInput) fileInput.placeholder = autoFileName(cr.draft) || 'Tự đặt theo Tên khách - Địa chỉ'; };
+      const fields = fm.fields.map(f => {
+        const key = infoKey(f), id = 'new' + key;
+        const ctrl = textInput(cr.draft, key, id, '', { multi: f.multi, required: f.required, choices: f.choices, oninput: key === '5' || key === '6' ? syncName : null });
+        if (!f.multi && isDateLabel(f.label) && ctrl.tagName === 'INPUT') return fieldBox(id, f.label, dateBox(ctrl), DATE_HINT, f.required);
+        return fieldBox(id, f.label, [ctrl, comboList(id, f.choices)], comboHint(f.choices), f.required);
+      });
+      if (fm.hasLink) fields.push(fieldBox('newLink', 'Link thư mục ảnh/video',
+        textInput(cr.draft, 'link', 'newLink', '', { type: 'url', inputmode: 'url', placeholder: 'https://drive.google.com/…', max: 2000 }), LINK_HINT + ' Có thể thêm sau.'));
+      fileInput = textInput(cr.draft, 'fileName', 'newFile', '', { max: 200 });
+      syncName();
+      const save = h('button', { class: 'btn primary', type: 'button', disabled: cr.saving, onclick: () => submitCreate(false) },
+        cr.saving ? 'Đang tạo… (khoảng 20–40 giây)' : [ico('plus'), 'Tạo khách']);
+      const cancel = h('button', { class: 'btn', type: 'button', text: 'Hủy', disabled: cr.saving, onclick: requestClose });
+      body.append(
+        h('h2', { text: 'Thông tin khách' }),
+        h('div', { class: 'card' }, h('fieldset', { class: 'plain', disabled: cr.saving }, fields)),
+        h('h2', { text: 'File trên Drive' }),
+        h('div', { class: 'card' },
+          h('fieldset', { class: 'plain', disabled: cr.saving }, fieldBox('newFile', 'Tên file', fileInput, 'Để trống thì dùng "Tên khách - Địa chỉ".')),
+          h('dl', { class: 'kv small' }, h('dt', { text: 'Thư mục' }), h('dd', { text: fm.folder }), h('dt', { text: 'Sao chép từ' }), h('dd', { text: fm.template }))),
+        note('info', 'Hệ thống sao chép File Mẫu vào Thư mục chung, điền thông tin trên, rồi thêm khách vào Bảng Tổng Hợp. File mới thuộc tài khoản Drive của bạn. Dữ liệu các bước nhập ở màn hình chi tiết ngay sau khi tạo.'),
+        h('div', { class: 'row form-acts' }, cancel, save));
+    }
+    $sheet.replaceChildren(bar, body);
+  }
+  async function submitCreate(allowDuplicate) {
+    const cr = S.create; if (!cr || !cr.form || cr.saving) return;
+    const info = {};
+    cr.form.fields.forEach(f => { info[infoKey(f)] = String(cr.draft[infoKey(f)] || ''); });
+    const missing = cr.form.fields.find(f => f.required && !info[infoKey(f)].trim());
+    if (missing) { toast(missing.label + ' không được để trống.', true); const el = document.getElementById('new' + infoKey(missing)); if (el) el.focus(); return; }
+    if (!allowDuplicate && S.dash) {
+      const nm = fold(info['5']);
+      const same = nm ? S.dash.customers.filter(c => fold(String(c.name || '').split(' - ')[0]) === nm) : [];
+      if (same.length) {
+        if (!(await ask('Có thể trùng khách', 'Đã có khách:\n' + same.slice(0, 5).map(c => '• ' + c.name).join('\n') + '\n\nVẫn tạo thêm một khách mới?', { ok: 'Vẫn tạo' }))) return;
+        if (S.create !== cr) return;
+        allowDuplicate = true;
+      }
+    }
+    cr.saving = true; renderSheet();
+    try {
+      const r = await api('createCustomer', { info, link: cr.draft.link || '', fileName: cr.draft.fileName || '', allowDuplicate: !!allowDuplicate });
+      toast(r.message);
+      cr.saving = false;
+      await loadDash(true);
+      if (S.create === cr && r.data && r.data.id) openCustomer(r.data.id);
+    } catch (e) {
+      cr.saving = false;
+      if (S.create !== cr) { toast(e.message, true); return; }
+      renderSheet();
+      if (e.duplicate) {
+        if (await ask('Trùng tên file', e.message + '\n\nVẫn tạo file mới cùng tên?', { ok: 'Vẫn tạo' })) submitCreate(true);
+        return;
+      }
+      toast(e.message, true);
+    }
+  }
+
+  // ---------- Thêm khách bằng link file có sẵn ----------
+  // cr.imp = {url, data, error, checking}: data là kết quả kiểm tra của đúng link url (đổi link → phải kiểm tra lại).
+  function renderImport(cr, fm) {
+    const imp = cr.imp || (cr.imp = { url: '', data: null, error: '', checking: false });
+    const busy = cr.saving || imp.checking;
+    const url = h('input', { id: 'impUrl', type: 'url', inputmode: 'url', autocomplete: 'off', maxlength: 2000, value: cr.draft.importUrl || '',
+      placeholder: 'https://docs.google.com/spreadsheets/d/…',
+      oninput: e => { cr.draft.importUrl = e.target.value; if (imp.data || imp.error) { imp.data = null; imp.error = ''; renderSheet(); const el = document.getElementById('impUrl'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } } },
+      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); checkImport(); } } });
+    const check = h('button', { class: 'btn', type: 'button', disabled: busy, onclick: checkImport }, imp.checking ? 'Đang kiểm tra…' : [ico('search'), 'Kiểm tra file']);
+    const out = [
+      note('info', 'Cách làm: (1) mở File Mẫu → Tệp → Tạo bản sao; (2) nhập thông tin khách (và các bước nếu có) trên bản sao; (3) dán link bản sao vào đây, bấm Kiểm tra rồi Thêm.'),
+      h('h2', { text: 'File khách có sẵn' }),
+      h('div', { class: 'card' },
+        h('fieldset', { class: 'plain', disabled: busy }, fieldBox('impUrl', 'Link file khách', url, 'Link Google Trang tính, có quyền chỉnh sửa. File Excel cần lưu thành Google Trang tính trước.', true)),
+        h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, check,
+          fm.templateUrl ? h('a', { class: 'btn', href: fm.templateUrl, target: '_blank', rel: 'noopener' }, ico('external'), 'Mở File Mẫu') : null))
+    ];
+    if (imp.error) out.push(note('err', imp.error));
+    const x = imp.data;
+    if (x) {
+      const kv = [['Tên khách', x.name]].concat(x.info.filter(r => fold(r.label) !== 'ten khach hang').map(r => [r.label, r.value]));
+      kv.push(['Tên file', x.rename && x.rename !== x.fileName ? x.fileName + ' → ' + x.rename : x.fileName]);
+      if (!x.registered) kv.push(['Thư mục', x.inFolder ? 'Đã ở Thư mục chung "' + x.folder + '"' : 'Sẽ chuyển vào Thư mục chung "' + x.folder + '"']);
+      out.push(h('h2', { text: 'Kiểm tra file' }),
+        h('div', { class: 'card' },
+          x.registered ? note('warn', 'File này đã là khách trên Bảng Tổng Hợp.') : null,
+          h('dl', { class: 'kv' }, kv.map(([k, v]) => [h('dt', { text: k }), h('dd', { class: /\n/.test(v) ? 'pre' : null, text: v })])),
+          h('div', { class: 'row', style: 'gap:8px;margin-top:10px;flex-wrap:wrap' },
+            h('a', { class: 'btn sm', href: x.url, target: '_blank', rel: 'noopener' }, ico('external'), 'Mở file'),
+            x.registered ? h('button', { class: 'btn sm', type: 'button', onclick: () => openCustomer(x.id) }, 'Mở khách trên app') : null)));
+    }
+    const ready = x && !x.registered && !busy;
+    const save = h('button', { id: 'impSave', class: 'btn primary', type: 'button', disabled: !ready, onclick: submitImport },
+      cr.saving ? 'Đang thêm… (khoảng 10–30 giây)' : [ico('plus'), 'Thêm vào Bảng Tổng Hợp']);
+    const cancel = h('button', { class: 'btn', type: 'button', text: 'Hủy', disabled: cr.saving, onclick: requestClose });
+    out.push(h('div', { class: 'row form-acts' }, cancel, save),
+      h('p', { class: 'small muted', text: 'Hệ thống chỉ ghi File ID (ô N12) và sửa phần Tài chính nếu thiếu, không đổi dữ liệu khách. Tên file dạng "Bản sao của …" được đổi thành "Tên khách - Địa chỉ".' }));
+    return out;
+  }
+  async function checkImport() {
+    const cr = S.create; if (!cr || !cr.imp || cr.imp.checking || cr.saving) return;
+    const imp = cr.imp, url = String(cr.draft.importUrl || '').trim();
+    if (!url) { toast('Dán link file khách trước.', true); const el = document.getElementById('impUrl'); if (el) el.focus(); return; }
+    imp.checking = true; imp.error = ''; imp.data = null; renderSheet();
+    try { const r = await api('importPreview', { url }); if (S.create === cr) imp.data = Object.assign(r.data, { link: url }); }
+    catch (e) { if (S.create === cr) imp.error = e.message; }
+    finally {
+      if (S.create !== cr) return;
+      imp.checking = false; renderSheet();
+      const el = document.getElementById(imp.data && !imp.data.registered ? 'impSave' : 'impUrl'); if (el) el.focus();
+    }
+  }
+  async function submitImport() {
+    const cr = S.create; if (!cr || !cr.imp || !cr.imp.data || cr.saving) return;
+    const x = cr.imp.data;
+    if (S.dash) {
+      const nm = fold(String(x.name || '').split(' - ')[0]);
+      const same = nm ? S.dash.customers.filter(c => fold(String(c.name || '').split(' - ')[0]) === nm) : [];
+      if (same.length && !(await ask('Có thể trùng khách', 'Đã có khách:\n' + same.slice(0, 5).map(c => '• ' + c.name).join('\n') + '\n\nVẫn thêm file này thành một khách mới?', { ok: 'Vẫn thêm' }))) return;
+      if (S.create !== cr || cr.imp.data !== x) return;
+    }
+    cr.saving = true; renderSheet();
+    try {
+      const r = await api('importCustomer', { url: x.link });
+      toast(r.message);
+      cr.saving = false;
+      await loadDash(true);
+      if (S.create === cr && r.data && r.data.id) openCustomer(r.data.id);
+    } catch (e) {
+      cr.saving = false;
+      if (S.create === cr) renderSheet();
+      toast(e.message, true);
+    }
+  }
+
+  // ---------- Lệnh ----------
+  const CMDS = [
+    { group: 'Đồng bộ dữ liệu', items: [
+      { a: 'sync', label: 'Đồng bộ toàn bộ dữ liệu', role: 'staff', desc: 'Đọc lại mọi file khách và cập nhật Bảng Tổng Hợp.' },
+      { a: 'scan', label: 'Quét khách hàng mới', role: 'staff', desc: 'Tìm file khách mới trong thư mục chung.' } ] },
+    { group: 'Hiển thị trên Bảng Tổng Hợp', items: [
+      { a: 'collapse', label: 'Thu gọn tất cả nhóm khách', role: 'admin' },
+      { a: 'expand', label: 'Mở rộng tất cả nhóm khách', role: 'admin' },
+      { a: 'hidePaid', label: 'Ẩn khách đã tất toán', role: 'admin' },
+      { a: 'showPaid', label: 'Hiện khách đã tất toán', role: 'admin' } ] },
+    { group: 'Đồng bộ tự động', items: [
+      { a: 'autoOn', label: 'Bật đồng bộ tự động 5 phút', role: 'admin', desc: 'Trigger được tạo dưới tài khoản của bạn.' },
+      { a: 'autoOff', label: 'Tắt đồng bộ tự động', role: 'admin' },
+      { a: 'autoTakeover', label: 'Nhận đồng bộ tự động về tài khoản này', role: 'admin', desc: 'Dùng khi bàn giao, hoặc khi người đã bật đồng bộ tự động không còn quyền. Trigger cũ của tài khoản khác ngừng có tác dụng.',
+        confirm: 'Chuyển đồng bộ tự động 5 phút sang chạy dưới tài khoản của bạn (' + (BOOT.email || '') + '). Tài khoản này phải có quyền Sửa Bảng Tổng Hợp và Thư mục chung. Tiếp tục?' } ] },
+    { group: 'Điều khiển điện thoại (sheet "Thao tác điện thoại")', items: [
+      { a: 'phoneInstall', label: 'Cài đặt điều khiển điện thoại', role: 'admin', desc: 'Lệnh trên sheet điện thoại sẽ chạy dưới tài khoản của bạn.' },
+      { a: 'phoneRemove', label: 'Gỡ điều khiển điện thoại', role: 'admin', desc: 'Dùng khi bàn giao: gỡ xong, người nhận chạy Cài đặt bằng tài khoản của họ.',
+        confirm: 'Gỡ điều khiển điện thoại. Sheet "Thao tác điện thoại" sẽ không nhận lệnh cho tới khi có người chạy Cài đặt lại. Tiếp tục?' } ] },
+    // Khu nguy hiểm: các lệnh SỬA nhiều file khách cùng lúc – tách riêng, viền cảnh báo, nút đỏ, luôn hỏi lại trước khi chạy.
+    { group: 'Bảo trì – sửa hàng loạt file', danger: true,
+      intro: 'Các lệnh dưới đây sửa trực tiếp File Mẫu và nhiều file khách cùng lúc, không hoàn tác được bằng Web App. Chỉ chạy khi biết rõ cần sửa gì.',
+      items: [
+      { a: 'upgradeScan', label: 'Nâng cấp & Quét khách hàng cũ', role: 'admin', desc: 'Sửa cấu trúc các file khách chưa đạt chuẩn theo File Mẫu, rồi quét lại thư mục.', confirm: 'Nâng cấp cấu trúc các file khách chưa đạt chuẩn theo File Mẫu, rồi quét lại toàn bộ thư mục. Tiếp tục?' },
+      { a: 'dropdown', label: 'Đồng bộ Dropdown quy trình', role: 'admin', desc: 'Chép danh sách chọn (hàng 7–8) từ File Mẫu sang mọi file khách.', confirm: 'Chép danh sách chọn (hàng 7–8) từ File Mẫu sang mọi file khách. Tiếp tục?' },
+      { a: 'repairFinance', label: 'Chuẩn hóa tài chính File Mẫu và khách', role: 'admin', desc: 'Ghi lại công thức tài chính trên File Mẫu và mọi file khách.', confirm: 'Sửa lại công thức tài chính trên File Mẫu và mọi file khách. Tiếp tục?' },
+      { a: 'checkStructure', label: 'Kiểm tra file lệch cấu trúc', role: 'admin', desc: 'Xóa dấu lỗi của các file đã có cấu trúc khớp File Mẫu.', confirm: 'Bạn đã kiểm tra dữ liệu từng bước ở các file từng lỗi? Chỉ xóa dấu lỗi của file có cấu trúc khớp.' } ] }
+  ];
+  async function runCmd(a, label, payload, after) {
+    if (S.running) { toast('Đang chạy "' + S.running + '". Chờ xong rồi chạy lệnh khác.', true); return null; }
+    S.running = label; render();
+    const entry = { time: new Date().toISOString(), label, ok: false, msg: '', resume: null };
+    try {
+      const r = await api(a, payload);
+      entry.ok = true; entry.msg = r.message;
+      if (r.continuation) entry.resume = { a, label, payload };
+      if (S.dash && r.status) S.dash.status = r.status;
+      toast(r.continuation ? 'Đã xử lý một phần – bấm "Chạy tiếp".' : 'Xong: ' + label);
+      if (after) after(r);
+      loadDash(true);
+      return r;
+    } catch (e) {
+      entry.msg = e.message; toast(e.message, true);
+      return null;
+    } finally {
+      S.log.unshift(entry); S.log = S.log.slice(0, 20);
+      S.running = ''; render();
+    }
+  }
+  function cmdButton(c, danger) {
+    const running = S.running === c.label;
+    return h('div', null,
+      h('button', { class: 'btn block' + (c.a === 'sync' ? ' primary' : danger ? ' danger' : ''), type: 'button', disabled: !!S.running, text: running ? 'Đang chạy… (có thể vài phút)' : c.label,
+        onclick: async () => {
+          if (c.confirm && !(await ask(c.label, c.confirm, danger ? { danger: true, ok: 'Chạy lệnh' } : null))) return;
+          runCmd(c.a, c.label);
+        } }),
+      c.desc ? h('div', { class: 'small muted', style: 'margin:4px 2px 0', text: c.desc }) : null);
+  }
+  function logCard() {
+    if (!S.log.length) return null;
+    return h('div', { class: 'card' }, h('h3', { text: 'Kết quả gần đây' }),
+      S.log.map(e => h('div', { class: 'log-item' + (e.ok ? '' : ' err') },
+        h('div', { class: 'small muted', text: fmtTime(e.time) + ' · ' + e.label }),
+        h('div', { class: 'log', text: (e.ok ? '' : 'Lỗi: ') + e.msg }),
+        e.resume ? h('button', { class: 'btn primary sm', style: 'margin-top:8px', type: 'button', disabled: !!S.running, text: 'Chạy tiếp phần còn lại',
+          onclick: () => { const r = e.resume; e.resume = null; runCmd(r.a, r.label + ' (tiếp)', r.payload); } }) : null)));
+  }
+  function viewCommands() {
+    return h('div', null,
+      S.dash ? statusCard(S.dash.status) : null,
+      logCard(),
+      CMDS.map(g => {
+        const items = g.items.filter(c => can(c.role));
+        if (!items.length) return null;
+        if (!g.danger) return [h('h2', { text: g.group }), h('div', { class: 'card' }, h('div', { class: 'btns' }, items.map(c => cmdButton(c))))];
+        return [h('h2', { class: 'danger-h' }, h('span', null, ico('alert'), g.group)),
+          h('div', { class: 'card danger-zone', role: 'group', 'aria-label': g.group },
+            h('p', { class: 'small danger-intro', text: g.intro }),
+            h('div', { class: 'btns' }, items.map(c => cmdButton(c, true))))];
+      }),
+      h('p', { class: 'small muted', text: 'Lệnh chạy chung khóa với menu, sheet "Thao tác điện thoại" và đồng bộ 5 phút: nếu hệ thống đang bận, thử lại sau ít phút.' }));
+  }
+
+  // ---------- Cài đặt (quản trị) ----------
+  async function loadUsers() {
+    try { const r = await api('users'); S.users = r.data; } catch (e) { S.users = []; toast(e.message, true); }
+    if (inSettings()) render();
+  }
+  // Tên có thể gắn cho người dùng: danh sách thợ ở Cài đặt (kể cả Kế Toán) + tên gặp trong dữ liệu + tên đang gắn.
+  function userWorkerNames(cur) {
+    const out = [], seen = new Set(), put = n => { n = String(n || '').trim(); const k = fold(n); if (k && !seen.has(k)) { seen.add(k); out.push(n); } };
+    const d = S.dash; if (d) { (d.workers || []).forEach(put); workerList(d).forEach(x => put(x.name)); }
+    put(cur);
+    return out;
+  }
+  function usersCard() {
+    const email = h('input', { class: 'search', type: 'email', placeholder: 'email@gmail.com', autocomplete: 'off' });
+    const role = h('select', { class: 'sort' }, ['staff', 'viewer', 'admin'].map(r => h('option', { value: r, text: ROLE_LABEL[r] })));
+    const add = h('button', { class: 'btn primary', type: 'button', text: 'Thêm', disabled: !!S.running, onclick: () => {
+      if (!email.value.trim()) { email.focus(); return; }
+      runCmd('saveUser', 'Thêm người dùng', { email: email.value, role: role.value }, () => loadUsers());
+    } });
+    return h('div', { class: 'card' },
+      h('h3', { text: 'Người dùng Web App' }),
+      h('p', { class: 'small muted', text: 'Ô chọn thợ: gắn tên thợ cho email để người đó có mục "Việc của tôi" ở tab Công việc. Xem: chỉ xem dữ liệu. Nhân viên: xem, đồng bộ, quét khách mới, thêm khách mới, sửa thông tin khách và dữ liệu bước. Quản trị: tất cả. Nhân viên/Quản trị cần quyền SỬA Bảng Tổng Hợp và thư mục khách trên Drive (thêm khách mới cần quyền Xem File Mẫu); người Xem chỉ cần quyền xem.' }),
+      S.users === null ? h('div', { class: 'small muted', text: 'Đang tải…' }) :
+        S.users.map(u => h('div', { class: 'user-row' },
+          h('span', { class: 'e', text: u.email + (u.email === BOOT.email ? ' (bạn)' : '') }),
+          h('select', { 'aria-label': 'Vai trò ' + u.email, disabled: !!S.running, onchange: e => runCmd('saveUser', 'Đổi quyền ' + u.email, { email: u.email, role: e.target.value }, () => loadUsers()) },
+            ['viewer', 'staff', 'admin'].map(r => h('option', { value: r, text: ROLE_LABEL[r], selected: u.role === r }))),
+          h('select', { class: 'u-worker', 'aria-label': 'Thợ của ' + u.email, title: 'Gắn tên thợ cho "Việc của tôi" ở tab Công việc', disabled: !!S.running,
+            onchange: e => { const v = e.target.value; runCmd('saveUserWorker', 'Gắn thợ ' + u.email, { email: u.email, worker: v }, () => { if (u.email === BOOT.email) { BOOT.worker = v; if (!v && S.work && S.work.worker === ME) S.work.worker = ''; } loadUsers(); }); } },
+            h('option', { value: '', text: 'Chưa gắn thợ', selected: !u.worker }),
+            userWorkerNames(u.worker).map(n => h('option', { value: n, text: n, selected: !!u.worker && fold(n) === fold(u.worker) }))),
+          h('button', { class: 'btn danger', type: 'button', text: 'Gỡ', disabled: !!S.running, onclick: async () => {
+            if (await ask('Gỡ quyền', 'Gỡ quyền Web App của ' + u.email + '?', { danger: true, ok: 'Gỡ' })) runCmd('removeUser', 'Gỡ ' + u.email, { email: u.email }, () => loadUsers());
+          } }))),
+      h('div', { class: 'row', style: 'margin-top:10px' }, email, role, add));
+  }
+  // Danh sách thợ / người phụ trách: đọc từ ô chọn hàng 7 của File Mẫu; lưu thì ghi File Mẫu rồi chép sang mọi file khách.
+  async function loadWorkers() {
+    S.workers = { loading: true };
+    if (inSettings()) render();
+    try { const r = await api('workers'); S.workers = { data: r.data, draft: r.data.list.slice() }; }
+    catch (e) { S.workers = { error: e.message }; }
+    if (inSettings()) render();
+  }
+  function workersCard() {
+    const W = S.workers, title = h('h3', { text: 'Danh sách thợ / người phụ trách' });
+    if (!W || W.loading) return h('div', { class: 'card' }, title, h('div', { class: 'small muted', text: 'Đang đọc File Mẫu…' }));
+    if (W.error) return h('div', { class: 'card' }, title, note('err', W.error), h('button', { class: 'btn sm', type: 'button', text: 'Thử lại', onclick: loadWorkers }));
+    const x = W.data, dr = W.draft;
+    const dirty = dr.join('\n') !== x.list.join('\n') || !x.same;
+    const name = h('input', { id: 'wkName', class: 'search', placeholder: 'Tên thợ mới', autocomplete: 'off', maxlength: 40, value: W.name || '',
+      oninput: e => { W.name = e.target.value; },
+      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); add.click(); } } });
+    const add = h('button', { class: 'btn', type: 'button', disabled: !!S.running, onclick: () => {
+      const v = name.value.replace(/\s+/g, ' ').trim();
+      if (!v) { name.focus(); return; }
+      if (/[,;\/+&]/.test(v)) { toast('Mỗi lần thêm một tên; không dùng , ; / + &', true); name.focus(); return; }
+      if (dr.some(o => fold(o) === fold(v))) { toast('Đã có "' + v + '" trong danh sách.', true); name.focus(); return; }
+      dr.push(v); W.name = ''; render(); const el = document.getElementById('wkName'); if (el) el.focus();
+    } }, ico('plus'), 'Thêm');
+    const move = (i, k) => { const t = dr[i]; dr[i] = dr[i + k]; dr[i + k] = t; render(); };
+    const rows = dr.map((n, i) => h('div', { class: 'user-row' },
+      h('span', { class: 'e', text: n + (NOT_WORKERS.includes(fold(n)) ? ' (không hiện ở lọc thợ)' : '') + (x.list.includes(n) ? '' : ' · mới') }),
+      h('button', { class: 'btn sm', type: 'button', 'aria-label': 'Đưa ' + n + ' lên', disabled: !i || !!S.running, onclick: () => move(i, -1), text: '↑' }),
+      h('button', { class: 'btn sm danger', type: 'button', text: 'Gỡ', 'aria-label': 'Gỡ ' + n, disabled: !!S.running, onclick: () => { dr.splice(i, 1); render(); } })));
+    const removed = x.list.filter(n => !dr.includes(n));
+    const save = h('button', { class: 'btn primary', type: 'button', disabled: !!S.running || !dirty || !dr.length, onclick: async () => {
+      const msg = 'Ghi danh sách mới vào File Mẫu và chép ô chọn "Người phụ trách" sang ' + x.files + ' file khách. Có thể mất vài phút.'
+        + (removed.length ? '\n\nGỡ: ' + removed.join(', ') + '. Các bước đã chọn những tên này vẫn giữ nguyên giá trị.' : '');
+      if (!(await ask('Lưu danh sách thợ', msg, { ok: 'Lưu & cập nhật' }))) return;
+      const r = await runCmd('saveWorkers', 'Lưu danh sách thợ', { list: dr.slice(), old: x.list.slice() });
+      // Thành công hoặc xung đột: đọc lại từ File Mẫu. Lỗi khác (đang bận…): giữ bản nháp để thử lại.
+      if (r || (S.log[0] && /^XUNG ĐỘT/.test(S.log[0].msg))) loadWorkers();
+    } }, S.running === 'Lưu danh sách thợ' ? 'Đang lưu… (có thể vài phút)' : 'Lưu & cập nhật mọi file');
+    return h('div', { class: 'card' }, title,
+      h('p', { class: 'small muted', text: 'Đây là danh sách ô chọn "Người phụ trách" ở File Mẫu (' + x.template + '). Lưu sẽ cập nhật File Mẫu và mọi file khách; tab Công việc và Bảng TH dùng danh sách này để lọc thợ.' }),
+      x.same ? null : note('warn', 'Các bước trên File Mẫu đang có danh sách khác nhau; lưu sẽ đưa tất cả về danh sách dưới đây.'),
+      rows.length ? rows : h('p', { class: 'small muted', text: 'Danh sách trống.' }),
+      h('div', { class: 'row', style: 'margin-top:10px' }, name, add),
+      h('div', { class: 'row form-acts', style: 'margin-top:12px' },
+        dirty ? h('button', { class: 'btn', type: 'button', text: 'Hoàn tác', disabled: !!S.running, onclick: () => { W.draft = x.list.slice(); render(); } }) : null, save));
+  }
+  function sourceCard() {
+    const folder = h('input', { id: 'srcFolder', placeholder: 'Link hoặc ID thư mục khách hàng chung' });
+    const tpl = h('input', { id: 'srcTpl', placeholder: 'Link hoặc ID File Mẫu chuẩn' });
+    return h('div', { class: 'card' }, h('h3', { text: 'Thư mục chung & File Mẫu' }),
+      h('div', { class: 'field' }, h('label', { for: 'srcFolder', text: 'Thư mục khách hàng chung' }), folder),
+      h('div', { class: 'field' }, h('label', { for: 'srcTpl', text: 'File Mẫu chuẩn' }), tpl),
+      h('button', { class: 'btn primary', type: 'button', text: 'Lưu cấu hình', disabled: !!S.running, onclick: async () => {
+        if (!folder.value.trim() || !tpl.value.trim()) { toast('Nhập đủ thư mục và File Mẫu.', true); return; }
+        if (await ask('Lưu cấu hình nguồn', 'Đổi Thư mục chung và File Mẫu. Hệ thống sẽ kiểm tra File Mẫu khớp số bước trước khi lưu.')) runCmd('setSource', 'Thiết lập nguồn Drive', { folder: folder.value, template: tpl.value });
+      } }));
+  }
+  function stepsCard() {
+    const d = S.dash;
+    if (!d) return h('div', { class: 'card' }, h('h3', { text: 'Thêm / bớt bước' }), h('div', { class: 'small muted', text: 'Đang tải dữ liệu…' }));
+    const pos = h('input', { id: 'addPos', type: 'number', min: 1, max: d.n + 1, value: d.n + 1 });
+    const desc = h('input', { id: 'addDesc', placeholder: 'Mô tả bước mới' });
+    const del = h('select', { id: 'delPos' }, d.steps.map((s, i) => h('option', { value: i + 1, text: 'Bước ' + (i + 1) + ': ' + s })));
+    return h('div', { class: 'card' }, h('h3', { text: 'Thêm / bớt bước quy trình (' + d.n + ' bước)' }),
+      h('p', { class: 'small muted', text: 'Thay đổi Bảng Tổng Hợp, File Mẫu và mọi file khách. Nên sao lưu trước.' }),
+      h('div', { class: 'row' },
+        h('div', { class: 'field', style: 'flex:0 1 110px' }, h('label', { for: 'addPos', text: 'Vị trí' }), pos),
+        h('div', { class: 'field' }, h('label', { for: 'addDesc', text: 'Mô tả' }), desc)),
+      h('button', { class: 'btn', type: 'button', text: 'Thêm bước', disabled: !!S.running, onclick: async () => {
+        const p = Number(pos.value);
+        if (!Number.isInteger(p) || p < 1 || p > d.n + 1) { toast('Vị trí từ 1 đến ' + (d.n + 1) + '.', true); return; }
+        if (!desc.value.trim()) { toast('Nhập mô tả bước.', true); return; }
+        if (await ask('Thêm Bước ' + p, 'Chèn bước "' + desc.value.trim() + '" vào vị trí ' + p + ' trên mọi file. Tiếp tục?')) runCmd('addStep', 'Thêm bước ' + p, { pos: p, desc: desc.value, signature: d.signature });
+      } }),
+      h('div', { class: 'field', style: 'margin-top:14px' }, h('label', { for: 'delPos', text: 'Bớt bước' }), del),
+      h('button', { class: 'btn danger', type: 'button', text: 'Xóa bước đã chọn', disabled: !!S.running || d.n <= 1, onclick: async () => {
+        const p = Number(del.value);
+        if (await ask('XÓA Bước ' + p, 'Dữ liệu bước này sẽ mất ở Bảng Tổng Hợp, File Mẫu và mọi file khách. Hãy sao lưu trước khi đồng ý.', { danger: true, expect: 'XOA ' + p, ok: 'Xóa bước' }))
+          runCmd('removeStep', 'Xóa bước ' + p, { pos: p, confirm: 'XOA ' + p, signature: d.signature });
+      } }));
+  }
+  function trashCard() {
+    const t = S.trash;
+    const check = h('button', { class: 'btn', type: 'button', text: 'Kiểm tra file trong thùng rác', disabled: !!S.running, onclick: async () => {
+      try { const r = await api('trashPreview'); S.trash = r.data; } catch (e) { toast(e.message, true); }
+      render();
+    } });
+    let body = null;
+    if (t && t.pending) {
+      body = h('div', { style: 'margin-top:12px' }, note('warn', 'Có giao dịch loại khách chưa hoàn tất (' + t.id + ', giai đoạn ' + (t.stage || '?') + ').'),
+        h('button', { class: 'btn primary', type: 'button', text: 'Kiểm tra & phục hồi giao dịch', disabled: !!S.running, onclick: async () => {
+          if (await ask('Phục hồi giao dịch', 'Tiếp tục kiểm tra và hoàn tất giao dịch loại khách đã xác nhận trước đó?')) runCmd('trashConfirm', 'Phục hồi giao dịch loại khách', {}, () => { S.trash = null; });
+        } }));
+    } else if (t) {
+      body = h('div', null,
+        t.list.length ? h('ul', { class: 'small' }, t.list.map(x => h('li', { text: x.name + ' (' + x.id + ')' }))) : h('p', { class: 'small muted', text: 'Không có file đã xác minh nằm trong thùng rác.' }),
+        t.errors.length ? note('warn', 'Giữ đăng ký: ' + t.errors.join('; ')) : null,
+        t.list.length ? h('button', { class: 'btn danger', type: 'button', text: 'Lưu lịch sử & loại ' + t.list.length + ' khách', disabled: !!S.running, onclick: async () => {
+          if (await ask('Lưu lịch sử & loại khách', t.list.map(x => x.name).join('\n') + '\n\nChỉ loại sau khi lưu lịch sử thành công.', { danger: true, ok: 'Lưu & loại' }))
+            runCmd('trashConfirm', 'Loại khách đã xóa', { token: t.token }, () => { S.trash = null; });
+        } }) : null);
+    }
+    return h('div', { class: 'card' }, h('h3', { text: 'Loại bỏ & lưu lịch sử khách đã xóa' }),
+      h('p', { class: 'small muted', text: 'Chỉ xử lý file khách đã nằm trong thùng rác Drive. Khối 5 hàng được lưu sang sheet lịch sử trước khi xóa khỏi Bảng Tổng Hợp.' }), check, body);
+  }
+  function diagCard(dg) {
+    return h('div', { class: 'card' }, h('h3', { text: 'Chẩn đoán môi trường' }),
+      h('table', { class: 'tbl' }, Object.keys(dg).map(k => h('tr', null, h('th', { text: k }), h('td', { text: String(dg[k]) })))));
+  }
+  // Hệ thống = Lệnh (nhân viên trở lên) + Cài đặt (quản trị). Nhân viên chỉ thấy Lệnh, không có thanh tab con.
+  function viewSystem() {
+    if (!can('admin')) return viewCommands();
+    const sub = S.sys === 'set' ? 'set' : 'cmd';
+    const tabs = h('div', { class: 'seg sys-tabs', role: 'tablist', 'aria-label': 'Hệ thống' }, [['cmd', 'Lệnh', 'commands'], ['set', 'Cài đặt', 'settings']].map(([k, t, i]) =>
+      h('button', { type: 'button', role: 'tab', id: 'sys-' + k, 'aria-selected': sub === k ? 'true' : 'false', 'aria-controls': 'sys-panel', class: sub === k ? 'on' : '',
+        onclick: () => { if (sub !== k) go('system', k); } }, ico(i), h('span', { text: t }))));
+    return h('div', null, tabs, h('div', { id: 'sys-panel', role: 'tabpanel', 'aria-labelledby': 'sys-' + sub }, sub === 'set' ? viewSettings() : viewCommands()));
+  }
+  function viewSettings() {
+    return h('div', null,
+      usersCard(), workersCard(), window.TTX ? TTX.telegramCard() : null, sourceCard(), stepsCard(), trashCard(),
+      S.diag ? diagCard(S.diag) : h('div', { class: 'card' }, h('h3', { text: 'Chẩn đoán môi trường' }),
+        h('button', { class: 'btn', type: 'button', text: 'Chạy chẩn đoán', onclick: async () => { try { const r = await api('diag'); S.diag = r.data; } catch (e) { toast(e.message, true); } render(); } })),
+      logCard());
+  }
+
+  // Tiện ích dùng chung cho module XuatFile.html (nạp sau file này).
+  window.TT = { S, h, ico, note, api, toast, ask, can, fold, render, renderSheet };
+
+  // ---------- Khởi động ----------
+  $refresh.addEventListener('click', () => { loadDash(); if (S.detail && !S.detail.saving) loadCustomer(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && (S.detail || S.create) && !document.querySelector('.modal')) requestClose(); });
+  $scrim.addEventListener('click', requestClose);
+  if (BOOT.role && $who) { $who.replaceChildren(ico('user'), h('span', { class: 'who-mail', text: (BOOT.email || '') + ' · ' }), h('span', { text: ROLE_LABEL[BOOT.role] || BOOT.role })); $who.title = BOOT.email || ''; $who.hidden = false; }
+  if (!BOOT.role) $refresh.hidden = true;
+  render();
+  loadDash();
+})();
+</script>

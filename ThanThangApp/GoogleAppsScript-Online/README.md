@@ -6,9 +6,18 @@ Web App V1 chạy trên nền V2.3. Đây là bản **đang dùng thật**, ch�
 
 | Thư mục | Nội dung |
 |---|---|
-| `src/` | **Bản nguồn** để đẩy lên Apps Script. Chạy `clasp` trong thư mục này. |
-| `ban-goc-truoc-web/` | `Code.txt`, `4QuanLyKhachHangMoRong.txt`: bản V2.3 trước khi có web. Giữ nguyên để đối chiếu. |
-| `mau-excel/` | Bản xuất Excel của Bảng Tổng Hợp và File Mẫu V2.3. |
+| `src/` | **Bản nguồn** script của **Bảng Tổng Hợp** (kèm Web App), đẩy lên Apps Script. Chạy `clasp` trong thư mục này. |
+| `src-v2/` | **Bản phát triển V2**: `bang-tong-hop/` (Bảng Tổng Hợp V2 + Web App V2, clasp), `file-mau/` (script File Mẫu bản tối ưu 05-12 + `VatTu`, dán tay, xem [mục riêng](#script-file-mẫu-đặt-hàng)), `tai-lieu/` (yêu cầu, vật tư, xlsx mẫu mới). Xem [src-v2/README.md](src-v2/README.md). |
+| `ban-goc-truoc-web/Bảng tổng hợp/` | `Code.txt`, `4QuanLyKhachHangMoRong.txt`: script Bảng Tổng Hợp V2.3 trước khi có web. Giữ nguyên để đối chiếu. |
+| `ban-goc-truoc-web/Mẫu đặt hàng/` | `Mã.gs.txt`, `DieuKhienDienThoai_BoSung.txt`: script File Mẫu bản 18-11-2026, trước khi tối ưu. Giữ nguyên để đối chiếu. |
+| `mau-excel/` | Bản xuất Excel của Bảng Tổng Hợp và File Mẫu V2.3 ngày 28-11 (file Excel không chứa script). Bản mẫu mới hơn ở `src-v2/tai-lieu/3-file-mau-xlsx/`. |
+
+Hai dự án Apps Script tách biệt:
+
+| Google Sheet | Tên file trên Apps Script | Bản gốc | Bản nguồn |
+|---|---|---|---|
+| Bảng Tổng Hợp | `Mã`, `4QuanLyKhachHangMoRong`, `WebApi`, `WebData`, `XuatFileServer`, `Index`, `Styles`, `App`, `XuatFile` | `ban-goc-truoc-web/Bảng tổng hợp/` | `src/` (`Mã` = `Code.gs`, `4QuanLyKhachHangMoRong` = `QuanLyKhachHangMoRong.gs`) |
+| File Mẫu đặt hàng (và mỗi file khách sao từ nó) | `Mã`, `DieuKhienDienThoai_BoSung`, `VatTu` (mới, chưa dán) | `ban-goc-truoc-web/Mẫu đặt hàng/` | `src-v2/file-mau/` |
 
 Web App nằm **trong cùng dự án Apps Script của Bảng Tổng Hợp**. Mọi lệnh gọi lại đúng các hàm Core_ của V2.3, nên vẫn giữ nguyên: khóa dùng chung, kiểm tra Note ID, nhật ký loại khách, cursor đồng bộ. Sheet "Thao tác điện thoại" và menu vẫn dùng song song.
 
@@ -16,14 +25,56 @@ Web App nằm **trong cùng dự án Apps Script của Bảng Tổng Hợp**. M�
 
 | File | Vai trò |
 |---|---|
-| `Code.gs` | Từ `Code.txt`. Chỉ thêm các điểm có ghi `[WEB]`: tách `thietLapNguonDriveCore_`, `kiemTraCauTrucCore_`, `caiDatDieuKhienDienThoaiCore_`; thêm menu *Cài đặt Web App (quản trị)*, *Gỡ điều khiển điện thoại*, *Nhận đồng bộ tự động về tài khoản này*; lỗi "không thấy trigger điện thoại" gợi ý lệnh Gỡ. |
+| `Code.gs` | Từ `Code.txt`. Các điểm có ghi `[WEB]`: tách `thietLapNguonDriveCore_`, `kiemTraCauTrucCore_`, `caiDatDieuKhienDienThoaiCore_`; thêm menu *Cài đặt Web App (quản trị)*, *Gỡ điều khiển điện thoại*, *Nhận đồng bộ tự động về tài khoản này*; lỗi "không thấy trigger điện thoại" gợi ý lệnh Gỡ. **Thêm 1 điểm sửa logic không có nhãn `[WEB]`** trong `indexBlocks_` (tìm "Note trống"): khối có Note File ID bị trống không còn bị coi là lệch; chỉ chặn khi Note trỏ sang File ID khác. Đi cùng bản sửa `th23WriteBlock_` bên dưới. |
 | `QuanLyKhachHangMoRong.gs` | Từ `4QuanLyKhachHangMoRong.txt`. Chỉ sửa 1 điểm có ghi `[WEB]` trong `th23WriteBlock_`: Note File ID bị trống ở khối cũ được ghi bù thay vì chặn đồng bộ (Note trỏ sang File ID khác vẫn bị chặn). Hai câu báo của `th23AutoCore_` gợi ý lệnh *Nhận đồng bộ tự động về tài khoản này*. |
 | `WebApi.gs` | `doGet`, phân quyền, bộ điều phối `api()`, nhật ký thao tác, các lệnh có xác nhận, bàn giao trigger (`goDieuKhienDienThoaiCore_`, `nhanDongBoTuDongCore_`). |
 | `WebData.gs` | Đọc tổng quan, đọc chi tiết khách, sửa dữ liệu bước và thông tin khách có kiểm tra xung đột, thêm khách mới từ File Mẫu. |
+| `XuatFileServer.gs`, `XuatFile.html` | Xuất file gửi Telegram. |
 | `Index.html`, `Styles.html`, `App.html` | Giao diện (ưu tiên điện thoại, có chế độ tối). |
 | `appsscript.json` | Múi giờ Asia/Ho_Chi_Minh, cấu hình Web App. |
 
-`src/` là bản nguồn. Hai file `.txt` trong `ban-goc-truoc-web/` được giữ nguyên làm bản trước khi có web.
+`src/` là bản nguồn. Hai file `.txt` trong `ban-goc-truoc-web/Bảng tổng hợp/` được giữ nguyên làm bản trước khi có web.
+
+## Script File Mẫu đặt hàng
+
+Menu **QUẢN LÝ ĐẶT KÍNH** trong File Mẫu và mỗi file khách: thêm / xóa / xóa hàng thừa **đồng bộ trên 5 sheet** (Bảng Số Liệu Gốc, Đặt Hàng Nhà Máy, Chốt Báo Giá, In Bảng Kê, Biên Bản), từ hàng 13 tới dòng TỔNG; thiết lập mức trừ K5/K6; lưu mẫu công thức dự phòng (sheet ẩn `__QLDK_MAU_NOI_BO__`). Sheet "Thao tác điện thoại" của file khách làm cùng các lệnh khi tích B6. Script này không đụng hàng 1–12 nên không ảnh hưởng tới đồng bộ của Bảng Tổng Hợp.
+
+Bản tối ưu `src-v2/file-mau/` (05-12-2026), tìm `[TỐI ƯU 05-12]`, `[GỘP 05-12]`, `[05-12]`:
+
+- Cách làm và kết quả giữ nguyên. Chỉ gom lệnh đọc/ghi Sheets: thêm 37 hàng còn khoảng 1/3 số lệnh gọi máy chủ.
+- Phần xử lý dùng chung cho menu và điện thoại (`kiemTraBang_`, `themHangCore_`, `xoaHangCore_`, `timHangThua_`), bỏ 4 hàm chép đôi trong tệp điện thoại.
+- Menu có thêm **Cài điều khiển điện thoại (mỗi file 1 lần)**. Tab điện thoại có dòng gợi ý A9.
+- Điện thoại: khi đang có thao tác khác, B6 được bỏ tích và B7 báo chờ (trước đây B6 kẹt tích, không báo gì).
+- Đã so sánh bản gốc và bản mới trên bảng giả lập (29 bước thêm/xóa/điện thoại/mức trừ): kết quả từng ô, công thức, định dạng, ô gộp, bộ nhớ giống hệt.
+
+**Lưu ý khi dùng:**
+
+- **Trigger điện thoại không đi theo khi sao chép file.** File khách mới (kể cả tạo từ web) cần mở trên máy tính và chọn *Cài điều khiển điện thoại* một lần, sau đó tích B6 trên điện thoại mới chạy.
+- Mỗi file khách giữ **bản script riêng**. Sửa File Mẫu chỉ áp dụng cho file khách tạo sau đó. Muốn file cũ dùng bản mới thì dán lại từng file.
+- Dán **cả hai tệp cùng lúc**: `DieuKhienDienThoai_BoSung` bản mới cần các hàm chung trong `Mã` bản mới. (`Mã` bản mới vẫn chạy được với tệp điện thoại bản cũ.)
+
+**Cách cập nhật (làm trên bản sao File Mẫu trước):**
+
+1. Mở File Mẫu (bản sao) → Tiện ích mở rộng → Apps Script.
+2. Thay toàn bộ nội dung file `Mã` bằng `src-v2/file-mau/Mã.gs`, file `DieuKhienDienThoai_BoSung` bằng `src-v2/file-mau/DieuKhienDienThoai_BoSung.gs`. Lưu.
+3. Tải lại Sheet và thử: Thêm Hàng (vài hàng giữa một tầng, và tại dòng TỔNG), Xóa Hàng, Xóa Hàng Thừa. Kiểm tra 5 sheet thẳng hàng, công thức, định dạng, ô gộp H:I và cột B, dòng TỔNG.
+4. Chọn *Cài điều khiển điện thoại*, rồi thử tích B6 trên điện thoại.
+5. Ổn thì làm lại bước 2 trên File Mẫu thật.
+
+## Tính vật tư trong file khách (`VatTu.gs`, 05-12-2026, CHƯA DÁN LÊN FILE MẪU)
+
+Đưa bộ tính vật tư MS-1.1 (`src-v2/tai-lieu/2-vat-tu/THANH_KINH_MS11_Code.txt` + bản bàn giao) vào chung file khách, thay cho file V3 riêng 10 sheet.
+
+- **Một lệnh:** menu QUẢN LÝ ĐẶT KÍNH → *Tính vật tư*, hoặc tab Thao tác điện thoại → B2 *Tính vật tư* → tích B6 (lệnh này không cần 5 sheet đồng bộ thẳng hàng).
+- **Chỉ đọc** "Bảng Chốt Báo Giá Khách Hàng", từ hàng 13 đến dòng TỔNG (bỏ "Bằng chữ", "Lưu ý" bên dưới).
+- **Tự tạo và ghi lại 3 sheet** cuối file: *Kiểm Tra Vật Tư* (mục cần xác nhận ở cột E, các cờ chặn, dữ liệu đã đọc), *Đơn Đặt Vật Tư* (sửa được tồn / SL đặt / đơn giá / nhà cung cấp / dòng tự thêm, tính lại vẫn giữ), *Cắt Sập* (nhóm cây cùng sơ đồ, cắt hết từng loại số đo, chi tiết từng cây → tấm kính). Cột khóa ẩn: Kiểm Tra cột L, Đơn cột L–M; đừng xóa.
+- Còn mục chặn → các sheet ghi **DỰ THẢO**. Sập sơn ngoài luôn chặn (MS-04) tới khi đổi `VT.chanSonNgoai = false`.
+- Gửi Telegram: dùng *Xuất file* của web app (đã liệt kê sheet của file khách; đặt nhóm mặc định theo sheet trong Cài đặt). Bỏ phần Telegram/Drive/danh sách khách của bản MS-1.1.
+- Bỏ so với MS-1.1: sheet 01 Điều khiển, 02 Danh sách khách, 06 Phôi sơn (đang khóa), 09/10 Quy tắc–Cấu hình (thành hằng số `VT`), thư mục Drive lưu trạng thái.
+- Sửa lỗi của MS-1.1: đọc quá dòng TỔNG làm mọi công trình bị chặn; cờ vai trò Tr không bao giờ gỡ được; trùng `onOpen`.
+- Thử trên bảng giả lập với file Đồng HP thật: 57 tấm, 108,671188 m², 168 đoạn → **44 cây** (cận dưới 43), 22 chai keo, V inox 14, 11 mục chặn; sau khi xác nhận thì hết chặn, số sửa tay được giữ. Chưa chạy trên Google Sheets thật.
+
+**Cách dán (khi được phép):** trên bản sao File Mẫu, thêm tệp `VatTu` (dán `src-v2/file-mau/VatTu.gs`), thay `Mã` và `DieuKhienDienThoai_BoSung` bằng bản trong `src-v2/file-mau/`. Chạy *Tính vật tư* một lần để tạo 3 sheet. Chạy lại *Cài điều khiển điện thoại* hoặc *Tính vật tư* để B2 tab điện thoại có lệnh mới. File khách cũ: phải dán lại cả 3 tệp vào file đó.
 
 ## Vai trò
 

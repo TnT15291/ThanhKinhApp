@@ -1,0 +1,25 @@
+QUOTE-57 | PASS
+ROW FILTER V INOX | PASS
+AREA-G | PASS
+T-01 2R+2C | PASS
+T-02 Tr wins Hèm | PASS
+T-03 cover3 > hèm | PASS
+T-04 default four big | PASS
+T-05 one clamp | PASS
+T-06 500mm | PASS
+T-07 501mm | PASS
+T-08 glue 10.01 | PASS
+T-09 glue per color | PASS
+T-10 accessory row | PASS
+T-11 duplicate ID pure | PASS
+T-12 override capture | PASS
+T-13 3001+10 >3000 | PASS
+T-14 5960 invalid | PASS
+T-15 duplicate piece invalid | PASS
+T-16 BLOCK_PAINT unresolvable | PASS
+DHP classifier | PASS
+DHP sập 42 | PASS
+DHP 5950 plan valid | PASS
+DHP PAINT BLOCK | PASS
+KPG 24 conditional | PASS
+TOTAL 24 / 24
