@@ -530,6 +530,17 @@ function vtVe_(sh, rows, W, widths) {
   (widths || []).forEach((px, i) => { if (px) sh.setColumnWidth(i + 1, px); });
   sh.getRange(1, 1).setFontSize(14);
 }
+/**
+ * [06-12] Đổi dấu phân cách đối số theo ngôn ngữ file. Công thức viết bằng dấu phẩy;
+ * file vi_VN (dấu thập phân là phẩy) cần ';', nếu không sẽ báo #ERROR!.
+ * Dùng nccLocal_ của NangCapCongThuc.gs nếu có; không có thì tự đổi (bỏ qua phần trong ngoặc kép).
+ */
+function vtLocal_(ss) {
+  if (typeof nccLocal_ === 'function') return nccLocal_(ss);
+  const loc = String(ss.getSpreadsheetLocale() || 'en_US');
+  if (!/^(vi|de|fr|it|es|pt|ru|pl|nl|id|tr|da|fi|sv|no|cs|sk|hu|ro|bg|uk|el)(_|-|$)/i.test(loc)) return f => f;
+  return f => String(f).split('"').map((s, i) => i % 2 ? s : s.replace(/,/g, ';')).join('"');
+}
 function vtDsRule_(ds, tuDo) {
   return SpreadsheetApp.newDataValidation().requireValueInList(ds, true).setAllowInvalid(!!tuDo).build();
 }
@@ -638,7 +649,8 @@ function vtGhiDon_(sh, q, kq, lines, cu, luc) {
     bg: VT.cDam, fc: VT.cTrang, b: true});
   const dau = rows.length + 1;
   let stt = 0;
-  const tt = r => '=IF(OR(H' + r + '="",I' + r + '=""),"",H' + r + '*I' + r + ')';
+  const L = vtLocal_(sh.getParent()); // [06-12] file vi_VN cần dấu ';' trong công thức
+  const tt = r => L('=IF(OR(H' + r + '="",I' + r + '=""),"",H' + r + '*I' + r + ')');
   lines.forEach(x => {
     const p = cu.auto[x.key] || {};
     const ton = p.G === undefined ? '' : p.G;

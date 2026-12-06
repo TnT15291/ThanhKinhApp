@@ -17,7 +17,7 @@ Hai dự án Apps Script tách biệt:
 | Google Sheet | Tên file trên Apps Script | Bản gốc | Bản nguồn |
 |---|---|---|---|
 | Bảng Tổng Hợp | `Mã`, `4QuanLyKhachHangMoRong`, `WebApi`, `WebData`, `XuatFileServer`, `Index`, `Styles`, `App`, `XuatFile` | `ban-goc-truoc-web/Bảng tổng hợp/` | `src/` (`Mã` = `Code.gs`, `4QuanLyKhachHangMoRong` = `QuanLyKhachHangMoRong.gs`) |
-| File Mẫu đặt hàng (và mỗi file khách sao từ nó) | `Mã`, `DieuKhienDienThoai_BoSung`, `NangCapCongThuc` (V2), `VatTu` (mới, chưa dán) | `ban-goc-truoc-web/Mẫu đặt hàng/` | `src-v2/file-mau/` |
+| File Mẫu đặt hàng (và mỗi file khách sao từ nó) | `Mã`, `DieuKhienDienThoai_BoSung`, `NangCapCongThuc` (V2), `VatTu` (mới, mới dán lên File Mẫu TEST – V2) | `ban-goc-truoc-web/Mẫu đặt hàng/` | `src-v2/file-mau/` |
 
 Web App nằm **trong cùng dự án Apps Script của Bảng Tổng Hợp**. Mọi lệnh gọi lại đúng các hàm Core_ của V2.3, nên vẫn giữ nguyên: khóa dùng chung, kiểm tra Note ID, nhật ký loại khách, cursor đồng bộ. Sheet "Thao tác điện thoại" và menu vẫn dùng song song.
 
@@ -74,7 +74,7 @@ Bản tối ưu `src-v2/file-mau/` (05-12-2026), tìm `[TỐI ƯU 05-12]`, `[G�
 - **Locale vi_VN:** ở các file này, `setFormula` ghi nguyên chuỗi được đưa vào. Công thức phải dùng dấu `;`, nếu dùng `,` sẽ ra `#ERROR!`. Vì vậy mọi công thức trong script được viết bằng dấu phẩy rồi đổi qua `nccLocal_(ss)`, cùng cách với `th23LocalFormula_` ở Bảng Tổng Hợp.
 - `Mã.gs`: `capNhatDongTong_` nhận cả dạng `SUMIF` khi thêm/xóa hàng, với dấu `,` hoặc `;` (bộ nhớ cũ dạng `SUM` vẫn đọc được); menu chỉ hiện *Tính vật tư* khi đã có `VatTu.gs`.
 
-## Tính vật tư trong file khách (`VatTu.gs`, 05-12-2026, CHƯA DÁN LÊN FILE MẪU)
+## Tính vật tư trong file khách (`VatTu.gs`, 05-12-2026; 06-12 đã dán lên File Mẫu TEST – V2, CHƯA DÁN LÊN FILE MẪU THẬT)
 
 Đưa bộ tính vật tư MS-1.1 (`src-v2/tai-lieu/2-vat-tu/THANH_KINH_MS11_Code.txt` + bản bàn giao) vào chung file khách, thay cho file V3 riêng 10 sheet.
 
@@ -83,6 +83,7 @@ Bản tối ưu `src-v2/file-mau/` (05-12-2026), tìm `[TỐI ƯU 05-12]`, `[G�
 - **Tự tạo và ghi lại 3 sheet** cuối file: *Kiểm Tra Vật Tư* (mục cần xác nhận ở cột E, các cờ chặn, dữ liệu đã đọc), *Đơn Đặt Vật Tư* (sửa được tồn / SL đặt / đơn giá / nhà cung cấp / dòng tự thêm, tính lại vẫn giữ), *Cắt Sập* (nhóm cây cùng sơ đồ, cắt hết từng loại số đo, chi tiết từng cây → tấm kính). Cột khóa ẩn: Kiểm Tra cột L, Đơn cột L–M; đừng xóa.
 - Còn mục chặn → các sheet ghi **DỰ THẢO**. Sập sơn ngoài luôn chặn (MS-04) tới khi đổi `VT.chanSonNgoai = false`.
 - Gửi Telegram: dùng *Xuất file* của web app (đã liệt kê sheet của file khách; đặt nhóm mặc định theo sheet trong Cài đặt). Bỏ phần Telegram/Drive/danh sách khách của bản MS-1.1.
+- Cột Thành tiền của Đơn dùng công thức `IF`: đổi dấu theo ngôn ngữ file qua `vtLocal_` (dùng `nccLocal_` nếu file có `NangCapCongThuc`), nếu không file vi_VN sẽ báo `#ERROR!`.
 - Bỏ so với MS-1.1: sheet 01 Điều khiển, 02 Danh sách khách, 06 Phôi sơn (đang khóa), 09/10 Quy tắc–Cấu hình (thành hằng số `VT`), thư mục Drive lưu trạng thái.
 - Sửa lỗi của MS-1.1: đọc quá dòng TỔNG làm mọi công trình bị chặn; cờ vai trò Tr không bao giờ gỡ được; trùng `onOpen`.
 - Thử trên bảng giả lập với file Đồng HP thật: 57 tấm, 108,671188 m², 168 đoạn → **44 cây** (cận dưới 43), 22 chai keo, V inox 14, 11 mục chặn; sau khi xác nhận thì hết chặn, số sửa tay được giữ. Chưa chạy trên Google Sheets thật.
