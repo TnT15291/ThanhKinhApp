@@ -17,7 +17,7 @@ Hai dự án Apps Script tách biệt:
 | Google Sheet | Tên file trên Apps Script | Bản gốc | Bản nguồn |
 |---|---|---|---|
 | Bảng Tổng Hợp | `Mã`, `4QuanLyKhachHangMoRong`, `WebApi`, `WebData`, `XuatFileServer`, `Index`, `Styles`, `App`, `XuatFile` | `ban-goc-truoc-web/Bảng tổng hợp/` | `src/` (`Mã` = `Code.gs`, `4QuanLyKhachHangMoRong` = `QuanLyKhachHangMoRong.gs`) |
-| File Mẫu đặt hàng (và mỗi file khách sao từ nó) | `Mã`, `DieuKhienDienThoai_BoSung`, `VatTu` (mới, chưa dán) | `ban-goc-truoc-web/Mẫu đặt hàng/` | `src-v2/file-mau/` |
+| File Mẫu đặt hàng (và mỗi file khách sao từ nó) | `Mã`, `DieuKhienDienThoai_BoSung`, `NangCapCongThuc` (V2), `VatTu` (mới, chưa dán) | `ban-goc-truoc-web/Mẫu đặt hàng/` | `src-v2/file-mau/` |
 
 Web App nằm **trong cùng dự án Apps Script của Bảng Tổng Hợp**. Mọi lệnh gọi lại đúng các hàm Core_ của V2.3, nên vẫn giữ nguyên: khóa dùng chung, kiểm tra Note ID, nhật ký loại khách, cursor đồng bộ. Sheet "Thao tác điện thoại" và menu vẫn dùng song song.
 
@@ -60,6 +60,19 @@ Bản tối ưu `src-v2/file-mau/` (05-12-2026), tìm `[TỐI ƯU 05-12]`, `[G�
 3. Tải lại Sheet và thử: Thêm Hàng (vài hàng giữa một tầng, và tại dòng TỔNG), Xóa Hàng, Xóa Hàng Thừa. Kiểm tra 5 sheet thẳng hàng, công thức, định dạng, ô gộp H:I và cột B, dòng TỔNG.
 4. Chọn *Cài điều khiển điện thoại*, rồi thử tích B6 trên điện thoại.
 5. Ổn thì làm lại bước 2 trên File Mẫu thật.
+
+## Nâng cấp công thức File Mẫu V2.4 (`NangCapCongThuc.gs`, 06-12-2026, chỉ trên V2)
+
+Đợt 1 của bản đối chiếu Checklist 107 yêu cầu. Lệnh menu *Nâng cấp công thức File Mẫu (V2.4)* viết lại công thức hàng dữ liệu và dòng TỔNG của 5 sheet. **Chỉ chạy trên File Mẫu trống**: Bảng Số Liệu Gốc có số đo thì lệnh từ chối, để không đè dữ liệu file khách.
+
+- **Loại dòng tự nhận, không thêm cột** (thêm cột sẽ lệch vùng 11 bước N5:X9): kính = Rộng và Cao đều là số > 0; phụ kiện = gõ **tên** vào cột Rộng, số lượng vào SL, đơn giá ở Báo Giá (Thành tiền = SL × Đơn giá, không có m², không sang Nhà Máy); còn lại là dòng trống.
+- Nhà Máy: thiếu một chiều thì để trống (hết diện tích âm); trừ theo K5/K6 (mặc định 15).
+- Tổng SL chỉ đếm dòng kính đủ 2 chiều (`SUMIF(G,">0",F)`); hết `#VALUE!` ở dòng phụ kiện.
+- SL: Nhà Máy, Báo Giá lấy từ Gốc; Bảng Kê, Biên Bản lấy từ Báo Giá. Ký hiệu (cột B) vẫn riêng từng sheet.
+- Bảng Kê: Loại sập, Ngày lắp đặt, Lưu ý lấy từ Gốc. Biên Bản: thêm Loại sập, Ngày lắp đặt; sửa diện tích thực tế tấm đầu; thêm cột M, N "Chênh lệch" (SL, m²).
+- Bảng Kê: cột Thành tiền đổi định dạng thành `#,##0`, số tròn như Báo Giá.
+- **Locale vi_VN:** ở các file này, `setFormula` ghi nguyên chuỗi được đưa vào. Công thức phải dùng dấu `;`, nếu dùng `,` sẽ ra `#ERROR!`. Vì vậy mọi công thức trong script được viết bằng dấu phẩy rồi đổi qua `nccLocal_(ss)`, cùng cách với `th23LocalFormula_` ở Bảng Tổng Hợp.
+- `Mã.gs`: `capNhatDongTong_` nhận cả dạng `SUMIF` khi thêm/xóa hàng, với dấu `,` hoặc `;` (bộ nhớ cũ dạng `SUM` vẫn đọc được); menu chỉ hiện *Tính vật tư* khi đã có `VatTu.gs`.
 
 ## Tính vật tư trong file khách (`VatTu.gs`, 05-12-2026, CHƯA DÁN LÊN FILE MẪU)
 

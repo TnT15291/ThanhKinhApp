@@ -30,7 +30,7 @@ const KINH = Object.freeze({
 });
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('QUẢN LÝ ĐẶT KÍNH')
+  const menu = SpreadsheetApp.getUi().createMenu('QUẢN LÝ ĐẶT KÍNH')
     .addItem('Thêm Hàng', 'themHang')
     .addItem('Xóa Hàng', 'xoaHang')
     .addItem('Xóa Hàng Thừa', 'xoaHangThua')
@@ -38,10 +38,13 @@ function onOpen() {
     .addItem('Thiết lập mức trừ K5/K6', 'thietLapMucTru')
     .addItem('Lưu mẫu công thức dự phòng', 'luuMauDuPhong')
     .addSeparator()
-    .addItem('Cài điều khiển điện thoại (mỗi file 1 lần)', 'caiTabDieuKhienDienThoai') // [05-12]
-    .addSeparator()
-    .addItem('Tính vật tư (Kiểm tra → Đơn → Cắt sập)', 'vtTinhVatTu') // [05-12] VatTu.gs
-    .addToUi();
+    .addItem('Cài điều khiển điện thoại (mỗi file 1 lần)', 'caiTabDieuKhienDienThoai'); // [05-12]
+  // [06-12] Chỉ hiện lệnh khi tệp tương ứng đã được dán vào dự án.
+  if (typeof nangCapCongThucFileMau === 'function')
+    menu.addItem('Nâng cấp công thức File Mẫu (V2.4)', 'nangCapCongThucFileMau'); // NangCapCongThuc.gs
+  if (typeof vtTinhVatTu === 'function')
+    menu.addSeparator().addItem('Tính vật tư (Kiểm tra → Đơn → Cắt sập)', 'vtTinhVatTu'); // [05-12] VatTu.gs
+  menu.addToUi();
 }
 
 /** Nhận biết tên nhóm phủ bì dù khác hoa/thường, dấu, khoảng trắng, số thứ tự. */
@@ -367,31 +370,51 @@ function danhSoLai_(sh,total) {
   const values=Array.from({length:total-KINH.dongDau},(_,i)=>[i+1]);
   sh.getRange(KINH.dongDau,1,values.length,1).setValues(values);
 }
+/**
+ * [V2.4 06-12] Mẫu của một công thức dòng TỔNG: =SUM(X13:X138) như cũ, và thêm
+ * =SUMIF(G13:G138,">0",F13:F138) (File Mẫu V2.4). Mọi vùng phải nằm gọn trong MỘT cột.
+ * Trả công thức có chỗ trống {D} (hàng đầu) và {C} (hàng cuối), hoặc null nếu không nhận dạng được
+ * (công thức tổng phức tạp hoặc do người dùng tự tạo: không đụng tới).
+ */
+const TONG_VUNG_ = /(\$?)([A-Z]{1,3})(\$?)(\d+)(\s*:\s*)(\$?)([A-Z]{1,3})(\$?)(\d+)/gi;
+function mauDongTong_(f) {
+  if(!f || !/^=(SUM|SUMIF)\(/i.test(f)) return null;
+  const vung=[...f.matchAll(TONG_VUNG_)];
+  if(!vung.length || vung.some(m=>m[2].toUpperCase()!==m[7].toUpperCase())) return null;
+  const tpl=f.replace(TONG_VUNG_,(all,a,c1,b,r1,sep,a2,c2,b2)=>a+c1+b+'{D}'+sep+a2+c2+b2+'{C}');
+  // Ngoài các vùng ra chỉ còn tên hàm, dấu phân cách (phẩy, hoặc chấm phẩy ở file locale vi_VN), ngoặc,
+  // khoảng trắng và điều kiện ">0".
+  const conLai=tpl.replace(/[A-Z$]{1,4}\{D\}\s*:\s*[A-Z$]{1,4}\{C\}/gi,'');
+  return /^=(SUM|SUMIF)\(\s*([,;]\s*("[<>=]*-?\d*"\s*)?[,;]?\s*)*\)$/i.test(conLai) ? tpl : null;
+}
+function apMauDongTong_(tpl,tong) {
+  return tpl.replace(/\{D\}/g,KINH.dongDau).replace(/\{C\}/g,tong-1);
+}
+/** [V2.4 06-12] Ghi nhớ mẫu công thức dòng TỔNG của một sheet (để dựng lại khi bảng bị xóa sạch rồi thêm lại). */
+function nhoDongTong_(sh,tong) {
+  const ff=sh.getRange(tong,1,1,sh.getLastColumn()).getFormulas()[0], ghi={};
+  ff.forEach((f,idx)=>{const tpl=mauDongTong_(f);if(tpl)ghi[KINH.key+'TONGF_'+sh.getSheetId()+'_'+(idx+1)]=tpl;});
+  if(Object.keys(ghi).length)props_().setProperties(ghi,false);
+}
 function capNhatDongTong_(sh,tong) {
-  // Chỉ sửa tổng dạng =SUM(C13:C110) (cùng một cột), không đụng đến
-  // công thức tổng phức tạp hoặc các công thức báo cáo do người dùng tự tạo.
+  // Chỉ sửa tổng dạng =SUM(C13:C110) / =SUMIF(G13:G110,">0",F13:F110) (mỗi vùng một cột), không đụng
+  // đến công thức tổng phức tạp hoặc các công thức báo cáo do người dùng tự tạo.
   const width=sh.getLastColumn();
   const ff=sh.getRange(tong,1,1,width).getFormulas()[0];
-  const re=/^=SUM\(\s*(\$?[A-Z]{1,3})\$?\d+\s*:\s*(\$?[A-Z]{1,3})\$?\d+\s*\)$/i;
   // [TỐI ƯU 05-12] Đọc bộ nhớ một lần, ghi những cột đã đổi một lần ở cuối.
   const p=props_(),nho=p.getProperties(),ghi={};
   ff.forEach((f,idx)=>{
-    const k=KINH.key+'TONG_'+sh.getSheetId()+'_'+(idx+1);
-    const remembered=nho[k]||null;
-    if(f==='=0' && tong>KINH.dongDau && remembered){
-      sh.getRange(tong,idx+1).setFormula('=SUM('+remembered+KINH.dongDau+':'+remembered+(tong-1)+')');
+    const kF=KINH.key+'TONGF_'+sh.getSheetId()+'_'+(idx+1);
+    const kCu=KINH.key+'TONG_'+sh.getSheetId()+'_'+(idx+1); // bộ nhớ bản trước 06-12: chỉ tên cột của =SUM
+    const nhoMau=nho[kF]||(nho[kCu]?'=SUM('+nho[kCu]+'{D}:'+nho[kCu]+'{C})':null);
+    if((f==='=0'||/#REF!/i.test(f)) && tong>KINH.dongDau && nhoMau){
+      sh.getRange(tong,idx+1).setFormula(apMauDongTong_(nhoMau,tong));
       return;
     }
-    if(!f)return;
-    const m=f.match(re);
-    if(!m||m[1].replace('$','')!==m[2].replace('$',''))return;
-    const col=m[1].replace('$','');
-    if(nho[k]!==col)ghi[k]=col;
-    if(tong<=KINH.dongDau){
-      sh.getRange(tong,idx+1).setFormula('=0');
-    }else{
-      sh.getRange(tong,idx+1).setFormula('=SUM('+col+KINH.dongDau+':'+col+(tong-1)+')');
-    }
+    const tpl=mauDongTong_(f);
+    if(!tpl)return;
+    if(nho[kF]!==tpl)ghi[kF]=tpl;
+    sh.getRange(tong,idx+1).setFormula(tong<=KINH.dongDau?'=0':apMauDongTong_(tpl,tong));
   });
   if(Object.keys(ghi).length)p.setProperties(ghi,false);
 }
