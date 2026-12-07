@@ -846,9 +846,11 @@
     if (det && det.export) { if (!det.export.sending) { det.export = null; renderSheet(); } else toast('Đang gửi, chờ một chút.', true); return; }
     if (cur.saving) { toast('Đang lưu, chờ một chút.', true); return; }
     if (det && det.sd && det.sd.busy) { toast('Đang cập nhật số đo, chờ một chút.', true); return; }
+    if (det && det.vt && det.vt.busy) { toast('Đang tính vật tư, chờ một chút.', true); return; }
     const sdDirty = !!(det && det.sd && det.sd.edit && Object.keys(det.sd.draft).length);
-    const what = cr ? 'thông tin khách mới' : sdDirty ? 'số đo kính' : det.editing === 'info' ? 'thông tin khách' : 'Bước ' + (Number(det.editing) + 1);
-    const dirty = cr ? hasDraft(cr.draft) : sdDirty || (det.editing !== null && det.draft && Object.keys(det.draft).length > 0);
+    const vtDirty = !!(det && det.vt && det.vt.data && det.vt.data.kq && det.vt.data.kq.muc.some(m => m.key && Object.prototype.hasOwnProperty.call(det.vt.draft, m.key) && String(det.vt.draft[m.key]).trim() !== m.chon));
+    const what = cr ? 'thông tin khách mới' : sdDirty ? 'số đo kính' : vtDirty ? 'xác nhận vật tư' : det.editing === 'info' ? 'thông tin khách' : 'Bước ' + (Number(det.editing) + 1);
+    const dirty = cr ? hasDraft(cr.draft) : sdDirty || vtDirty || (det.editing !== null && det.draft && Object.keys(det.draft).length > 0);
     if (dirty && !(await ask('Bỏ thay đổi?', 'Bạn đang nhập dở ' + what + '. Đóng sẽ mất các thay đổi chưa lưu.', { danger: true, ok: 'Bỏ thay đổi' }))) return;
     if (S.create === cr && S.detail === det) closeSheet();
   }
@@ -903,6 +905,7 @@
             x.driveLink ? [h('dt', { text: 'Ảnh/video' }), h('dd', null, h('a', { href: x.driveLink, target: '_blank', rel: 'noopener' }, 'Mở thư mục Drive'))] : null,
             [h('dt', { text: 'File sửa lần cuối' }), h('dd', { class: 'num', text: fmtTime(x.updated) })])));
       body.append(...soDoSection(x)); // Số đo kính (WebSoDo.gs + thư viện TKLoi)
+      body.append(...vatTuSection(x)); // Vật tư & cắt sập (WebVatTu.gs + thư viện TKLoi)
       body.append(h('h2', { text: 'Quy trình ' + x.steps.length + ' bước' }), h('div', { class: 'card' }, h('ol', { class: 'steps' }, x.steps.map((s, j) => stepItem(s, j, x)))));
     } else if (m && d && !det.loading) {
       // Dự phòng: hiển thị bản đồng bộ trên Bảng Tổng Hợp (chỉ xem).
@@ -1276,6 +1279,160 @@
     card.append(h('p', { class: 'small muted', style: 'margin:10px 0 0', text: ed
       ? 'Rộng/Cao tính bằng mm (gõ 1215 hoặc 1.215). Dòng phụ kiện: gõ TÊN vào ô Rộng, số lượng vào SL. Báo giá, Đặt nhà máy, Bảng kê, Biên bản tự lấy theo.'
       : 'Thêm/xóa hàng dùng chung lõi với menu QUẢN LÝ ĐẶT KÍNH trên Sheet (thư viện ' + (dt.lib || 'TKLoi') + '). Mọi thay đổi ghi vào "Nhật ký Web App".' }));
+    return [head, card];
+  }
+
+  // ---------- Vật tư & cắt sập (WebVatTu.gs, bộ tính trong thư viện TKLoi – cùng bản với menu và tab điện thoại) ----------
+  // Đọc "Bảng Chốt Báo Giá Khách Hàng" → ghi Kiểm Tra Vật Tư / Đơn Đặt Vật Tư / Cắt Sập trong file khách.
+  // Xác nhận chọn ở đây được ghi vào cột Xác nhận của sheet Kiểm Tra Vật Tư (giống điền tay trên Sheet).
+  function vtState() {
+    const det = S.detail;
+    if (!det.vt) det.vt = { open: false, loading: false, error: '', data: null, draft: {}, busy: false };
+    return det.vt;
+  }
+  async function vtLoad() {
+    const det = S.detail, vt = vtState();
+    vt.open = true; vt.loading = true; vt.error = ''; renderSheet();
+    try { const r = await api('vatTu', { id: det.id }); if (S.detail === det) { vt.data = r.data; vt.draft = {}; } }
+    catch (e) { if (S.detail === det) vt.error = e.message; }
+    finally { if (S.detail === det) { vt.loading = false; renderSheet(); } }
+  }
+  // Tính (lần đầu hoặc tính lại). Có lựa chọn đã sửa → gửi kèm, cùng giá trị lúc mở để máy chủ kiểm tra xung đột.
+  async function vtRun() {
+    const det = S.detail, vt = vtState(); if (vt.busy) return;
+    const kq = vt.data && vt.data.kq, xacNhan = {}, cu = {};
+    if (kq) kq.muc.forEach(m => {
+      if (!m.key || !Object.prototype.hasOwnProperty.call(vt.draft, m.key)) return;
+      const v = String(vt.draft[m.key]).trim();
+      if (v !== m.chon) { xacNhan[m.key] = v; cu[m.key] = m.chon; }
+    });
+    vt.open = true; vt.busy = true; vt.error = ''; renderSheet();
+    let reload = false;
+    try {
+      const r = await api('vatTuTinh', { id: det.id, xacNhan, cu });
+      if (S.detail !== det) return;
+      toast(r.message);
+      vt.data = r.data; vt.draft = {};
+    } catch (e) {
+      if (S.detail !== det) return;
+      toast(e.message, true);
+      if (e.conflict || !vt.data) reload = true; // lỗi thường: giữ lựa chọn đang sửa
+    }
+    vt.busy = false;
+    if (reload) await vtLoad(); else renderSheet();
+  }
+  const vtNum = n => isNum(n) ? nf.format(n) : '';
+  function vtControl(m, vt, editable) {
+    const has = Object.prototype.hasOwnProperty.call(vt.draft, m.key);
+    const val = has ? vt.draft[m.key] : m.chon;
+    const set = e => { vt.draft[m.key] = e.target.value; renderVtActs(); };
+    const label = m.ten;
+    if (!editable) return h('div', { class: 'vt-dung', text: m.dung || '—' });
+    if (m.ds && !m.tuDo) {
+      const opts = [h('option', { value: '', text: m.deXuat ? 'Theo đề xuất: ' + m.deXuat : '— Chưa chọn —', selected: val === '' })]
+        .concat(m.ds.map(o => h('option', { value: o, text: o, selected: val === o })));
+      if (val !== '' && m.ds.indexOf(val) < 0) opts.push(h('option', { value: val, text: val + ' (không có trong danh sách)', selected: true }));
+      return h('select', { class: 'vt-in', 'aria-label': label, disabled: vt.busy, onchange: set }, opts);
+    }
+    const listId = m.ds ? 'vtds-' + m.key.replace(/[^\w]/g, '_') : null;
+    return h('div', null,
+      h('input', { class: 'vt-in', value: val, disabled: vt.busy, 'aria-label': label, autocomplete: 'off', maxlength: 200, list: listId,
+        type: m.so ? 'number' : 'text', inputmode: m.so ? 'numeric' : null, min: m.so ? 0 : null, step: m.so ? 1 : null,
+        placeholder: m.deXuat !== '' ? 'Đề xuất: ' + m.deXuat : (m.so ? 'Số' : ''), oninput: set }),
+      listId ? h('datalist', { id: listId }, m.ds.map(o => h('option', { value: o }))) : null);
+  }
+  // Chỉ vẽ lại hàng nút khi gõ/chọn (vẽ lại cả trang làm mất con trỏ trong ô đang gõ).
+  function renderVtActs() {
+    const box = $sheet.querySelector('.vt-acts'); if (box) box.replaceWith(vtActs());
+  }
+  function vtActs() {
+    const vt = vtState(), kq = vt.data && vt.data.kq;
+    const n = kq ? kq.muc.filter(m => m.key && Object.prototype.hasOwnProperty.call(vt.draft, m.key) && String(vt.draft[m.key]).trim() !== m.chon).length : 0;
+    return h('div', { class: 'row vt-acts' },
+      n ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ thay đổi', disabled: vt.busy, onclick: () => { vt.draft = {}; renderSheet(); } }) : null,
+      h('button', { class: 'btn sm primary', type: 'button', disabled: vt.busy, onclick: vtRun }, ico('play'),
+        vt.busy ? 'Đang tính…' : n ? 'Lưu ' + n + ' xác nhận & tính lại' : kq ? 'Tính lại' : 'Tính vật tư'));
+  }
+  function vtItem(m, vt, editable) {
+    const tt = m.tt === 'OK' ? h('span', { class: 'badge good', text: 'OK' })
+      : h('span', { class: 'badge ' + (/^SAI/.test(m.tt) ? 'critical' : 'warning'), text: m.tt });
+    return h('div', { class: 'vt-item' + (m.tt === 'OK' ? '' : ' need') },
+      h('div', { class: 'vt-lab' }, h('b', { text: m.ten }), ' ', tt, m.chiTiet ? h('div', { class: 'small muted', text: m.chiTiet }) : null),
+      vtControl(m, vt, editable));
+  }
+  function vatTuSection(x) {
+    const vt = vtState(), dt = vt.data, kq = dt && dt.kq;
+    const staff = can('staff') && x.canEdit && !x.issue;
+    const head = h('h2', null, 'Vật tư & cắt sập', kq ? h('span', { class: 'small muted', text: ' · tính lúc ' + kq.luc }) : null);
+    if (!vt.open) return [head, h('div', { class: 'card' },
+      h('p', { class: 'small muted', style: 'margin:0 0 10px', text: 'Lấy số liệu từ "Bảng Chốt Báo Giá Khách Hàng" (kích thước báo giá, tách dòng kính và dòng phụ phí) → đơn đặt vật tư và bảng cắt sập cho thợ.' }),
+      h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
+        staff ? h('button', { class: 'btn sm primary', type: 'button', onclick: vtRun }, ico('play'), 'Tính vật tư') : null,
+        h('button', { class: 'btn sm', type: 'button', onclick: vtLoad }, ico('board'), 'Xem lần tính gần nhất')))];
+    const card = h('div', { class: 'card vt-card' });
+    if (vt.loading && !dt) { card.append(h('div', { class: 'sk', style: 'height:200px' })); return [head, card]; }
+    if (vt.error) card.append(note('err', 'Không đọc được vật tư: ' + vt.error), h('button', { class: 'btn sm', type: 'button', text: 'Thử lại', onclick: vtLoad }));
+    if (!dt) { if (vt.busy) card.append(note('info', 'Đang đọc báo giá và tính vật tư… (khoảng 5–20 giây)')); return [head, card]; }
+    const editable = staff && dt.canEdit !== false && !dt.issue;
+    if (dt.coBaoGia === false) card.append(note('warn', 'File khách không có sheet "Bảng Chốt Báo Giá Khách Hàng" nên chưa tính được vật tư.'));
+    if (vt.busy) card.append(note('info', 'Đang đọc báo giá và tính vật tư… (khoảng 5–20 giây)'));
+    if (!kq) {
+      card.append(h('p', { class: 'small muted', style: 'margin:0 0 10px', text: dt.coSheetCu
+        ? 'File đã có sheet Đơn Đặt Vật Tư từ lần tính trên Sheet trước đây. Bấm Tính vật tư để tính lại và xem kết quả ở đây.'
+        : 'Chưa tính vật tư cho khách này.' }));
+      if (editable) card.append(vtActs());
+      return [head, card];
+    }
+    const t = kq.tong;
+    card.append(kq.chinhThuc
+      ? h('div', { class: 'vt-status good' }, ico('checkCircle'), h('div', null, h('b', { text: 'Đủ dữ liệu' }), ' – kiểm tra đơn giá và nhà cung cấp trước khi gửi.'))
+      : h('div', { class: 'vt-status warn' }, ico('alert'), h('div', null, h('b', { text: 'DỰ THẢO – còn ' + kq.chanDs.length + ' mục chặn' }), ' – chưa đặt hàng / giao thợ chính thức.')));
+    card.append(h('dl', { class: 'kv vt-kv' },
+      h('dt', { text: 'Kính' }), h('dd', { text: t.tam + ' tấm · ' + vtNum(t.m2) + ' m²' }),
+      h('dt', { text: 'Phân loại' }), h('dd', { text: ['lọt khung ' + t.lot, t.tr ? 'mặt trước ' + t.tr : '', t.phu ? 'phủ khung ' + t.phu : '', t.hem ? 'hèm âm ' + t.hem : '', t.bo ? 'bỏ qua ' + t.bo : '', t.chua ? 'chưa phân loại ' + t.chua : ''].filter(Boolean).join(' · ') }),
+      h('dt', { text: 'Sập nhôm' }), h('dd', { text: t.cay ? t.cay + ' cây 6 m · ' + t.doan + ' đoạn · tối thiểu lý thuyết ' + t.toiThieu + ' cây' : 'Không có kính lọt khung' }),
+      h('dt', { text: 'Keo silicone' }), h('dd', { text: t.keo + ' chai (' + vtNum(t.m2Keo) + ' m², 5 m²/chai)' })));
+
+    // Mục cần xác nhận trước, các mục đã có đề xuất gấp lại.
+    const items = kq.muc.filter(m => m.key), need = items.filter(m => m.tt !== 'OK'), done = items.filter(m => m.tt === 'OK');
+    card.append(h('h3', { class: 'vt-h', text: need.length ? 'Cần xác nhận (' + need.length + ')' : 'Xác nhận' }));
+    if (need.length) card.append(h('div', { class: 'vt-list' }, need.map(m => vtItem(m, vt, editable))));
+    else card.append(h('p', { class: 'small muted', style: 'margin:0 0 8px', text: 'Không còn mục chờ xác nhận.' }));
+    if (done.length) card.append(h('details', { class: 'vt-more', open: need.length === 0 && done.length <= 4 ? true : null },
+      h('summary', null, ico('chevron'), 'Các mục đã có đề xuất / đã chọn (' + done.length + ')'),
+      h('div', { class: 'vt-list' }, done.map(m => vtItem(m, vt, editable)))));
+    if (editable) card.append(vtActs());
+
+    if (kq.chanDs.length) card.append(h('h3', { class: 'vt-h', text: 'Mục chặn (' + kq.chanDs.length + ')' }),
+      h('ul', { class: 'vt-chan' }, kq.chanDs.map(f => h('li', null, h('b', { text: f.noiDung }), h('div', { class: 'small muted', text: f.nguon + ' → ' + f.cach })))));
+
+    const don = kq.don;
+    const tong = kq.don.reduce((s, d) => s + (isNum(d.tien) ? d.tien : 0), 0);
+    card.append(h('h3', { class: 'vt-h', text: 'Đơn đặt vật tư' }),
+      h('div', { class: 'sodo-wrap' }, h('table', { class: 'sodo vt-don' },
+        h('thead', null, h('tr', null, h('th', { text: 'Vật tư' }), h('th', { text: 'SL đặt' }), h('th', { text: 'Đơn giá' }), h('th', { text: 'Thành tiền' }), h('th', { text: 'NCC' }))),
+        h('tbody', null, don.length ? don.map(d => h('tr', null,
+          h('td', { class: 'vt-ten' }, h('b', { text: d.ten }), d.mau ? ' · ' + d.mau : '', d.quyCach ? h('div', { class: 'small muted', text: d.quyCach }) : null),
+          h('td', { class: 'num' + (d.dat === '' ? ' muted' : ''), text: d.dat === '' ? (d.can === null ? 'theo thực tế' : '0') : d.dat + (d.dvt ? ' ' + d.dvt : '') }),
+          h('td', { class: 'num', text: isNum(d.gia) ? money(d.gia) : '' }), h('td', { class: 'num', text: isNum(d.tien) ? money(d.tien) : '' }),
+          h('td', { text: d.ncc }))) : h('tr', null, h('td', { colspan: 5, class: 'muted', text: 'Chưa có dòng vật tư.' }))),
+        h('tfoot', null, h('tr', null, h('td', { colspan: 3, text: 'TỔNG CỘNG' }), h('td', { class: 'num', text: tong ? money(tong) : '—' }), h('td'))))),
+      h('p', { class: 'small muted', style: 'margin:6px 0 0', text: 'Tồn kho, SL đặt, đơn giá nhập, nhà cung cấp và dòng tự thêm: sửa trên sheet "Đơn Đặt Vật Tư". Tính lại vẫn giữ các số đã sửa tay. Giá trên báo giá khách là giá bán, không dùng làm giá nhập.' }));
+
+    if (t.cay) {
+      if (kq.sonNgoai) card.append(note('warn', 'Sập sơn ngoài: bảng cắt chỉ để tham khảo, chưa giao thợ (MS-04 chưa chốt quy trình phôi sơn).'));
+      card.append(h('h3', { class: 'vt-h', text: 'Cắt sập – ' + t.cay + ' cây, ' + kq.cat.length + ' nhóm sơ đồ' }),
+        h('div', { class: 'sodo-wrap' }, h('table', { class: 'sodo' },
+          h('thead', null, h('tr', null, h('th', { text: 'Nhóm' }), h('th', { text: 'Cây số' }), h('th', { text: 'Số cây' }), h('th', { text: 'Trình tự cắt 1 cây (N ngang, D dọc, mm)' }), h('th', { text: 'Dư' }))),
+          h('tbody', null, kq.cat.map(g => h('tr', null, h('td', { text: g.ten }), h('td', { class: 'num', text: g.cay }), h('td', { class: 'num', text: g.n }),
+            h('td', { class: 'vt-mau', text: g.mau }), h('td', { class: 'num', text: g.du })))))),
+        h('p', { class: 'small muted', style: 'margin:6px 0 0', text: 'Cắt hết từng nhóm cây cùng sơ đồ; mỗi cây cắt ngang trước, dọc sau; cây 6.000 mm xếp theo 5.950 mm (chừa 50 mm). Chi tiết từng cây ở sheet "Cắt Sập".' }));
+    }
+    const link = (gid, text) => isNum(gid) && dt.url ? h('a', { class: 'btn sm', href: dt.url + '#gid=' + gid, target: '_blank', rel: 'noopener' }, ico('external'), text) : null;
+    card.append(h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:12px' },
+      link(kq.gid && kq.gid.kiemTra, 'Kiểm Tra Vật Tư'), link(kq.gid && kq.gid.don, 'Đơn Đặt Vật Tư'), link(kq.gid && kq.gid.cat, 'Cắt Sập'),
+      can('admin') && window.TTX ? h('button', { class: 'btn sm', type: 'button', onclick: () => TTX.openExport(S.detail) }, ico('send'), 'Xuất & gửi Telegram') : null,
+      h('button', { class: 'btn sm', type: 'button', disabled: vt.busy || vt.loading, onclick: vtLoad, text: vt.loading ? 'Đang tải…' : 'Tải lại' })));
     return [head, card];
   }
 

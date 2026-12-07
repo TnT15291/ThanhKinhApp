@@ -4,7 +4,7 @@
  *   function qldkDtNhanLenh(e) {
  *     TKLoi.dienThoaiNhanLenh(e, {layCu: boNhoCu_, vatTu: typeof vtChay_ === 'function' ? vtChay_ : null});
  *   }
- * vatTu: hàm Tính vật tư của file (VatTu.gs chạy trong file), thư viện không thấy hàm của file nên phải đưa vào.
+ * vatTu: [07-12] không còn dùng – lệnh "Tính vật tư" chạy bộ tính VatTu.gs của chính thư viện (vỏ cũ đưa vào thì bỏ qua).
  */
 const DT_ = Object.freeze({ tab: 'Thao tác điện thoại', tieuDe: 'THÊM / XÓA HÀNG ĐỒNG BỘ' });
 
@@ -37,8 +37,7 @@ function dtXuLy_(event, tab, status, tuyChon) {
     const [lenh, dau, soHoacCuoi, loai] = tab.getRange('B2:B5').getValues().flat();
     if (lenh === 'Tính vật tư') { // [VẬT TƯ 05-12] không đổi hàng, không cần 5 sheet đồng bộ
       laVatTu = true;
-      if (typeof tuyChon.vatTu !== 'function') throw new Error('File này chưa có mã VatTu.gs.');
-      status.setValue(tuyChon.vatTu(ss).thongBao);
+      status.setValue(vtChay_(ss).thongBao); // [07-12] bộ tính nằm trong thư viện (VatTu.gs), cùng bản với Web và menu
       return;
     }
     const ban = moBan_(ss, true);

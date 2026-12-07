@@ -558,5 +558,29 @@ table.sodo .sd-act { width: 44px; text-align: center; padding: 2px 4px; }
 .sd-in:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
 .sd-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 11px; background: var(--surface-2); color: var(--text-2); }
 tr.warn .sd-tag { background: var(--warning); color: #000; }
+/* Vật tư & cắt sập (WebVatTu.gs) */
+.vt-status { display: flex; gap: 10px; align-items: flex-start; border-radius: var(--r-sm); padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+.vt-status.good { background: var(--good-soft); color: var(--good-ink); }
+.vt-status.warn { background: var(--warning-soft); color: var(--warning-ink); }
+.vt-kv { margin-bottom: 4px; }
+.vt-h { font-size: 15px; margin: 16px 0 8px; }
+.vt-list { display: grid; gap: 8px; }
+.vt-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 220px); gap: 6px 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.vt-item.need { border-color: color-mix(in srgb, var(--warning) 60%, var(--line)); background: color-mix(in srgb, var(--warning) 6%, var(--surface)); }
+.vt-lab { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.vt-lab .badge { margin-left: 4px; vertical-align: 1px; }
+.vt-in { width: 100%; min-height: 44px; padding: 8px 10px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--surface); font-size: 16px; }
+.vt-dung { font-size: 14px; font-weight: 600; text-align: right; }
+.vt-more { margin-top: 8px; }
+.vt-more summary { cursor: pointer; font-size: 14px; color: var(--text-2); min-height: 44px; display: flex; align-items: center; gap: 6px; list-style: none; }
+.vt-more summary::-webkit-details-marker { display: none; }
+.vt-more summary .ico { transition: transform .15s; }
+.vt-more[open] summary .ico { transform: rotate(90deg); }
+.vt-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.vt-chan { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--critical-ink); font-size: 14px; }
+.vt-chan .muted { color: var(--text-2); }
+table.sodo td.vt-ten { white-space: normal; min-width: 160px; }
+table.sodo td.vt-mau { white-space: normal; min-width: 180px; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .vt-item { grid-template-columns: 1fr; } .vt-dung { text-align: left; } }
 @media (max-width: 480px) { table.sodo { font-size: 13px; } table.sodo th, table.sodo td { padding: 4px 4px; } .sd-in { width: 54px; padding: 4px 5px; } .sd-in.wide { width: 78px; } table.sodo .sd-sel { width: 28px; } }
 </style>

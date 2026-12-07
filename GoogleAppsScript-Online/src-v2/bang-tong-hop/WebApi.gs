@@ -157,6 +157,7 @@ const WEB_ACTIONS = Object.freeze({
   newCustomerForm: { role: 'staff', read: ss => webNewCustomerForm_(ss) },
   importPreview: { role: 'staff', read: (ss, p) => webImportPreview_(ss, p) },
   soDo:          { role: 'viewer', read: (ss, p) => webSoDo_(ss, p) }, // WebSoDo.gs – số đo kính (thư viện TKLoi)
+  vatTu:         { role: 'viewer', read: (ss, p) => webVatTu_(ss, p) }, // WebVatTu.gs – kết quả vật tư lần tính gần nhất
   workers:       { role: 'admin',  read: ss => webWorkersRead_(ss) },
   tgConfig:      { role: 'admin',  read: () => tgConfigRead_() },
   exportSheets:  { role: 'admin',  read: (ss, p) => xfSheets_(ss, p) },
@@ -169,6 +170,7 @@ const WEB_ACTIONS = Object.freeze({
   soDoAdd:         { role: 'staff', run: (ss, p, u, c) => webSoDoAddCore_(ss, p, c) },
   soDoDelete:      { role: 'staff', run: (ss, p, u, c) => webSoDoDeleteCore_(ss, p, c), maxPayload: 200000 },
   soDoDeleteEmpty: { role: 'staff', run: (ss, p, u, c) => webSoDoDeleteEmptyCore_(ss, p, c) },
+  vatTuTinh:       { role: 'staff', run: (ss, p, u, c) => webVatTuTinhCore_(ss, p, c), maxPayload: 100000 }, // WebVatTu.gs – bộ tính TKLoi
 
   sync:          { role: 'staff', write: ss => dongBo_(ss), resume: () => !!props_().getProperty(TH23.cycleSig) },
   scan:          { role: 'staff', write: ss => quetKhach_(ss), resume: () => !!props_().getProperty(TH23.scanCursor) },

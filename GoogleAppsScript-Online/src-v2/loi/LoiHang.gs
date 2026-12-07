@@ -41,7 +41,7 @@ const KINH = Object.freeze({
   mucTruRong: 'K5',
   mucTruCao: 'K6'
 });
-const TKLOI_PHIEN_BAN = 'TKLoi V2 06-12-2026';
+const TKLOI_PHIEN_BAN = 'TKLoi V2 07-12-2026';
 
 /** [TKLoi] Hằng số cấu hình (để vỏ file khách / Web đọc). */
 function cauHinh() { return KINH; }
