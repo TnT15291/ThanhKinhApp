@@ -1,10 +1,10 @@
 /**
- * THÀNH KÍNH V3 — cấu hình chung (GĐ0).
+ * THÀNH KÍNH V3 — cấu hình chung.
  * Cấu trúc bảng: xem src-v3/DU-LIEU.md. App tìm cột theo TÊN, không theo vị trí:
  * thêm cột mới vào cuối mảng là an toàn; KHÔNG đổi tên hay xóa cột đã có dữ liệu.
  */
 const V3 = Object.freeze({
-  phienBan: 'V3 GĐ0',
+  phienBan: 'V3 GĐ1',
   tenFileDuLieu: 'Thành Kính – Dữ liệu V3 (TEST)',
   tenFileMauIn: 'Thành Kính – Mẫu in V3 (TEST)',
   // Thư mục "Thành Kính V3 (TEST)" trong thư mục TEST. Bản thật sẽ có thư mục riêng (GĐ10).

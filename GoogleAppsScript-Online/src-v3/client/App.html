@@ -15,11 +15,37 @@
     return el;
   }
   function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 4000); }
-  function call(action) {
+  const GOOGLE_LOI = /INTERNAL|DEADLINE|máy chủ|server error|authoriz|quyền truy cập/i;
+  function call1(action, payload) {
     return new Promise((ok, no) => google.script.run
-      .withSuccessHandler(r => r && r.ok ? ok(r.data) : no(Error(r ? r.error : 'Không có phản hồi')))
+      .withSuccessHandler(r => r && r.ok ? ok(r.data) : no(Object.assign(Error(r ? r.error : 'Không có phản hồi'), { v3: true })))
       .withFailureHandler(e => no(e instanceof Error ? e : Error(String(e && e.message || e))))
-      .api(action));
+      .api(action, payload ? JSON.stringify(payload) : ''));
+  }
+  // Lệnh chỉ đọc (an toàn khi chạy lại) tự thử lại 1 lần nếu gặp lỗi phía Google.
+  const CHI_DOC = new Set(['lichSu', 'danhTinh']);
+  async function call(action, payload) {
+    try { return await call1(action, payload); }
+    catch (e) {
+      if (!e.v3 && CHI_DOC.has(action) && GOOGLE_LOI.test(e.message)) { await new Promise(r => setTimeout(r, 1500)); return call1(action, payload); }
+      throw e;
+    }
+  }
+  // d: 4 lần gọi ngắn; báo tiến độ từng bước. Lỗi giữa chừng thì vẫn cố dọn (bước 4) để không để lại sheet/file tạm.
+  async function runIn(cach, update) {
+    const buoc = {}, t0 = Date.now(), dong = [];
+    const show = text => { dong.push(text); update(dong.join(' · ')); };
+    let ctx = null;
+    try {
+      show('1. Chuẩn bị…');
+      ctx = await call('inBuoc1', { cach }); buoc.chuanBi = ctx.ms; dong[dong.length - 1] = '1. Chuẩn bị ' + ms(ctx.ms); show('2. Ghi số…');
+      const r2 = await call('inBuoc2', ctx); buoc.ghiSo = r2.ms; dong[dong.length - 1] = '2. Ghi số ' + ms(r2.ms); show('3. Xuất PDF…');
+      const r3 = await call('inBuoc3', ctx); buoc.xuatPdf = r3.ms; dong[dong.length - 1] = '3. Xuất PDF ' + ms(r3.ms); show('4. Dọn…');
+      const r4 = await call('inBuoc4', ctx); buoc.donDep = r4.ms; ctx = null; dong[dong.length - 1] = '4. Dọn ' + ms(r4.ms); update(dong.join(' · '));
+      return await call('inGhi', { cach, buoc, tongCaMangMs: Date.now() - t0, pdfKb: r3.pdfKb, pdfUrl: r3.pdfUrl });
+    } finally {
+      if (ctx) { try { await call1('inBuoc4', ctx); } catch (x) { /* đã báo lỗi chính */ } }
+    }
   }
   const ms = n => (Math.round(n / 100) / 10).toLocaleString('vi-VN') + ' giây';
 
@@ -34,8 +60,8 @@
     { id: 'c', title: 'c. Đọc nhanh 3 bảng × 2.000 dòng', acts: [['docNhanh', 'Chạy']],
       why: 'Màn Hôm nay và Công trình đọc 3 bảng trong 1 lần gọi. Mục tiêu: đọc dưới 1,5 giây; bộ đệm lấy lại dưới 0,3 giây. Cần chạy menu "2. Tạo dữ liệu thử" trước.',
       judge: r => { const b = r.trungVi.batchGetMs; return [b <= 1500 ? 'ok' : b <= 3000 ? 'warn' : 'bad', 'batchGet ' + ms(b) + ' · SpreadsheetApp ' + ms(r.trungVi.spreadsheetAppMs) + ' · bộ đệm ' + ms(r.trungVi.cacheGetMs)]; } },
-    { id: 'd', title: 'd. Xuất bản in PDF', acts: [['inChepSheet', 'Cách 1: chép sheet'], ['inChepFile', 'Cách 2: chép cả file']],
-      why: 'Ghi báo giá Đồng HP vào Mẫu in rồi xuất PDF A4. So 2 cách để chọn cách cho GĐ5. Mục tiêu: dưới 8 giây. File PDF nằm trong Hồ sơ V3 → _Thử GĐ0.',
+    { id: 'd', title: 'd. Xuất bản in PDF', acts: [[up => runIn('sheet', up), 'Cách 1: chép sheet'], [up => runIn('file', up), 'Cách 2: chép cả file']],
+      why: 'Ghi báo giá Đồng HP vào Mẫu in rồi xuất PDF A4, chạy thành 4 bước ngắn. So 2 cách để chọn cách cho GĐ5. Mục tiêu: tổng dưới 8 giây. File PDF nằm trong Hồ sơ V3 → _Thử GĐ0.',
       judge: r => [r.tongMs <= 8000 ? 'ok' : r.tongMs <= 15000 ? 'warn' : 'bad', (r.cach === 'file' ? 'Chép file: ' : 'Chép sheet: ') + ms(r.tongMs) + ' · PDF ' + r.pdfKb + ' KB'] }
   ];
   const LABEL = { ok: 'Đạt', warn: 'Cần xem', bad: 'Không đạt' };
@@ -63,14 +89,19 @@
         const old = b.textContent; b.textContent = 'Đang chạy…';
         out.replaceChildren();
         try {
-          const r = await call(action);
+          const r = typeof action === 'function'
+            ? await action(text => out.replaceChildren(h('p', { class: 'why', text })))
+            : await call(action);
           const [cls, text] = t.judge(r);
           verdict.className = 'tag ' + cls; verdict.textContent = LABEL[cls];
           out.replaceChildren(h('p', { style: 'margin:0;font-weight:600', text }), kv(r));
           loadHist();
         } catch (e) {
           verdict.className = 'tag bad'; verdict.textContent = 'Lỗi';
-          out.replaceChildren(h('p', { class: 'err', text: e.message }));
+          // Lỗi phía Google (không qua api() nên không có câu báo của V3), vd "…đọc từ bộ nhớ. Mã lỗi INTERNAL".
+          const google = !e.v3 && GOOGLE_LOI.test(e.message);
+          out.append(h('p', { class: 'err', text: e.message }));
+          if (google) out.append(h('p', { class: 'why', text: 'Đây là lỗi phía Google, không phải câu báo của V3. Thử: (1) tải lại trang (F5); (2) nếu trình duyệt đang đăng nhập nhiều tài khoản Google, mở link bằng cửa sổ ẩn danh và chỉ đăng nhập một tài khoản; (3) vẫn lỗi thì chạy lại sau 1–2 phút.' }));
         } finally { btns.forEach(x => { x.disabled = false; }); b.textContent = old; }
       });
       return b;

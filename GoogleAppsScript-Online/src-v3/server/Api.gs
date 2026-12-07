@@ -1,6 +1,6 @@
 /**
  * THÀNH KÍNH V3 — Web App (GĐ0: chỉ có trang Kiểm tra nền tảng).
- * Chạy dưới quyền NGƯỜI TRUY CẬP (appsscript.json). Từ GĐ1 sẽ có phân quyền theo bảng NguoiDung.
+ * Chạy dưới quyền NGƯỜI TRUY CẬP (appsscript.json). Phân quyền theo bảng NguoiDung (GĐ1): xem V3_API bên dưới.
  */
 function doGet() {
   const t = HtmlService.createTemplateFromFile('Index');
@@ -13,19 +13,61 @@ function doGet() {
 }
 function include_(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
+// ---------- Người dùng và vai trò (bảng NguoiDung) ----------
+// Bậc quyền: xem = chỉ xem; tho = thợ (từ GĐ8 chỉ thấy việc được giao); nhan_vien = sửa dữ liệu; quan_tri = cả Cài đặt.
+const V3_VAI_TRO = { xem: 1, tho: 1, nhan_vien: 2, quan_tri: 3 };
+const V3_TEN_VAI_TRO = { xem: 'Xem', tho: 'Thợ', nhan_vien: 'Nhân viên', quan_tri: 'Quản trị' };
+
+function v3DsNguoiDung_(ss) {
+  let c = null;
+  try { c = CacheService.getScriptCache(); const s = c.get('v3:nd'); if (s) return JSON.parse(s); } catch (e) { c = null; }
+  const ds = dbDocBang_(ss, 'NguoiDung').filter(r => !r.an && r.email)
+    .map(r => ({ email: String(r.email).trim().toLowerCase(), vaiTro: String(r.vaiTro || '').trim(), tenTho: r.tenTho || '' }));
+  try { if (c) c.put('v3:nd', JSON.stringify(ds), 300); } catch (e) { /* bộ đệm lỗi thì thôi */ }
+  return ds;
+}
+// Người đang dùng: {email, vaiTro, tenTho} hoặc null nếu chưa có trong NguoiDung (hay bị ẩn).
+function v3NguoiDung_(ss) {
+  const email = v3Email_();
+  if (!email) return null;
+  return v3DsNguoiDung_(ss).find(n => n.email === email) || null;
+}
+function v3CanQuyen_(nd, can) {
+  if (!can) return;
+  if (!v3Email_()) throw Error('Không đọc được tài khoản Google của bạn. Đăng nhập rồi tải lại trang.');
+  if (!nd || !V3_VAI_TRO[nd.vaiTro]) throw Error('Tài khoản ' + v3Email_() + ' chưa được cấp quyền dùng Thành Kính V3. Nhờ quản trị thêm vào Cài đặt → Người dùng.');
+  if (V3_VAI_TRO[nd.vaiTro] < V3_VAI_TRO[can]) throw Error('Việc này cần quyền ' + V3_TEN_VAI_TRO[can] + '; tài khoản của bạn có quyền ' + V3_TEN_VAI_TRO[nd.vaiTro] + '.');
+}
+
+// quyen: null = ai cũng gọi được (phép thử GĐ0 cần chạy bằng tài khoản chưa được cấp quyền), còn lại là bậc tối thiểu.
 const V3_API = {
-  danhTinh: () => thuDanhTinh_(),
-  baoVe: () => thuBaoVe_(),
-  docNhanh: () => thuDocNhanh_(),
-  inChepFile: () => thuInAn_('file'),
-  inChepSheet: () => thuInAn_('sheet'),
-  lichSu: () => thuLichSu_()
+  toi: { quyen: null, fn: (p, nd) => ({ email: v3Email_(), vaiTro: nd ? nd.vaiTro : null, tenVaiTro: nd ? V3_TEN_VAI_TRO[nd.vaiTro] || nd.vaiTro : null, tenTho: nd ? nd.tenTho : '' }) },
+  danhTinh: { quyen: null, fn: () => thuDanhTinh_() },
+  baoVe: { quyen: null, fn: () => thuBaoVe_() },
+  docNhanh: { quyen: null, fn: () => thuDocNhanh_() },
+  inBuoc1: { quyen: null, fn: p => thuInBuoc1_(p) },
+  inBuoc2: { quyen: null, fn: p => thuInBuoc2_(p) },
+  inBuoc3: { quyen: null, fn: p => thuInBuoc3_(p) },
+  inBuoc4: { quyen: null, fn: p => thuInBuoc4_(p) },
+  inGhi: { quyen: null, fn: p => thuInGhi_(p) },
+  lichSu: { quyen: null, fn: () => thuLichSu_() }
 };
 
-// Trả {ok, data} hoặc {ok:false, error}: trình duyệt luôn nhận được câu báo dễ hiểu, kể cả khi lỗi.
-function api(action) {
-  const fn = V3_API[action];
-  if (!fn) return { ok: false, error: 'Không có lệnh ' + action };
-  try { return { ok: true, data: fn() }; }
-  catch (e) { console.error(action, e); return { ok: false, error: v3Loi_(e) }; }
+// Trả {ok, data} hoặc {ok:false, error, ma?, chiTiet?}: trình duyệt luôn nhận được câu báo dễ hiểu, kể cả khi lỗi.
+// ma = 'XUNG_DOT' khi người khác vừa sửa cùng trường (chiTiet: từng trường, banGhi: bản mới nhất).
+function api(action, payloadJson) {
+  const lenh = V3_API[action];
+  if (!lenh) return { ok: false, error: 'Không có lệnh ' + action };
+  let p = {};
+  try { p = payloadJson ? JSON.parse(String(payloadJson)) : {}; } catch (e) { return { ok: false, error: 'Dữ liệu gửi lên không hợp lệ.' }; }
+  try {
+    const nd = lenh.quyen || action === 'toi' ? v3NguoiDung_(v3Ss_()) : null;
+    v3CanQuyen_(nd, lenh.quyen);
+    return { ok: true, data: lenh.fn(p, nd) };
+  } catch (e) {
+    console.error(action, e);
+    const r = { ok: false, error: v3Loi_(e) };
+    if (e && e.ma) { r.ma = e.ma; r.chiTiet = e.chiTiet || null; r.banGhi = e.banGhi || null; }
+    return r;
+  }
 }

@@ -1,0 +1,80 @@
+/**
+ * domain/tienDo.js — tiến độ 11 bước và danh sách việc cho màn Hôm nay.
+ * Chuyển từ Web V2 (WebData.gs: bước hiện tại; App.html: workKind/workItems), giữ nguyên quy tắc:
+ *  - Bước hiện tại = bước đầu tiên chưa "Đã xong" (bỏ qua "Đã hủy"); hết bước thì = n + 1.
+ *  - Một "việc" = một bước có ít nhất một ô dữ liệu; bước "Đã hủy" bỏ qua.
+ *  - Quá hạn = bước "Chưa làm" có ngày trước hôm nay.
+ * dsBuoc: danh mục bước [{ma, ten, thuTu, thuTien, an}]; buoc: dòng bảng Buoc [{congTrinh, buoc, ngay, nguoi, trangThai, ghiChu}].
+ */
+const DomTienDo = (function () {
+  'use strict';
+  const C = () => DomChung;
+  const KHOA = { 'chua lam': 'chua_lam', 'dang lam': 'dang_lam', 'dang cho': 'dang_cho', 'da xong': 'da_xong', 'su co': 'su_co', 'da huy': 'da_huy' };
+
+  // Chữ trạng thái → khóa. Trống = chưa làm; chữ lạ gõ tay = đang làm (như V2).
+  function trangThai(s) { const f = C().fold(s); return f === '' ? 'chua_lam' : KHOA[f] || 'dang_lam'; }
+  function loaiViec(s) { const k = trangThai(s); return k === 'da_huy' ? null : k === 'da_xong' ? 'xong' : k === 'chua_lam' ? 'sap' : 'dang'; }
+
+  const coDuLieu = b => !!b && ['ngay', 'nguoi', 'trangThai', 'ghiChu'].some(k => b[k] !== null && b[k] !== undefined && String(b[k]).trim() !== '');
+  const chiaNguoi = s => String(s || '').split(/[,;\/+&]|\svà\s/i).map(x => x.trim()).filter(Boolean);
+
+  function buocHien(dsBuoc) { return dsBuoc.filter(b => !b.an).slice().sort((a, b) => (Number(a.thuTu) || 0) - (Number(b.thuTu) || 0)); }
+
+  // Tóm tắt tiến độ của một công trình: dòng từng bước, bước hiện tại, có sự cố không.
+  function tomTat(dsBuoc, buocCT) {
+    const ds = buocHien(dsBuoc), theoMa = new Map((buocCT || []).map(b => [b.buoc, b]));
+    let hienTai = 0, suCo = false, soXong = 0;
+    const dong = ds.map((b, i) => {
+      const r = theoMa.get(b.ma) || {}, k = trangThai(r.trangThai);
+      if (k === 'su_co') suCo = true;
+      if (k === 'da_xong') soXong++;
+      if (!hienTai && k !== 'da_xong' && k !== 'da_huy') hienTai = i + 1;
+      return { so: i + 1, ma: b.ma, ten: b.ten, thuTien: !!b.thuTien, ngay: C().isoNgay(r.ngay), nguoi: r.nguoi || '', trangThai: r.trangThai || '', khoa: k, ghiChu: r.ghiChu || '' };
+    });
+    if (!hienTai) hienTai = ds.length + 1;
+    return { n: ds.length, hienTai, xongHet: hienTai > ds.length, buocHienTai: dong[hienTai - 1] || null, suCo, soXong, dong };
+  }
+
+  /**
+   * Danh sách việc từ mọi công trình. congTrinh: [{id, tenKhach, trangThai}] (bỏ công trình đã xóa/lưu trữ).
+   * Trả [{congTrinh, tenKhach, ma, so, ten, thuTien, ngay, nguoi: [tên], nguoiGoc, trangThai, khoa, loai: 'xong'|'dang'|'sap', quaHan}].
+   */
+  function viec(congTrinh, buoc, dsBuoc, homNay) {
+    const ds = buocHien(dsBuoc), viTri = new Map(ds.map((b, i) => [b.ma, i])), ct = new Map();
+    congTrinh.forEach(c => { if (c.trangThai !== 'da_xoa' && c.trangThai !== 'luu_tru') ct.set(c.id, c); });
+    const out = [];
+    buoc.forEach(b => {
+      const c = ct.get(b.congTrinh), i = viTri.get(b.buoc);
+      if (!c || i === undefined || !coDuLieu(b)) return;
+      const loai = loaiViec(b.trangThai);
+      if (!loai) return;
+      const ngay = C().isoNgay(b.ngay), d = ds[i];
+      out.push({ congTrinh: c.id, tenKhach: c.tenKhach || '', ma: d.ma, so: i + 1, ten: d.ten, thuTien: !!d.thuTien, ngay,
+        nguoi: chiaNguoi(b.nguoi), nguoiGoc: b.nguoi || '', trangThai: b.trangThai || '', khoa: trangThai(b.trangThai), loai,
+        quaHan: loai === 'sap' && !!ngay && ngay < homNay, ghiChu: b.ghiChu || '' });
+    });
+    return out;
+  }
+
+  // Lọc theo người phụ trách (so không dấu, ô ghi nhiều người thì khớp từng người).
+  function cuaNguoi(ds, ten) { const f = C().fold(ten); return f ? ds.filter(v => v.nguoi.some(n => C().fold(n) === f)) : ds; }
+
+  /**
+   * Nhóm cho màn Hôm nay (chỉ việc chưa xong):
+   *   quaHan, homNay, bayNgay (ngày mai → 7 ngày tới), suCo, canThu (bước thu tiền đến hạn trong 7 ngày hoặc quá hạn).
+   * Trong mỗi nhóm: sắp theo ngày rồi theo bước.
+   */
+  function homNay(ds, ngayHomNay) {
+    const K = C(), den = K.isoCong(ngayHomNay, 7), chuaXong = ds.filter(v => v.loai !== 'xong');
+    const xep = a => a.sort((x, y) => (x.ngay || '9999').localeCompare(y.ngay || '9999') || x.so - y.so || x.congTrinh.localeCompare(y.congTrinh));
+    return {
+      quaHan: xep(chuaXong.filter(v => v.quaHan)),
+      homNay: xep(chuaXong.filter(v => !v.quaHan && v.ngay === ngayHomNay)),
+      bayNgay: xep(chuaXong.filter(v => v.ngay > ngayHomNay && v.ngay <= den)),
+      suCo: xep(chuaXong.filter(v => v.khoa === 'su_co')),
+      canThu: xep(chuaXong.filter(v => v.thuTien && v.ngay && v.ngay <= den))
+    };
+  }
+
+  return { trangThai, loaiViec, chiaNguoi, tomTat, viec, cuaNguoi, homNay };
+})();

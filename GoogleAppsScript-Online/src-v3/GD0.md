@@ -41,10 +41,10 @@ Mã nguồn:
 
 | Phép thử | Đạt khi | Chủ file | Tài khoản 2 | Kết luận |
 |---|---|---|---|---|
-| a. Danh tính | Đọc được email của cả 2 tài khoản | | | |
-| b. Bảo vệ chỉ cảnh báo | Tài khoản 2 (không phải chủ) vẫn ghi được qua script | (không tính) | | |
-| c. Đọc nhanh | batchGet 3 bảng × 2.000 dòng ≤ 1,5 giây; bộ đệm ≤ 0,3 giây | | | |
-| d. Bản in | Chép sheet hoặc chép file + ghi + xuất PDF ≤ 8 giây; PDF đúng bố cục | | | |
+| a. Danh tính | Đọc được email của cả 2 tài khoản | **Đạt** (07/12) | | |
+| b. Bảo vệ chỉ cảnh báo | Tài khoản 2 (không phải chủ) vẫn ghi được qua script | (không tính) Ghi được, 0,31 giây (07/12) | | |
+| c. Đọc nhanh | batchGet 3 bảng × 2.000 dòng ≤ 1,5 giây; bộ đệm ≤ 0,3 giây | **Đạt** (07/12): batchGet 0,46 giây, bộ đệm 0,11 giây | | Đạt. SpreadsheetApp đọc cùng dữ liệu mất 3,4 giây, nên V3 dùng batchGet |
+| d. Bản in | Chép sheet hoặc chép file + ghi + xuất PDF ≤ 8 giây; PDF đúng bố cục | **Tạm gác** (07/12): cách 1 hiện kết quả trên trang nhưng không có dòng nào trong `_THU_KET_QUA`, không thấy PDF trong Hồ sơ V3; lần chạy sau vẫn DEADLINE_EXCEEDED (lỗi phía Google, không ghi bước nào) | | Làm lại trước GĐ5 |
 
 Nếu phép thử không đạt thì đổi kế hoạch như sau:
 - **a không đạt:** phải có cách đăng nhập riêng (mã nhân viên).
@@ -52,8 +52,20 @@ Nếu phép thử không đạt thì đổi kế hoạch như sau:
 - **c chậm:** giảm số bảng đọc lúc mở app và dựa nhiều hơn vào bộ đệm.
 - **d chậm:** in ở chế độ chạy nền, xong thì báo trên app.
 
+## Nhật ký
+
+| Ngày | Việc |
+|---|---|
+| 07/12/2026 | Dựng khung, Web App @1. |
+| 07/12/2026 | Lần cài đặt đầu dừng sau khi tạo 11 bảng: lệnh đọc tên sheet "Trang tính1" sau khi đã xóa nó, Google báo lỗi. Hậu quả: chưa có cấu hình, thư mục, danh mục, quản trị, Mẫu in, `_THU_BAO_VE`, nên phép thử b, d không chạy được. Đã sửa (lấy tên trước khi xóa); bản giả lập giờ cũng báo lỗi khi đọc sheet đã xóa. Đẩy lên, Web App @2. **Cần chạy lại menu 1. Cài đặt** (chạy lại an toàn, bảng đã có được giữ nguyên). |
+| 07/12/2026 | Chạy b ra "lỗi đọc từ bộ nhớ, mã INTERNAL": lỗi phía Google (code V3 luôn trả câu báo riêng), thường do trình duyệt đăng nhập nhiều tài khoản hoặc trang mở trước khi cập nhật. Sửa: b tự tạo sheet thử nếu thiếu; Cài đặt đặt múi giờ Asia/Ho_Chi_Minh (giờ ở `_THU_KET_QUA` đang theo giờ Mỹ); trang kiểm tra gợi ý cách xử lý lỗi phía Google. Web App @3. Lệnh Cài đặt vẫn chưa chạy lại nên d báo "Chưa có Mẫu in". |
+| 07/12/2026 | Chạy lại Cài đặt: đủ cấu hình, thư mục Hồ sơ V3 / Sao lưu V3, Mẫu in (5 sheet), múi giờ VN. b bằng tài khoản chủ: ghi được (chưa tính vì là chủ file). |
+| 07/12/2026 | d chạy chậm rồi báo "lỗi đọc từ bộ nhớ, mã DEADLINE_EXCEEDED", không để lại gì (chưa tạo thư mục `_Thử GĐ0`, không có dòng kết quả): một lần gọi dài (chép, ghi, xuất PDF, dọn) bị Google cắt. Sửa: d chạy thành 4 lần gọi ngắn (chuẩn bị → ghi số → xuất PDF → dọn), trang hiện thời gian từng bước, lỗi ghi rõ bước vào `_THU_KET_QUA` (dòng "d. Bản in – LỖI"), lỗi giữa chừng vẫn cố dọn sheet/file tạm. Lệnh chỉ đọc (lịch sử, danh tính) tự thử lại 1 lần khi gặp lỗi phía Google. Web App @4. |
+| 07/12/2026 | Chạy lại d @4: cách 1 hiện kết quả nhưng không ghi vào `_THU_KET_QUA`; lần sau DEADLINE_EXCEEDED. Người dùng chọn **tạm gác d**, làm tiếp GĐ1; trả lời các câu hỏi sau. Web App @6 = mã GĐ1 (trang kiểm tra giữ nguyên). |
+
 ## Còn lại của GĐ0
 
-- [ ] Chạy 4 phép thử (ở trên).
+- [ ] a, b bằng tài khoản thứ hai.
+- [ ] d (tạm gác 07/12, bắt buộc xong trước GĐ5). Chờ người dùng gửi: khung kết quả cách 1 (dòng thời gian 4 bước, có `ghiKetQuaLoi` không), PDF mở ra có đúng A4/đủ cột không, kết quả cách 2. Hướng xử lý nếu vẫn lỗi: chạy từng bước từ menu trong file Dữ liệu (không qua Web App) để tách lỗi của `google.script.run` khỏi lỗi của chép/xuất PDF.
 - [ ] Chốt 9 câu hỏi ở KE-HOACH.md mục 7 với sếp.
 - [ ] Sếp duyệt bản thiết kế: https://claude.ai/artifact/FAi22DfAWZhf8Evv39TDhE

@@ -241,4 +241,5 @@ Checklist 107 YC: nhóm 01, 02, 04, 05, 06, 09 được đáp ứng trực tiế
 | GĐ | Trạng thái | Ghi chú |
 |---|---|---|
 | Thiết kế | Xong bản nháp 07/12/2026 | 7 màn trên canvas; chờ phản hồi |
-| 0 | Đang làm (07/12/2026) | Đã dựng thư mục, file Dữ liệu, dự án Apps Script, Web App @1 và trang Kiểm tra nền tảng. Chờ chạy 4 phép thử và chốt câu hỏi mục 7. Xem [GD0.md](GD0.md) |
+| 0 | Còn mở | Đã dựng khung, cài đặt xong; a, c đạt (chủ file). Còn: a, b bằng tài khoản 2; d (bản in) tạm gác vì lỗi phía Google, phải xong trước GĐ5; 9 câu hỏi mục 7; sếp duyệt thiết kế. Xem [GD0.md](GD0.md) |
+| 1 | Xong mã + kiểm thử (07/12/2026) | `domain/` (soDo, baoGia, tienDo, congNo), `Db.gs`, vai trò trong `Api.gs`; 114 phép kiểm đạt, Web App @6. Câu hỏi 1, 2, 3, 4, 9 đang chọn tạm, đổi được không cần viết lại. Xem [GD1.md](GD1.md) |

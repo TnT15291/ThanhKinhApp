@@ -38,10 +38,12 @@ function thuDanhTinh_() {
 
 // ---------- b. Bảo vệ chỉ cảnh báo ----------
 function thuBaoVe_() {
-  const ss = v3Ss_(), sh = ss.getSheetByName('_THU_BAO_VE');
-  if (!sh) throw Error('Chưa có sheet _THU_BAO_VE. Chạy menu THÀNH KÍNH V3 → 1. Cài đặt trước.');
+  const ss = v3Ss_();
+  let taoMoi = false;
+  if (!ss.getSheetByName('_THU_BAO_VE')) { v3DamBaoSheetThuBaoVe_(ss); taoMoi = true; } // không bắt buộc chạy Cài đặt trước
+  const sh = ss.getSheetByName('_THU_BAO_VE');
   const p = sh.getProtections(SpreadsheetApp.ProtectionType.SHEET)[0];
-  const kq = { coBaoVe: !!p, chiCanhBao: p ? p.isWarningOnly() : null, nguoiDungCoQuyenSuaBaoVe: p ? p.canEdit() : null };
+  const kq = { taoSheetThu: taoMoi, coBaoVe: !!p, chiCanhBao: p ? p.isWarningOnly() : null, nguoiDungCoQuyenSuaBaoVe: p ? p.canEdit() : null };
   const t0 = Date.now();
   try {
     sh.getRange(sh.getLastRow() + 1, 1, 1, 3).setValues([['ghi thử', new Date(), v3Email_() || '(trống)']]);
@@ -133,39 +135,74 @@ function v3XuatPdf_(fileId, sh) {
 function v3ThuMucThu_(hoSo) { return v3ThuMucCon_(hoSo, '_Thử GĐ0'); }
 
 // THU_BAO_GIA (sinh từ src-v2/loi/kiem-thu/du-lieu/bao-gia-dong-hp.json khi build) = 74 hàng × 9 cột của Báo giá Đồng HP.
-function thuInAn_(cach) {
-  const { mauInId, hoSo } = v3MauIn_(), tenSheet = 'Bảng Chốt Báo Giá Khách Hàng';
-  const rows = THU_BAO_GIA.rows, buoc = {}, t00 = Date.now();
-  const tg = (k, t0) => { buoc[k] = v3Ms_(t0); };
-  let pdf, tam = null, ss, sh;
+// d chạy thành 4 lần gọi ngắn (07/12: một lần gọi dài bị Google cắt với lỗi INTERNAL / DEADLINE_EXCEEDED).
+// Trình duyệt gọi lần lượt: inBuoc1 (chuẩn bị) → inBuoc2 (ghi số) → inBuoc3 (xuất PDF) → inBuoc4 (dọn), rồi inGhi (ghi kết quả).
+const THU_IN_SHEET = 'Bảng Chốt Báo Giá Khách Hàng';
+function v3InLoi_(buoc, cach, e) {
+  v3GhiKetQua_('d. Bản in – LỖI', { cach, buoc, loi: v3Loi_(e) });
+  throw Error('Bước ' + buoc + ': ' + v3Loi_(e));
+}
+function v3InMo_(p) {
+  const ss = SpreadsheetApp.openById(String(p.ssId));
+  const sh = ss.getSheets().find(x => x.getSheetId() === Number(p.sheetId));
+  if (!sh) throw Error('Không thấy sheet tạm (đã bị xóa?).');
+  return { ss, sh };
+}
+function thuInBuoc1_(p) {
+  const cach = p.cach === 'file' ? 'file' : 'sheet', t0 = Date.now();
   try {
+    const { mauInId, hoSo } = v3MauIn_();
     if (cach === 'file') {
-      let t0 = Date.now(); tam = DriveApp.getFileById(mauInId).makeCopy('_tam in ' + Date.now(), v3ThuMucThu_(hoSo)); tg('chepFile', t0);
-      t0 = Date.now(); ss = SpreadsheetApp.openById(tam.getId()); sh = ss.getSheetByName(tenSheet); tg('moFile', t0);
-      if (!sh) throw Error('Mẫu in không có sheet ' + tenSheet);
-    } else {
-      let t0 = Date.now(); ss = SpreadsheetApp.openById(mauInId); tg('moFile', t0);
-      const goc = ss.getSheetByName(tenSheet);
-      if (!goc) throw Error('Mẫu in không có sheet ' + tenSheet);
-      t0 = Date.now(); sh = goc.copyTo(ss).setName('_in ' + Date.now()); tg('chepSheet', t0);
+      const tam = DriveApp.getFileById(mauInId).makeCopy('_tam in ' + Date.now(), v3ThuMucThu_(hoSo));
+      const ss = SpreadsheetApp.openById(tam.getId()), sh = ss.getSheetByName(THU_IN_SHEET);
+      if (!sh) throw Error('Mẫu in không có sheet ' + THU_IN_SHEET);
+      return { cach, ssId: tam.getId(), sheetId: sh.getSheetId(), ms: v3Ms_(t0) };
     }
-    let t0 = Date.now();
+    const ss = SpreadsheetApp.openById(mauInId), goc = ss.getSheetByName(THU_IN_SHEET);
+    if (!goc) throw Error('Mẫu in không có sheet ' + THU_IN_SHEET);
+    const sh = goc.copyTo(ss).setName('_in ' + Date.now());
+    return { cach, ssId: mauInId, sheetId: sh.getSheetId(), ms: v3Ms_(t0) };
+  } catch (e) { v3InLoi_('1 chuẩn bị', cach, e); }
+}
+function thuInBuoc2_(p) {
+  const t0 = Date.now();
+  try {
+    const { sh } = v3InMo_(p), rows = THU_BAO_GIA.rows;
     sh.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-    SpreadsheetApp.flush(); tg('ghiSo', t0);
-    t0 = Date.now(); pdf = v3XuatPdf_(ss.getId(), sh); tg('xuatPdf', t0);
-    t0 = Date.now();
-    const f = v3ThuMucThu_(hoSo).createFile(pdf.setName('Thử in GĐ0 – ' + (cach === 'file' ? 'chép file' : 'chép sheet') + ' – ' + Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'HHmmss') + '.pdf'));
-    tg('luuPdf', t0);
-    t0 = Date.now();
-    if (cach === 'file') tam.setTrashed(true); else ss.deleteSheet(sh);
-    tg('donDep', t0);
-    return v3GhiKetQua_('d. Bản in (' + (cach === 'file' ? 'chép file' : 'chép sheet') + ')', {
-      cach, tongMs: v3Ms_(t00), buoc, pdfKb: Math.round(pdf.getBytes().length / 1024), pdfUrl: f.getUrl()
-    });
-  } catch (e) {
-    try { if (tam) tam.setTrashed(true); else if (sh && ss && /^_in /.test(sh.getName())) ss.deleteSheet(sh); } catch (x) { /* bỏ qua */ }
-    throw e;
-  }
+    SpreadsheetApp.flush();
+    return { ms: v3Ms_(t0) };
+  } catch (e) { v3InLoi_('2 ghi số', p.cach, e); }
+}
+function thuInBuoc3_(p) {
+  const t0 = Date.now();
+  try {
+    const { ss, sh } = v3InMo_(p), { hoSo } = v3MauIn_();
+    const pdf = v3XuatPdf_(ss.getId(), sh), t1 = Date.now();
+    const f = v3ThuMucThu_(hoSo).createFile(pdf.setName('Thử in GĐ0 – ' + (p.cach === 'file' ? 'chép file' : 'chép sheet') + ' – ' +
+      Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'HHmmss') + '.pdf'));
+    return { ms: v3Ms_(t0), xuatMs: t1 - t0, luuMs: v3Ms_(t1), pdfKb: Math.round(pdf.getBytes().length / 1024), pdfUrl: f.getUrl() };
+  } catch (e) { v3InLoi_('3 xuất PDF', p.cach, e); }
+}
+// Dọn: chỉ xóa đúng thứ bước 1 tạo ra (sheet tên "_in …" trong Mẫu in, hoặc file "_tam in …").
+function thuInBuoc4_(p) {
+  const t0 = Date.now();
+  try {
+    if (p.cach === 'file') {
+      const f = DriveApp.getFileById(String(p.ssId));
+      if (!/^_tam in \d+$/.test(f.getName())) throw Error('Không phải file tạm, không xóa.');
+      f.setTrashed(true);
+    } else {
+      const { ss, sh } = v3InMo_(p);
+      if (!/^_in \d+$/.test(sh.getName())) throw Error('Không phải sheet tạm, không xóa.');
+      ss.deleteSheet(sh);
+    }
+    return { ms: v3Ms_(t0) };
+  } catch (e) { v3InLoi_('4 dọn dẹp', p.cach, e); }
+}
+function thuInGhi_(p) {
+  const b = p.buoc || {}, tong = ['chuanBi', 'ghiSo', 'xuatPdf', 'donDep'].reduce((a, k) => a + (Number(b[k]) || 0), 0);
+  return v3GhiKetQua_('d. Bản in (' + (p.cach === 'file' ? 'chép file' : 'chép sheet') + ')',
+    { cach: p.cach, tongMs: tong, tongCaMangMs: Number(p.tongCaMangMs) || null, buoc: b, pdfKb: p.pdfKb, pdfUrl: p.pdfUrl });
 }
 
 // Lịch sử kết quả để trang kiểm tra hiện bảng so sánh giữa các tài khoản.

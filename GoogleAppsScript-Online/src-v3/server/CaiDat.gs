@@ -60,11 +60,13 @@ function caiDatV3Core_(ss) {
     // 1. Tên file và chỗ để
     if (ss.getName() !== V3.tenFileDuLieu) { ss.rename(V3.tenFileDuLieu); log.push('Đổi tên file thành "' + V3.tenFileDuLieu + '".'); }
     if (!v3TrongThuMuc_(file, V3.thuMucV3Id)) { file.moveTo(v3); log.push('Chuyển file Dữ liệu vào thư mục "' + v3.getName() + '".'); }
+    if (ss.getSpreadsheetTimeZone() !== 'Asia/Ho_Chi_Minh') { ss.setSpreadsheetTimeZone('Asia/Ho_Chi_Minh'); log.push('Đặt múi giờ file: Asia/Ho_Chi_Minh.'); }
 
     // 2. Các bảng
     Object.keys(V3_BANG).forEach(ten => log.push(v3DamBaoBang_(ss, ten)));
     const thua = ss.getSheets().filter(sh => /^(Sheet|Trang tính)\s*\d+$/i.test(sh.getName()) && sh.getLastRow() === 0);
-    if (thua.length && ss.getSheets().length > thua.length) thua.forEach(sh => { ss.deleteSheet(sh); log.push('Xóa sheet trống "' + sh.getName() + '".'); });
+    // Lấy tên TRƯỚC khi xóa: đọc sheet đã xóa sẽ báo lỗi (lỗi lần chạy đầu 07/12).
+    if (thua.length && ss.getSheets().length > thua.length) thua.forEach(sh => { const ten = sh.getName(); ss.deleteSheet(sh); log.push('Xóa sheet trống "' + ten + '".'); });
 
     // 3. Thư mục hồ sơ, sao lưu
     const hoSo = v3ThuMucCon_(v3, V3.tenThuMucHoSo), saoLuu = v3ThuMucCon_(v3, V3.tenThuMucSaoLuu);

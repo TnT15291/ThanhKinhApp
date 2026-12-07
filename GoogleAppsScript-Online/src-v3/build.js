@@ -3,10 +3,10 @@
  * Ghép nguồn V3 vào thư mục clasp `app/` (KE-HOACH.md mục 3.7). Không sửa tay trong app/.
  *   server/*.gs  → app/*.gs
  *   client/*.html → app/*.html
- *   domain/*.js  → app/Domain.gs (server) + app/DomainJs.html (trình duyệt)   [từ GĐ1]
+ *   domain/*.js  → app/Domain.gs (server) + app/DomainJs.html (trình duyệt), chung.js đứng đầu
  *   dữ liệu thử Đồng HP → app/ThuDuLieu.gs (hằng THU_BAO_GIA, cho phép thử d)
  *   appsscript.json → app/appsscript.json
- * Chạy: node build.js   (rồi `clasp push` trong app/)
+ * Chạy: node kiem-thu/run.js && node build.js   (rồi `clasp push` trong app/)
  */
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -24,7 +24,8 @@ for (const f of list('server', '.gs')) { copy('server/' + f, f); out.push(f); }
 for (const f of list('client', '.html')) { copy('client/' + f, f); out.push(f); }
 copy('appsscript.json', 'appsscript.json'); out.push('appsscript.json');
 
-const domain = list('domain', '.js');
+// chung.js trước: các file khác dùng DomChung.
+const domain = list('domain', '.js').sort((a, b) => (a === 'chung.js' ? -1 : b === 'chung.js' ? 1 : a.localeCompare(b)));
 if (domain.length) {
   const src = domain.map(f => '// ===== domain/' + f + ' =====\n' + fs.readFileSync(path.join(ROOT, 'domain', f), 'utf8')).join('\n');
   fs.writeFileSync(path.join(APP, 'Domain.gs'), '// SINH TỰ ĐỘNG từ src-v3/domain bởi build.js. Không sửa tay.\n' + src);
