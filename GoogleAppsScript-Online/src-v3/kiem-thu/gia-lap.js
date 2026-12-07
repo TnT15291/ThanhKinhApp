@@ -102,7 +102,7 @@ function moTruong(opts) {
 function gieoMau(D) {
   const g = D.g, ss = D.ss;
   g('v3GieoDanhMuc_')(ss);
-  [['chu@gmail.com', 'quan_tri', 'Tân'], ['nv@gmail.com', 'nhan_vien', 'Tuấn'], ['xem@gmail.com', 'xem', '']].forEach(([email, vaiTro, tenTho]) => g('dbThem_')(ss, 'NguoiDung', { id: email, email, vaiTro, tenTho }));
+  [['chu@gmail.com', 'quan_tri', 'Tân'], ['nv@gmail.com', 'nhan_vien', 'Tuấn'], ['xem@gmail.com', 'xem', ''], ['tho@gmail.com', 'tho', 'Phú']].forEach(([email, vaiTro, tenTho]) => g('dbThem_')(ss, 'NguoiDung', { id: email, email, vaiTro, tenTho }));
   const them = (id, ten, buoc, tt) => {
     g('dbThem_')(ss, 'CongTrinh', { id, tenKhach: ten, diaChi: 'Hưng Yên', trangThai: 'dang_lam', giaTri: tt ? tt.giaTri : null });
     buoc.forEach(([b, trangThai, ngay, nguoi]) => g('dbThem_')(ss, 'Buoc', { id: id + ':' + b, congTrinh: id, buoc: b, trangThai, ngay, nguoi }));
@@ -116,4 +116,22 @@ function gieoMau(D) {
   g('v3CauHinhGhi_')(ss, 'soThuTu_26', '33', '');
 }
 
-module.exports = { moTruong, gieoMau, Spreadsheet, Sheet };
+// Số đo Đồng HP (57 tấm + 2 phụ kiện, từ Bảng Chốt Báo Giá cũ) cho một công trình — dùng khi xem thử GĐ5.
+function gieoDongHP(D, id) {
+  const BG = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../src-v2/loi/kiem-thu/du-lieu/bao-gia-dong-hp.json'), 'utf8')).rows;
+  const sd = { tang: [], phuKien: [], nghiemThu: {} };
+  let tg = null, n = 0;
+  for (let r = 13; r <= 71; r++) {
+    const row = BG[r - 1];
+    if (r >= 70) { sd.phuKien.push({ id: 'pk' + (r - 69), ten: String(row[2]).trim(), donVi: '', sl: row[5] }); continue; }
+    if (r === 13 || (r < 55 && row[1])) { tg = { id: 'tg' + (sd.tang.length + 1), ten: row[1], kieuLap: 'lot_khung', tam: [] }; sd.tang.push(tg); }
+    if (r === 55) { tg = { id: 'pb', ten: 'Phủ bì', kieuLap: 'phu_bi', tam: [] }; sd.tang.push(tg); }
+    tg.tam.push({ id: 'a' + (++n), kyHieu: row[1], rong: row[2], cao: row[3], sl: row[5] });
+  }
+  const t = D.g('DomSoDo').tinh(sd);
+  D.g('dbThem_')(D.ss, 'SoDo', { id, json: sd, tongTam: t.tongTam, tongM2: t.tongM2, soTang: t.soTang });
+  D.g('dbGhi_')(D.ss, 'CongTrinh', id, { diaChi: 'Số 43, ngõ 548, Nguyễn Văn Cừ', loaiKinh: 'Kính 8.38 trà Thanh Đồng', loaiSap: 'Sập màu ghi bạc (sơn)', luuY: 'T7 có hộp 40 × 40 sơn 3 đoạn', giaTri: '' }, {}, 'xem thử');
+  D.g('v3CauHinhGhi_')(D.ss, 'congTy', { ten: 'Công ty TNHH Kính Thành Tín PV', diaChi: 'Đại Hạnh - Yên Mỹ - Hưng Yên', dienThoai: '0969595923' }, '');
+}
+
+module.exports = { moTruong, gieoMau, gieoDongHP, Spreadsheet, Sheet };

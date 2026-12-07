@@ -1,0 +1,121 @@
+/**
+ * THÀNH KÍNH V3 — chứng từ (GĐ5): báo giá, đặt kính nhà máy, bảng kê, biên bản. Bảng ChungTu (DU-LIEU.md).
+ *   Bản nháp: 1 dòng "<ct>:<loại>:nhap" (phienBan 0) giữ phần điều chỉnh; lưu theo đường dẫn, gộp được khi hai người cùng sửa.
+ *   Chốt: máy chủ tính lại từ số đo + bản nháp MỚI NHẤT (trong khóa), lưu ảnh chụp "<ct>:<loại>:v<N>". In lại bản chốt = in ảnh chụp.
+ *   Chốt báo giá → CongTrinh.giaTri. Chốt đặt kính → ChiPhi "kính nhập" tự động (tuDong) theo tiền hàng nhập.
+ * Xuất PDF/Excel/Google Sheets qua Mẫu in và gửi Telegram: chờ phép thử d (GD0.md), làm sau.
+ */
+const V3_LOAI_CHUNG_TU = ['bao_gia', 'dat_kinh', 'bang_ke', 'bien_ban'];
+
+function v3LoaiCT_(loai) {
+  const l = String(loai || '');
+  if (V3_LOAI_CHUNG_TU.indexOf(l) < 0) throw Error('Không có loại chứng từ "' + l + '".');
+  return l;
+}
+// Thông tin công ty trên bản in: CauHinh "congTy" = {ten, diaChi, dienThoai}.
+function v3CongTy_(ss) {
+  const v = v3CauHinhDoc_(ss).congTy;
+  try { const o = typeof v === 'string' && v ? JSON.parse(v) : v; if (o && typeof o === 'object') return { ten: o.ten || '', diaChi: o.diaChi || '', dienThoai: o.dienThoai || '' }; } catch (e) { /* dùng trống */ }
+  return { ten: '', diaChi: '', dienThoai: '' };
+}
+const v3MetaBan_ = r => ({ id: r.id, loai: r.loai, phienBan: r.phienBan, tong: r.tong, chotLuc: r.chotLuc, chotBoi: r.chotBoi, daGui: !!r.daGui, pdfId: r.pdfId || '' });
+function v3CTCuaCongTrinh_(ss, id) {
+  return dbDocBang_(ss, 'ChungTu').filter(r => r.congTrinh === id);
+}
+// Bản chốt mới nhất của mỗi loại (dòng đầy đủ, có anhChup).
+function v3BanMoiNhat_(rows) {
+  const out = {};
+  rows.forEach(r => { if (Number(r.phienBan) > 0 && (!out[r.loai] || Number(r.phienBan) > Number(out[r.loai].phienBan))) out[r.loai] = r; });
+  return out;
+}
+
+/** p = { congTrinh }. Trả nháp từng loại, danh sách bản chốt, ảnh chụp bản chốt mới nhất từng loại, công ty, mức trừ. */
+function v3DocChungTu_(p) {
+  const ss = v3Ss_(), id = String(p.congTrinh || '');
+  const ct = dbTim_(ss, 'CongTrinh', id);
+  if (!ct || ct.trangThai === 'da_xoa') return { khongThay: true, id };
+  const rows = v3CTCuaCongTrinh_(ss, id), nhap = {}, moi = v3BanMoiNhat_(rows), anh = {};
+  rows.forEach(r => { if (!Number(r.phienBan)) nhap[r.loai] = { dieuChinh: r.dieuChinh || {}, version: r.version, capNhatLuc: r.capNhatLuc, capNhatBoi: r.capNhatBoi }; });
+  Object.keys(moi).forEach(l => { anh[l] = Object.assign(v3MetaBan_(moi[l]), { anhChup: moi[l].anhChup }); });
+  return {
+    id, congTrinh: dbSach_(ct), congTy: v3CongTy_(ss), truMacDinh: v3TruMacDinh_(ss), nhap, moiNhat: anh,
+    ban: rows.filter(r => Number(r.phienBan) > 0).map(v3MetaBan_).sort((a, b) => (a.loai === b.loai ? b.phienBan - a.phienBan : V3_LOAI_CHUNG_TU.indexOf(a.loai) - V3_LOAI_CHUNG_TU.indexOf(b.loai)))
+  };
+}
+
+/**
+ * Lưu bản nháp. p = { congTrinh, loai, doi: {đường dẫn: giá trị}, goc: {đường dẫn: giá trị lúc mở} }.
+ * Trả { dieuChinh, version, xungDot } — xungDot: ô người khác vừa đổi (giữ số của họ).
+ */
+function v3LuuChungTu_(p) {
+  const ss = v3Ss_(), id = String(p.congTrinh || ''), loai = v3LoaiCT_(p.loai);
+  const doi = p.doi && typeof p.doi === 'object' ? p.doi : {};
+  if (!Object.keys(doi).length) throw Error('Không có gì để lưu.');
+  if (Object.keys(doi).length > 300) throw Error('Một lần lưu tối đa 300 ô.');
+  return dbGiaoDich_(() => {
+    const ct = dbTim_(ss, 'CongTrinh', id);
+    if (!ct || ct.trangThai === 'da_xoa') throw Error('Không thấy công trình ' + id + ' (có thể đã bị xóa).');
+    const ma = DomChungTu.idNhap(id, loai), r = dbTim_(ss, 'ChungTu', ma);
+    const kq = DomChungTu.apDieuChinh(r ? r.dieuChinh : {}, doi, p.goc || {});
+    const ghiChu = 'nháp ' + DomChungTu.LOAI[loai].toLowerCase();
+    let moi;
+    if (!kq.daAp) moi = r || { version: 0, dieuChinh: kq.dieuChinh };
+    else if (!r) moi = dbThemK_(ss, 'ChungTu', { id: ma, congTrinh: id, loai, phienBan: 0, dieuChinh: kq.dieuChinh }, ghiChu);
+    else moi = dbGhiK_(ss, 'ChungTu', ma, { dieuChinh: kq.dieuChinh }, { nhatKy: { sau: { doi } } }, ghiChu).banGhi;
+    return { dieuChinh: kq.dieuChinh, version: moi.version, capNhatLuc: moi.capNhatLuc || '', xungDot: kq.xungDot };
+  });
+}
+
+/**
+ * Chốt một chứng từ. p = { congTrinh, loai, tong (số người dùng đang thấy), soDoVersion, nhapVersion, boQuaCanhBao }.
+ * Tính lại trên bản mới nhất trong khóa. Số khác với số người dùng đang thấy (ai đó vừa sửa) → lỗi ma 'DA_DOI', không chốt.
+ */
+function v3ChotChungTu_(p) {
+  const ss = v3Ss_(), id = String(p.congTrinh || ''), loai = v3LoaiCT_(p.loai);
+  return dbGiaoDich_(() => {
+    const ct = dbTim_(ss, 'CongTrinh', id);
+    if (!ct || ct.trangThai === 'da_xoa') throw Error('Không thấy công trình ' + id + ' (có thể đã bị xóa).');
+    const sdRow = dbTim_(ss, 'SoDo', id), rows = v3CTCuaCongTrinh_(ss, id), moi = v3BanMoiNhat_(rows);
+    const nhap = rows.find(r => r.id === DomChungTu.idNhap(id, loai)) || null;
+    const nhapBG = rows.find(r => r.id === DomChungTu.idNhap(id, 'bao_gia')) || null;
+    const daDoi = (ten, a, b) => { const e = Error(ten + ' vừa được người khác sửa. Xem lại số mới rồi chốt lại.'); e.ma = 'DA_DOI'; e.chiTiet = { a, b }; return e; };
+    if (p.soDoVersion !== undefined && p.soDoVersion !== null && Number(p.soDoVersion) !== Number(sdRow ? sdRow.version : 0)) throw daDoi('Số đo', p.soDoVersion, sdRow ? sdRow.version : 0);
+    if (p.nhapVersion !== undefined && p.nhapVersion !== null && Number(p.nhapVersion) !== Number(nhap ? nhap.version : 0)) throw daDoi('Bản nháp ' + DomChungTu.LOAI[loai].toLowerCase(), p.nhapVersion, nhap ? nhap.version : 0);
+    const chotBG = moi.bao_gia ? Object.assign({ phienBan: moi.bao_gia.phienBan }, moi.bao_gia.anhChup) : null;
+    if (loai === 'bang_ke' && !chotBG) throw Error('Chốt báo giá trước: bảng kê lấy số từ báo giá đã chốt.');
+    const dc = Object.assign({}, nhap ? nhap.dieuChinh || {} : {});
+    const homNay = DomChung.isoTuNgay(new Date());
+    if (!DomChung.isoNgay(dc.ngay)) dc.ngay = homNay;
+    const anh = DomChungTu.anhChup({ loai, congTrinh: ct, congTy: v3CongTy_(ss), soDo: sdRow ? sdRow.json : null, truMacDinh: v3TruMacDinh_(ss),
+      dieuChinh: dc, dcBaoGia: nhapBG ? nhapBG.dieuChinh : {}, chotBaoGia: chotBG, homNay });
+    if (loai === 'bao_gia' && !anh.bg.dong.length && !anh.bg.phuKien.length) throw Error('Chưa có số đo để báo giá.');
+    if (loai === 'bao_gia' && !anh.duGia) throw Error('Còn ' + anh.thieuGia + ' dòng chưa có đơn giá. Nhập giá rồi chốt.');
+    if (loai === 'dat_kinh' && !anh.dk.dong.length) throw Error('Chưa có số đo để đặt kính.');
+    if (p.tong !== undefined && p.tong !== null && (anh.tong === null ? null : Number(anh.tong)) !== Number(p.tong)) throw daDoi('Số liệu', p.tong, anh.tong);
+    const n = rows.filter(r => r.loai === loai).reduce((m, r) => Math.max(m, Number(r.phienBan) || 0), 0) + 1;
+    anh.phienBan = n;
+    const banGhi = { id: DomChungTu.idBan(id, loai, n), congTrinh: id, loai, phienBan: n, dieuChinh: dc, anhChup: anh, tong: anh.tong, chotLuc: dbBay_(), chotBoi: v3Email_() };
+    const luu = dbThemK_(ss, 'ChungTu', banGhi, 'chốt ' + DomChungTu.LOAI[loai].toLowerCase() + ' v' + n);
+    let ctMoi = null;
+    if (loai === 'bao_gia' && Number(ct.giaTri) !== Number(anh.tong)) ctMoi = dbSach_(dbGhiK_(ss, 'CongTrinh', id, { giaTri: anh.tong }, {}, 'chốt báo giá v' + n).banGhi);
+    if (loai === 'dat_kinh') v3ChiPhiKinhNhapK_(ss, id, anh, n);
+    return { ban: v3MetaBan_(luu), anhChup: anh, congTrinh: ctMoi };
+  });
+}
+// Giá vốn kính theo đơn đặt kính đã chốt mới nhất (1 dòng ChiPhi tự động mỗi công trình; sửa tay ở Thu chi – GĐ6).
+function v3ChiPhiKinhNhapK_(ss, id, anh, n) {
+  const ma = id + ':kinh_nhap', cu = dbTim_(ss, 'ChiPhi', ma);
+  const td = { congTrinh: id, loai: 'kinh_nhap', ngay: anh.ngay, soTien: anh.dk.coGia ? anh.tong : null, nhaCungCap: anh.nhaCungCap || '', ghiChu: 'Theo đơn đặt kính v' + n, tuDong: true, trangThai: '' };
+  if (!cu) return dbThemK_(ss, 'ChiPhi', Object.assign({ id: ma }, td), 'đặt kính v' + n);
+  if (!cu.tuDong) return cu; // người dùng đã sửa tay ở Thu chi: không ghi đè
+  return dbGhiK_(ss, 'ChiPhi', ma, td, {}, 'đặt kính v' + n).banGhi;
+}
+
+/** Một bản đã chốt (để in lại y nguyên). p = { id }. */
+function v3DocBanChot_(p) {
+  const ss = v3Ss_(), r = dbTim_(ss, 'ChungTu', String(p.id || ''));
+  if (!r || !Number(r.phienBan)) throw Error('Không thấy bản chốt ' + p.id + '.');
+  const ct = dbTim_(ss, 'CongTrinh', r.congTrinh);
+  if (!ct || ct.trangThai === 'da_xoa') throw Error('Công trình của bản chốt này đã bị xóa.');
+  return Object.assign(v3MetaBan_(r), { anhChup: r.anhChup });
+}

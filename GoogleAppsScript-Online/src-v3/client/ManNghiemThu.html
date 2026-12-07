@@ -1,0 +1,90 @@
+<script>
+/**
+ * Tab Nghiệm thu (GĐ5) gồm hai phần:
+ * - Biên bản: nhập kích thước / SL thực tế từng tấm (để trống = như theo đơn), chênh lệch tự tính, ô chữ ký trên bản in.
+ *   Số thực tế lưu trong số đo (soDo.nghiemThu), dùng chung hàng đợi tự lưu của tab Số đo; thợ được giao nhập được.
+ * - Bảng kê: lấy số từ báo giá đã chốt mới nhất (chưa chốt thì theo số nháp, có ghi rõ).
+ */
+(function () {
+  'use strict';
+  const { h, ico } = V3, C = V3.CTU;
+  let cur = null, root = null, hen = 0;
+  const dangMo = () => !!root && root.isConnected && V3.R.man === 'ct' && V3.R.ct === cur && V3.R.tab === 'nghiem-thu';
+  const veSau = () => { cancelAnimationFrame(hen); hen = requestAnimationFrame(() => { if (dangMo()) C.veGiu(root, ve); }); };
+  C.nghe(id => { if (id === cur) veSau(); });
+  const m2 = n => V3.IN.so(n, 3);
+  const LS = 'v3:nt:xem';
+  const phan = () => { try { return localStorage.getItem(LS) === 'bang_ke' ? 'bang_ke' : 'bien_ban'; } catch (e) { return 'bien_ban'; } };
+  const fld = (nhan, o, goiY) => h('label', { class: 'fld' }, h('span', { text: nhan }), o, goiY ? h('small', { class: 'muted', text: goiY }) : null);
+  const ch = n => (n === null || n === undefined || n === 0 ? '' : (n > 0 ? '+' : '−') + V3.IN.so(Math.abs(n), 3));
+
+  function ve() { root.replaceChildren(C.khung(cur, phan(), noiDung)); }
+  function oThuc(id, d, k) {
+    const s = V3.SODO.st(id), nt = (s.local.nghiemThu || {})[d.tamId] || {}, v = nt[k] === undefined ? '' : String(nt[k]);
+    const sua = V3.SODO.coSua(id);
+    const o = h('input', { class: 'c', 'data-nt': d.tamId + ':' + k, value: v, readonly: !sua, inputmode: 'decimal', autocomplete: 'off', placeholder: String(d.dat[k] === null ? '' : d.dat[k]),
+      'aria-label': ({ rong: 'Rộng', cao: 'Cao', sl: 'SL' })[k] + ' thực tế tấm ' + d.stt });
+    o.defaultValue = v;
+    const ghi = () => {
+      const t = o.value.trim(), cu = ((V3.SODO.st(id).local.nghiemThu || {})[d.tamId] || {})[k];
+      if (t === (cu === undefined ? '' : String(cu))) return;
+      V3.SODO.lam(id, [{ loai: 'suaNT', tamId: d.tamId, doi: { [k]: t }, goc: { [k]: cu === undefined ? '' : cu } }]);
+    };
+    o.addEventListener('change', ghi);
+    o.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); ghi();
+        const ds = [...root.querySelectorAll('input[data-nt$=":' + k + '"]')], i = ds.indexOf(o), ke = ds[i + (e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey) ? -1 : 1)];
+        if (ke) { ke.focus(); ke.select(); }
+      } else if (e.key === 'Escape') o.value = v;
+    });
+    return o;
+  }
+
+  function noiDung() {
+    const id = cur, p = phan(), sua = V3.coQuyen('nhan_vien'), anh = C.xem(id, p);
+    const n = C.st(id).du.ban.filter(b => b.loai === p).reduce((m, b) => Math.max(m, b.phienBan), 0) + 1;
+    const chon = h('div', { class: 'seg', role: 'group', 'aria-label': 'Phần nghiệm thu' }, [['bien_ban', 'Biên bản nghiệm thu'], ['bang_ke', 'Bảng kê']].map(([k, t]) =>
+      h('button', { type: 'button', 'aria-pressed': p === k ? 'true' : 'false', onclick: () => { try { localStorage.setItem(LS, k); } catch (e) { /* bỏ qua */ } ve(); } }, t)));
+    const chotBG = C.chotMoi(id, 'bao_gia');
+    const coTheChot = p === 'bang_ke' ? !!chotBG : anh.nt.dong.length > 0;
+    const nutChot = sua ? h('button', { type: 'button', class: 'btn pri', disabled: !coTheChot, title: p === 'bang_ke' && !chotBG ? 'Chốt báo giá trước' : null,
+      onclick: () => C.chot(id, p, (a, v) => p === 'bang_ke'
+        ? 'Bảng kê v' + v + ' lấy từ báo giá đã chốt ' + a.nguon + ': tổng ' + V3.tien(a.tong) + '.'
+        : 'Biên bản v' + v + ': ' + a.nt.soDaNhap + ' tấm có số thực tế, chênh ' + ch(a.nt.chenhSL) + ' tấm, ' + (ch(a.nt.chenhM2) || '0') + ' m².') }, ico('lock'), 'Chốt ' + (p === 'bang_ke' ? 'bảng kê' : 'biên bản') + ' v' + n) : null;
+    const thanh = h('div', { class: 'sd-thanh' }, chon, C.trangThai(id, p, p === 'bien_ban'), h('span', { class: 'gian' }),
+      h('button', { type: 'button', class: 'btn', onclick: () => V3.IN.inRa(anh) }, ico('print'), 'In / Lưu PDF'), nutChot);
+    const form = h('section', { class: 'card' }, h('h2', { text: 'Thông tin trên bản in' }), h('div', { class: 'form' },
+      fld('Ngày', C.o(id, p, 'ngay', { kieu: 'date' }), 'Trống = ngày chốt.'),
+      h('label', { class: 'fld full' }, h('span', { text: 'Lưu ý' }), C.o(id, p, 'ghiChuIn', { kieu: 'area' }))));
+
+    if (p === 'bang_ke') {
+      const nguon = chotBG ? h('p', { class: 'khop' }, ico('check'), 'Lấy từ báo giá đã chốt v' + chotBG.phienBan + ' (' + V3.tien(chotBG.tong) + '). Sửa số đo sau đó không làm đổi bảng kê, tới khi chốt báo giá mới.')
+        : h('div', { class: 'bao' }, 'Báo giá chưa chốt: bảng kê dưới đây đang theo số nháp. ', V3.aDi({ man: 'ct', ct: id, tab: 'bao-gia' }, { text: 'Chốt báo giá' }), ' trước khi chốt bảng kê.');
+      return h('div', { class: 'ctu' }, thanh, nguon, h('div', { class: 'ctgrid' }, h('div', null, form), h('div', null, C.dsBan(id, p))), C.xemTruoc(anh));
+    }
+
+    const nt = anh.nt, coSua = V3.SODO.coSua(id);
+    const bang = h('section', { class: 'card' }, h('div', { class: 'hang', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0', text: 'Số thực tế khi bàn giao' }),
+      h('span', { class: 'muted', style: 'font-size:12px', text: 'Để trống = đúng như theo đơn. Enter / ↑ ↓ để sang tấm khác.' })),
+      nt.dong.length ? h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon nt' },
+        h('thead', null, h('tr', null, ['#', 'Ký hiệu', 'Theo đơn', 'SL', 'm²', 'Rộng TT', 'Cao TT', 'SL TT', 'm² TT', '± SL', '± m²', ''].map((t, i) => h('th', { class: i > 1 && i < 11 ? 'so' : null, text: t })))),
+        h('tbody', null, nt.dong.map(d => h('tr', { class: d.daNhap ? 'danhap' : null },
+          h('td', { text: d.stt }), h('td', { text: d.kyHieu }), h('td', { class: 'so mono muted', text: d.dat.rong + '×' + d.dat.cao }), h('td', { class: 'so muted', text: d.dat.sl }), h('td', { class: 'so mono muted', text: m2(d.dat.m2) }),
+          h('td', { class: 'so' }, oThuc(id, d, 'rong')), h('td', { class: 'so' }, oThuc(id, d, 'cao')), h('td', { class: 'so' }, oThuc(id, d, 'sl')),
+          h('td', { class: 'so mono', text: m2(d.thucTe.m2) }), h('td', { class: 'so mono' + (d.chenhSL ? ' am' : ''), text: ch(d.chenhSL) }), h('td', { class: 'so mono' + (d.chenhM2 ? ' am' : ''), text: ch(d.chenhM2) }),
+          h('td', null, d.daNhap && coSua ? h('button', { type: 'button', class: 'x', title: 'Trả về theo đơn', 'aria-label': 'Trả tấm ' + d.stt + ' về theo đơn',
+            onclick: () => V3.SODO.lam(id, [{ loai: 'xoaNT', tamId: d.tamId }], { cau: 'Tấm ' + d.stt + ' trở về theo đơn.' }) }, ico('refresh')) : null)))),
+        h('tfoot', null, h('tr', null, h('td', { colspan: 3, text: 'Tổng' }), h('td', { class: 'so', text: V3.IN.so(nt.datTam) }), h('td', { class: 'so mono', text: m2(nt.datM2) }), h('td', { colspan: 2 }),
+          h('td', { class: 'so', text: V3.IN.so(nt.thucTam) }), h('td', { class: 'so mono', text: m2(nt.thucM2) }), h('td', { class: 'so mono', text: ch(nt.chenhSL) }), h('td', { class: 'so mono', text: ch(nt.chenhM2) }), h('td')))))
+        : h('p', { class: 'muted', style: 'margin:0' }, 'Chưa có số đo. ', V3.aDi({ man: 'ct', ct: id, tab: 'so-do' }, { text: 'Nhập số đo' }), '.'));
+    const dongT = (nhan, gt, cls) => h('div', { class: cls || null }, h('span', { text: nhan }), h('b', { text: gt }));
+    const tong = h('section', { class: 'card' }, h('h2', { text: 'Tóm tắt' }), h('div', { class: 'tien' },
+      dongT('Tấm có số thực tế', nt.soDaNhap + '/' + nt.dong.length), dongT('Theo đơn', V3.IN.so(nt.datTam) + ' tấm · ' + m2(nt.datM2) + ' m²'),
+      dongT('Thực tế', V3.IN.so(nt.thucTam) + ' tấm · ' + m2(nt.thucM2) + ' m²'), dongT('Chênh lệch', (ch(nt.chenhSL) || '0') + ' tấm · ' + (ch(nt.chenhM2) || '0') + ' m²', 'tong')));
+    return h('div', { class: 'ctu' }, thanh, h('div', { class: 'ctgrid' }, h('div', null, bang), h('div', null, tong, form, C.dsBan(id, p))), C.xemTruoc(anh));
+  }
+
+  V3.TAB['nghiem-thu'] = { mo(vung, ctx) { root = vung; cur = ctx.id; C.tai(cur); ve(); } };
+})();
+</script>

@@ -179,7 +179,9 @@ function dbGhiK_(ss, ten, id, thayDoi, dk, ghiChu) {
   doi.forEach(k => { truoc[k] = cur[k] === undefined ? null : cur[k]; sau[k] = td[k]; });
   const moi = Object.assign({}, cur, sau, { version: (Number(cur.version) || 0) + 1, capNhatLuc: dbBay_(), capNhatBoi: v3Email_() });
   b.sh.getRange(hang, 1, 1, b.cot.length).setValues([dbThanhDong_(b, moi)]);
-  dbNhatKyK_(ss, ten, id, sau.trangThai === 'da_xoa' ? 'xoa' : 'sua', truoc, sau, ghiChu);
+  // dk.nhatKy = {truoc, sau}: ghi nội dung riêng vào nhật ký (vd số đo: chỉ ghi các thao tác, không ghi cả bảng JSON).
+  if (dk.nhatKy) dbNhatKyK_(ss, ten, id, 'sua', dk.nhatKy.truoc === undefined ? null : dk.nhatKy.truoc, dk.nhatKy.sau, ghiChu);
+  else dbNhatKyK_(ss, ten, id, sau.trangThai === 'da_xoa' ? 'xoa' : 'sua', truoc, sau, ghiChu);
   dbDaGhi_(ten);
   moi._hang = hang;
   return { banGhi: moi, version: moi.version, gop };

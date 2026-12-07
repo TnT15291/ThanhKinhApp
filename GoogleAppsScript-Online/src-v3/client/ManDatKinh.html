@@ -1,0 +1,108 @@
+<script>
+/**
+ * Tab Đặt kính (GĐ5): kích thước nhà máy tự tính từ số đo (lọt khung trừ theo tầng/tấm, phủ bì giữ nguyên), ghi chú nhà máy
+ * từng tấm (lưu vào số đo, dùng chung với tab Số đo), giá nhập/m² → tiền hàng nhập (giá vốn), trạng thái đơn,
+ * "Cảnh báo trước khi đặt" (YC-057). Chốt đơn → bản cố định gửi nhà máy + chi phí "kính nhập" tự động cho Thu chi.
+ */
+(function () {
+  'use strict';
+  const { h, ico } = V3, C = V3.CTU, L = 'dat_kinh';
+  let cur = null, root = null, hen = 0;
+  const dangMo = () => !!root && root.isConnected && V3.R.man === 'ct' && V3.R.ct === cur && V3.R.tab === 'dat-kinh';
+  const veSau = () => { cancelAnimationFrame(hen); hen = requestAnimationFrame(() => { if (dangMo()) C.veGiu(root, ve); }); };
+  C.nghe(id => { if (id === cur) veSau(); });
+  const m2 = n => V3.IN.so(n, 3);
+  const fld = (nhan, o, goiY) => h('label', { class: 'fld' }, h('span', { text: nhan }), o, goiY ? h('small', { class: 'muted', text: goiY }) : null);
+  const MUC = { chan: ['do', 'alert', 'Nên sửa'], canh_bao: ['vang', 'alert', 'Lưu ý'], thong_tin: ['', 'check', 'Thông tin'] };
+
+  function ve() { root.replaceChildren(C.khung(cur, L, noiDung)); }
+  function ghiChuNM(id, d) {
+    const s = V3.SODO.st(id), f = DomSoDo.timTam(s.local, d.tamId), v = f ? (f.tam.ghiChuNM || '') : '';
+    const sua = V3.SODO.coSua(id);
+    const o = h('input', { class: 'c', 'data-gc': d.tamId, value: v, readonly: !sua, maxlength: 200, 'aria-label': 'Ghi chú nhà máy tấm ' + d.stt, placeholder: sua ? 'Ghi chú NM' : '' });
+    o.defaultValue = v;
+    const ghi = () => {
+      const t = o.value.trim(), f2 = DomSoDo.timTam(V3.SODO.st(id).local, d.tamId);
+      if (!f2 || t === (f2.tam.ghiChuNM || '')) return;
+      V3.SODO.lam(id, [{ loai: 'suaTam', tamId: d.tamId, doi: { ghiChuNM: t }, goc: { ghiChuNM: f2.tam.ghiChuNM || '' } }]);
+    };
+    o.addEventListener('change', ghi);
+    o.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); ghi();
+        const ds = [...root.querySelectorAll('input[data-gc]')], i = ds.indexOf(o), ke = ds[i + (e.key === 'ArrowUp' || e.shiftKey ? -1 : 1)];
+        if (ke) { ke.focus(); ke.select(); }
+      } else if (e.key === 'Escape') o.value = v;
+    });
+    return o;
+  }
+
+  function noiDung() {
+    const id = cur, sd = V3.SODO.st(id), dc = C.dc(id, L), anh = C.xem(id, L), dk = anh.dk, sua = V3.coQuyen('nhan_vien');
+    const kq = DomSoDo.tinh(sd.local, { truMacDinh: sd.truMD });
+    const chotBG = C.chotMoi(id, 'bao_gia'), xemBG = C.xem(id, 'bao_gia');
+    const canhBao = DomChungTu.canhBaoDatKinh({ kq, soDo: sd.local, dk, chotBaoGia: chotBG, khacBaoGia: chotBG ? DomChungTu.soSanh(chotBG, xemBG) : null });
+    const chot = C.chotMoi(id, L), khac = chot ? DomChungTu.soSanh(chot, anh) : null;
+    const n = C.st(id).du.ban.filter(b => b.loai === L).reduce((m, b) => Math.max(m, b.phienBan), 0) + 1;
+    const soChan = canhBao.filter(c => c.muc === 'chan').length;
+
+    const nutChot = sua ? h('button', { type: 'button', class: 'btn pri', disabled: !dk.dong.length,
+      onclick: () => C.chot(id, L, (a, v) => (soChan ? '⚠ Còn ' + soChan + ' mục nên sửa trước khi đặt (xem "Cảnh báo trước khi đặt"). ' : '') + 'Đơn đặt kính v' + v + ': ' + a.dk.tongTam + ' tấm, ' + m2(a.dk.tongM2) + ' m² nhà máy' + (a.dk.coGia ? ', tiền hàng nhập ' + V3.tien(a.dk.tienNhap) + ' (ghi vào chi phí kính nhập)' : '') + '.') },
+    ico('lock'), 'Chốt đơn đặt kính v' + n) : null;
+    const thanh = h('div', { class: 'sd-thanh' }, C.trangThai(id, L, true), h('span', { class: 'gian' }),
+      h('button', { type: 'button', class: 'btn', onclick: () => V3.IN.inRa(anh) }, ico('print'), 'In / Lưu PDF'), nutChot);
+
+    const cb = h('section', { class: 'card canhbao' + (soChan ? ' co' : '') }, h('h2', { text: 'Cảnh báo trước khi đặt' + (canhBao.length ? ' (' + canhBao.length + ')' : '') }),
+      canhBao.length ? h('ul', null, canhBao.map(c => h('li', { class: MUC[c.muc][0] }, ico(MUC[c.muc][1]), h('span', null, h('b', { text: MUC[c.muc][2] + ': ' }), c.cau))))
+        : h('p', { class: 'khop', style: 'margin:0' }, ico('check'), 'Không có gì cần xem lại. Số đo khớp báo giá đã chốt.'));
+    const tb = [];
+    if (chot && khac && khac.coKhac) tb.push(h('div', { class: 'bao khac' }, h('b', { text: 'Đã thay đổi sau đơn đã chốt v' + chot.phienBan + ': ' + DomChungTu.tomTatKhac(khac) + '.' }), ' Nếu đã gửi nhà máy, báo nhà máy và chốt đơn mới.'));
+    else if (chot) tb.push(h('p', { class: 'khop' }, ico('check'), 'Khớp đơn đã chốt v' + chot.phienBan + '.'));
+
+    const ncc = V3.danhMuc('nha_cung_cap').map(x => x.ten);
+    const don = h('section', { class: 'card' }, h('h2', { text: 'Đơn hàng' }),
+      h('div', { class: 'form' },
+        h('div', { class: 'fld full' }, h('span', { text: 'Trạng thái đơn' }), h('div', { class: 'seg nho', role: 'group', 'aria-label': 'Trạng thái đơn' }, DomChungTu.TRANG_THAI_DON.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': (dc.trangThai || 'nhap') === k ? 'true' : 'false', disabled: !sua, onclick: () => C.sua(id, L, { trangThai: k }) }, t)))),
+        fld('Nhà cung cấp', C.o(id, L, 'nhaCungCap', { list: 'dl-ncc', placeholder: 'Tên nhà máy kính' })),
+        fld('Giá nhập (đ/m² nhà máy)', C.o(id, L, 'giaNhap', { kieu: 'tien', placeholder: 'vd 420.000' }), 'Chỉ dùng tính giá vốn, không in lên đơn.'),
+        fld('Ngày đặt', C.o(id, L, 'ngay', { kieu: 'date' }), 'Trống = ngày chốt.'),
+        fld('Ngày hẹn giao', C.o(id, L, 'ngayHenGiao', { kieu: 'date' })),
+        h('label', { class: 'fld full' }, h('span', { text: 'Ghi chú trên đơn' }), C.o(id, L, 'ghiChuIn', { kieu: 'area', placeholder: 'vd Kính cường lực, mài cạnh, giao trước 8h' })),
+        h('datalist', { id: 'dl-ncc' }, ncc.map(t => h('option', { value: t })))));
+
+    const tienTang = t => DomChung.cong(dk.dong.filter(d => d.tangId === t.id).map(d => d.tienNhap));
+    const tang = kq.tang.length > 1 ? h('details', { class: 'card chitiet', open: Object.keys(dc.giaNhapTang || {}).length ? true : null },
+      h('summary', null, h('h2', { text: 'Giá nhập riêng theo tầng (' + Object.keys(dc.giaNhapTang || {}).length + ')' })),
+      h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon' },
+        h('thead', null, h('tr', null, ['Tầng', 'm² nhà máy', 'Giá nhập riêng', 'Tiền nhập'].map((t, i) => h('th', { class: i ? 'so' : null, text: t })))),
+        h('tbody', null, kq.tang.map(t => h('tr', null, h('td', { text: t.ten || '—' }), h('td', { class: 'so mono', text: m2(t.nmM2) }),
+          h('td', { class: 'so' }, C.o(id, L, 'giaNhapTang.' + t.id, { kieu: 'tien', class: 'gia', nhan: 'Giá nhập riêng ' + (t.ten || ''), placeholder: dc.giaNhap ? V3.IN.tien(dc.giaNhap) : 'giá chung' })),
+          h('td', { class: 'so mono', text: V3.IN.tien(tienTang(t)) }))))))) : null;
+
+    const kieuTen = { lot_khung: 'lọt khung', phu_bi: 'phủ bì', tuy_chinh: 'tùy chỉnh' };
+    const bang = h('section', { class: 'card' }, h('div', { class: 'hang', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0', text: 'Kích thước đặt nhà máy' }),
+      h('span', { class: 'muted', style: 'font-size:12px', text: 'Sửa số đo ở tab Số đo; ghi chú nhà máy sửa được ở đây.' })),
+      dk.dong.length ? h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon dk' },
+        h('thead', null, h('tr', null, ['#', 'Ký hiệu', 'Đo (R×C)', 'Trừ', 'Đặt (R×C)', 'SL', 'm²', 'Ghi chú nhà máy', 'Tiền nhập'].map((t, i) => h('th', { class: [2, 3, 4, 5, 6, 8].indexOf(i) >= 0 ? 'so' : null, text: t })))),
+        h('tbody', null, kq.dong.map((d, i) => { const x = dk.dong[i]; return h('tr', { class: x.m2 === null ? 'thieu' : null },
+          h('td', { text: d.stt }), h('td', null, d.kyHieu || '', d.kieuLap !== 'lot_khung' ? h('span', { class: 'tag', text: kieuTen[d.kieuLap] }) : null),
+          h('td', { class: 'so mono muted', text: (d.rong || '?') + '×' + (d.cao || '?') }), h('td', { class: 'so mono muted', text: d.truRong || d.truCao ? '−' + d.truRong + '/' + d.truCao : '0' }),
+          h('td', { class: 'so mono', text: x.rong ? x.rong + '×' + x.cao : '—' }), h('td', { class: 'so', text: d.sl }), h('td', { class: 'so mono', text: m2(x.m2) }),
+          h('td', { class: 'gc' }, ghiChuNM(id, d)), h('td', { class: 'so mono', text: V3.IN.tien(x.tienNhap) })); })),
+        h('tfoot', null, h('tr', null, h('td', { colspan: 5, text: 'Tổng' }), h('td', { class: 'so', text: dk.tongTam }), h('td', { class: 'so mono', text: m2(dk.tongM2) }), h('td'), h('td', { class: 'so mono', text: V3.IN.tien(dk.tienNhap) })))))
+        : h('p', { class: 'muted', style: 'margin:0' }, 'Chưa có số đo. ', V3.aDi({ man: 'ct', ct: id, tab: 'so-do' }, { text: 'Nhập số đo' }), '.'));
+
+    const dongT = (nhan, gt, cls) => h('div', { class: cls || null }, h('span', { text: nhan }), h('b', { text: gt }));
+    const tong = h('section', { class: 'card' }, h('h2', { text: 'Tổng đơn' }), h('div', { class: 'tien' },
+      dongT('Số tấm', String(dk.tongTam)), dongT('m² nhà máy', m2(dk.tongM2)), dongT('m² thành phẩm (báo giá)', m2(kq.tongM2)),
+      dongT('Tiền hàng nhập', dk.coGia ? V3.tien(dk.tienNhap) : 'Chưa có giá', 'tong')),
+      chotBG && dk.coGia && chotBG.tong ? h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:13px', text: 'Báo giá v' + chotBG.phienBan + ': ' + V3.tien(chotBG.tong) + ' → chênh với tiền kính nhập ' + V3.tien(chotBG.tong - dk.tienNhap) + ' (chưa trừ vật tư, nhân công).' }) : null);
+
+    return h('div', { class: 'ctu' }, thanh, tb,
+      h('div', { class: 'ctgrid' }, h('div', null, cb, bang, tang), h('div', null, tong, don, C.dsBan(id, L, 'Chưa chốt đơn nào. Chốt khi gửi đơn cho nhà máy để lưu bản đã gửi.'))),
+      C.xemTruoc(anh));
+  }
+
+  V3.TAB['dat-kinh'] = { mo(vung, ctx) { root = vung; cur = ctx.id; C.tai(cur); ve(); } };
+})();
+</script>

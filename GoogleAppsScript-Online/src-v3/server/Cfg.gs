@@ -4,7 +4,7 @@
  * thêm cột mới vào cuối mảng là an toàn; KHÔNG đổi tên hay xóa cột đã có dữ liệu.
  */
 const V3 = Object.freeze({
-  phienBan: 'V3 GĐ2',
+  phienBan: 'V3 GĐ5+6',
   tenFileDuLieu: 'Thành Kính – Dữ liệu V3 (TEST)',
   tenFileMauIn: 'Thành Kính – Mẫu in V3 (TEST)',
   // Thư mục "Thành Kính V3 (TEST)" trong thư mục TEST. Bản thật sẽ có thư mục riêng (GĐ10).
@@ -28,7 +28,8 @@ const V3_BANG = Object.freeze({
   Buoc: ['id', 'congTrinh', 'buoc', 'ngay', 'nguoi', 'trangThai', 'ghiChu'],
   ThanhToan: ['id', 'congTrinh', 'ngay', 'soTien', 'buoc', 'hinhThuc', 'nguoiThu', 'ghiChu', 'trangThai'],
   ChiPhi: ['id', 'congTrinh', 'loai', 'ngay', 'soTien', 'nhaCungCap', 'ghiChu', 'tuDong', 'trangThai'],
-  ChungTu: ['id', 'congTrinh', 'loai', 'phienBan', 'dieuChinh', 'anhChup', 'tong', 'pdfId', 'chotLuc', 'chotBoi', 'daGui'],
+  // anhChup2: phần sau của ảnh chụp dài (> 45.000 ký tự, khoảng trên 250 tấm). Thêm ở GĐ5; chạy lại menu Cài đặt để có cột này.
+  ChungTu: ['id', 'congTrinh', 'loai', 'phienBan', 'dieuChinh', 'anhChup', 'tong', 'pdfId', 'chotLuc', 'chotBoi', 'daGui', 'anhChup2'],
   VatTu: ['id', 'ketQua', 'xacNhan', 'donVatTu', 'tinhLuc'],
   DanhMuc: ['id', 'loai', 'ma', 'ten', 'thuTu', 'giaMacDinh', 'thuTien', 'an'],
   NguoiDung: ['id', 'email', 'vaiTro', 'tenTho', 'an'],

@@ -152,12 +152,198 @@ const DomSoDo = (function () {
       const sl = K.so(t.sl) !== null ? K.so(t.sl) : d.sl;
       const m2Tam = r !== null && c !== null ? K.gon(r * c / 1e6) : null, m2 = m2Tam === null ? null : K.gon(m2Tam * sl);
       return { stt: d.stt, tamId: d.tamId, kyHieu: d.kyHieu, dat: { rong: d.rong, cao: d.cao, sl: d.sl, m2: d.m2 },
-        thucTe: { rong: r, cao: c, sl, m2Tam, m2 }, daNhap: !!nt[d.tamId],
-        chenhM2: m2 === null || d.m2 === null ? null : K.gon(m2 - d.m2) };
+        thucTe: { rong: r, cao: c, sl, m2Tam, m2 }, daNhap: !!nt[d.tamId] && Object.keys(nt[d.tamId]).length > 0,
+        chenhSL: K.gon((sl || 0) - (d.sl || 0)), chenhM2: m2 === null || d.m2 === null ? null : K.gon(m2 - d.m2) };
     });
     const datM2 = K.cong(dong.map(d => d.dat.m2)), thucM2 = K.cong(dong.map(d => d.thucTe.m2));
-    return { dong, datTam: K.cong(dong.map(d => d.dat.sl)), thucTam: K.cong(dong.map(d => d.thucTe.sl)), datM2, thucM2, chenhM2: K.gon(thucM2 - datM2) };
+    const datTam = K.cong(dong.map(d => d.dat.sl)), thucTam = K.cong(dong.map(d => d.thucTe.sl));
+    return { dong, datTam, thucTam, chenhSL: K.gon(thucTam - datTam), datM2, thucM2, chenhM2: K.gon(thucM2 - datM2), soDaNhap: dong.filter(d => d.daNhap).length };
   }
 
-  return { TRU_MAC_DINH, NGUONG, LY_DO, rong, chuan, muTru, tinh, donTamTrong, phanTichDan, nghiemThu };
+  // ---------- Thao tác (GĐ4) ----------
+  /*
+   * Số đo được lưu bằng danh sách thao tác, áp lên bản mới nhất trong khóa (máy chủ) hoặc lên bản trên máy (trình duyệt):
+   *   { loai: 'suaTam', tangId, tamId, doi: {rong, cao, sl, kyHieu, ghiChuNM, truRong, truCao}, goc: {…} }
+   *   { loai: 'themTam', tangId, sau: tamId | null (cuối) | '^' (đầu), tam: {id, …} }
+   *   { loai: 'xoaTam', tamId }
+   *   { loai: 'suaTang', tangId, doi: {ten, kieuLap, truRong, truCao, loaiKinh}, goc }
+   *   { loai: 'themTang', sau: tangId | null | '^', tang: {id, ten, kieuLap, …, tam: […]} }
+   *   { loai: 'xoaTang', tangId }   { loai: 'chuyenTang', tangId, sau }
+   *   { loai: 'suaPK', pkId, doi: {ten, donVi, sl}, goc }   { loai: 'themPK', sau, pk }   { loai: 'xoaPK', pkId }
+   *   { loai: 'donTrong' }
+   *   { loai: 'suaNT', tamId, doi: {rong, cao, sl}, goc }   { loai: 'xoaNT', tamId }   số nghiệm thu thực tế (Biên bản, GĐ5)
+   * "goc" = giá trị lúc người này bắt đầu sửa. Ô đã bị người khác đổi (khác goc và khác giá trị mới) → không ghi, báo xungDot.
+   * Thêm trùng id / xóa cái đã mất: bỏ qua (gửi lại hàng đợi nhiều lần vẫn an toàn).
+   */
+  const TRUONG_TAM = ['kyHieu', 'rong', 'cao', 'sl', 'ghiChuNM', 'truRong', 'truCao'];
+  const TRUONG_TANG = ['ten', 'kieuLap', 'truRong', 'truCao', 'loaiKinh'];
+  const TRUONG_PK = ['ten', 'donVi', 'sl'];
+  const TRUONG_NT = ['rong', 'cao', 'sl'];
+  const KIEU_LAP = ['lot_khung', 'phu_bi', 'tuy_chinh'];
+  const SO = ['rong', 'cao', 'sl', 'truRong', 'truCao'];
+  const DAI = { kyHieu: 30, ghiChuNM: 200, ten: 60, loaiKinh: 80, donVi: 20 };
+
+  // Ô số: giữ số nếu đọc được ("1.284" mm → 1284), còn lại giữ nguyên chữ (để "Cần xem lại" chỉ ra). Trống → ''.
+  function giaTriO(k, v) {
+    if (k === 'kieuLap') return KIEU_LAP.indexOf(v) >= 0 ? v : 'lot_khung';
+    if (v === null || v === undefined) return '';
+    if (SO.indexOf(k) >= 0) {
+      if (typeof v === 'number') return Number.isFinite(v) ? v : '';
+      const s = String(v).trim();
+      if (!s) return '';
+      const n = C().so(s);
+      return n !== null ? n : s.slice(0, 20);
+    }
+    return String(v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, DAI[k] || 60);
+  }
+  const giong = (a, b) => String(a === null || a === undefined ? '' : a) === String(b === null || b === undefined ? '' : b);
+  const idSach = v => String(v || '').replace(/[^\w\-]/g, '').slice(0, 24);
+  function sachTam(t) { const o = { id: idSach(t && t.id) || C().idNgan() }; TRUONG_TAM.forEach(k => { const v = giaTriO(k, t ? t[k] : ''); if (v !== '') o[k] = v; }); return o; }
+  function sachTang(t) {
+    const o = { id: idSach(t && t.id) || C().idNgan(), ten: giaTriO('ten', t && t.ten), kieuLap: giaTriO('kieuLap', t && t.kieuLap) };
+    ['truRong', 'truCao', 'loaiKinh'].forEach(k => { const v = giaTriO(k, t ? t[k] : ''); if (v !== '') o[k] = v; });
+    o.tam = ((t && t.tam) || []).map(sachTam);
+    return o;
+  }
+  function sachPK(p) { const o = { id: idSach(p && p.id) || C().idNgan() }; TRUONG_PK.forEach(k => { const v = k === 'sl' ? giaTriO('sl', p && p.sl) : giaTriO(k, p && p[k]); if (v !== '') o[k] = v; }); return o; }
+
+  // Mã mới không trùng trong bảng (6 ký tự: nhiều người cùng thêm tấm vẫn khó trùng).
+  function idMoi(sd) {
+    const co = new Set(); chuan(sd).tang.forEach(t => { co.add(t.id); t.tam.forEach(x => co.add(x.id)); }); chuan(sd).phuKien.forEach(p => co.add(p.id));
+    const chu = 'abcdefghijkmnpqrstuvwxyz23456789';
+    for (;;) { let x = ''; for (let i = 0; i < 6; i++) x += chu[Math.floor(Math.random() * chu.length)]; if (!co.has(x)) return x; }
+  }
+  function timTam(sd, tamId) {
+    for (const tg of sd.tang) { const i = tg.tam.findIndex(x => x.id === tamId); if (i >= 0) return { tang: tg, i, tam: tg.tam[i] }; }
+    return null;
+  }
+  function chen(ds, phanTu, sau) {
+    if (sau === '^') ds.unshift(phanTu);
+    else { const i = sau ? ds.findIndex(x => x.id === sau) : -1; if (i >= 0) ds.splice(i + 1, 0, phanTu); else ds.push(phanTu); }
+  }
+  // Sửa từng trường có kiểm tra goc. Trả danh sách xung đột.
+  function suaTruong(obj, doi, goc, truongHopLe, moTa) {
+    const xd = [];
+    Object.keys(doi || {}).forEach(k => {
+      if (truongHopLe.indexOf(k) < 0) return;
+      const moi = giaTriO(k, doi[k]), cu = obj[k];
+      if (giong(cu, moi)) return;
+      if (goc && Object.prototype.hasOwnProperty.call(goc, k) && !giong(cu, giaTriO(k, goc[k]))) { xd.push(Object.assign({ truong: k, cuaBan: moi, hienTai: cu === undefined ? '' : cu }, moTa)); return; }
+      if (moi === '') delete obj[k]; else obj[k] = moi;
+    });
+    return xd;
+  }
+
+  function apDung(sdVao, ops) {
+    const sd = JSON.parse(JSON.stringify(chuan(sdVao)));
+    const xungDot = [];
+    let daAp = 0;
+    (ops || []).forEach(op => {
+      if (!op || typeof op !== 'object') return;
+      const tangOf = id => sd.tang.find(t => t.id === id);
+      switch (op.loai) {
+        case 'suaTam': {
+          const f = timTam(sd, op.tamId);
+          if (!f) { xungDot.push({ loai: 'mat', tamId: op.tamId, moTa: 'Tấm này vừa bị người khác xóa.' }); return; }
+          const xd = suaTruong(f.tam, op.doi, op.goc, TRUONG_TAM, { tamId: op.tamId, tangId: f.tang.id });
+          xungDot.push(...xd); daAp++; return;
+        }
+        case 'themTam': {
+          const tg = tangOf(op.tangId);
+          if (!tg) { xungDot.push({ loai: 'mat', tangId: op.tangId, moTa: 'Tầng này vừa bị người khác xóa.' }); return; }
+          const tam = sachTam(op.tam), cu = timTam(sd, tam.id);
+          if (cu && JSON.stringify(sachTam(cu.tam)) === JSON.stringify(tam)) return; // gửi lại lần nữa: đã có rồi
+          if (cu) tam.id = idMoi(sd); // trùng mã ngẫu nhiên với tấm khác: cấp mã mới, không mất tấm
+          chen(tg.tam, tam, op.sau); daAp++; return;
+        }
+        case 'xoaTam': { const f = timTam(sd, op.tamId); if (f) { f.tang.tam.splice(f.i, 1); daAp++; } return; }
+        case 'suaTang': {
+          const tg = tangOf(op.tangId);
+          if (!tg) { xungDot.push({ loai: 'mat', tangId: op.tangId, moTa: 'Tầng này vừa bị người khác xóa.' }); return; }
+          xungDot.push(...suaTruong(tg, op.doi, op.goc, TRUONG_TANG, { tangId: op.tangId })); daAp++; return;
+        }
+        case 'themTang': {
+          const tg = sachTang(op.tang);
+          if (tangOf(tg.id)) return;
+          tg.tam = tg.tam.filter(t => !timTam(sd, t.id));
+          chen(sd.tang, tg, op.sau); daAp++; return;
+        }
+        case 'xoaTang': { const i = sd.tang.findIndex(t => t.id === op.tangId); if (i >= 0) { sd.tang.splice(i, 1); daAp++; } return; }
+        case 'chuyenTang': {
+          const i = sd.tang.findIndex(t => t.id === op.tangId);
+          if (i < 0 || op.sau === op.tangId) return;
+          const [tg] = sd.tang.splice(i, 1); chen(sd.tang, tg, op.sau); daAp++; return;
+        }
+        case 'suaPK': {
+          const pk = sd.phuKien.find(p => p.id === op.pkId);
+          if (!pk) { xungDot.push({ loai: 'mat', pkId: op.pkId, moTa: 'Phụ kiện này vừa bị người khác xóa.' }); return; }
+          xungDot.push(...suaTruong(pk, op.doi, op.goc, TRUONG_PK, { pkId: op.pkId })); daAp++; return;
+        }
+        case 'themPK': { const pk = sachPK(op.pk); if (sd.phuKien.some(p => p.id === pk.id)) return; chen(sd.phuKien, pk, op.sau); daAp++; return; }
+        case 'xoaPK': { const i = sd.phuKien.findIndex(p => p.id === op.pkId); if (i >= 0) { sd.phuKien.splice(i, 1); daAp++; } return; }
+        case 'donTrong': { const r = donTamTrong(sd); sd.tang = r.soDo.tang; daAp++; return; }
+        case 'suaNT': {
+          if (!timTam(sd, op.tamId)) { xungDot.push({ loai: 'mat', tamId: op.tamId, moTa: 'Tấm này vừa bị người khác xóa.' }); return; }
+          const nt = Object.assign({}, sd.nghiemThu[op.tamId] || {});
+          xungDot.push(...suaTruong(nt, op.doi, op.goc, TRUONG_NT, { tamId: op.tamId, nghiemThu: true }));
+          if (Object.keys(nt).length) sd.nghiemThu[op.tamId] = nt; else delete sd.nghiemThu[op.tamId];
+          daAp++; return;
+        }
+        case 'xoaNT': { if (sd.nghiemThu[op.tamId]) { delete sd.nghiemThu[op.tamId]; daAp++; } return; }
+        default: return;
+      }
+    });
+    // Số thực tế của tấm đã xóa được giữ lại (Hoàn tác xóa tấm lấy lại đủ); nghiemThu() chỉ đọc tấm còn trong số đo.
+    return { soDo: sd, xungDot, daAp };
+  }
+
+  // Thao tác ngược để Hoàn tác (tính trên bản TRƯỚC khi áp op).
+  function nguoc(sdVao, op) {
+    const sd = chuan(sdVao);
+    switch (op.loai) {
+      case 'suaTam': case 'suaTang': case 'suaPK': {
+        const ds = op.loai === 'suaTam' ? TRUONG_TAM : op.loai === 'suaTang' ? TRUONG_TANG : TRUONG_PK;
+        const obj = op.loai === 'suaTam' ? (timTam(sd, op.tamId) || {}).tam : op.loai === 'suaTang' ? sd.tang.find(t => t.id === op.tangId) : sd.phuKien.find(p => p.id === op.pkId);
+        if (!obj) return [];
+        const doi = {}, goc = {};
+        Object.keys(op.doi || {}).filter(k => ds.indexOf(k) >= 0).forEach(k => { doi[k] = obj[k] === undefined ? '' : obj[k]; goc[k] = giaTriO(k, op.doi[k]); });
+        return [Object.assign({}, op, { doi, goc })];
+      }
+      case 'themTam': return [{ loai: 'xoaTam', tamId: sachTam(op.tam).id }];
+      case 'xoaTam': { const f = timTam(sd, op.tamId); return f ? [{ loai: 'themTam', tangId: f.tang.id, sau: f.i ? f.tang.tam[f.i - 1].id : '^', tam: f.tam }] : []; }
+      case 'themTang': return [{ loai: 'xoaTang', tangId: sachTang(op.tang).id }];
+      case 'xoaTang': { const i = sd.tang.findIndex(t => t.id === op.tangId); return i >= 0 ? [{ loai: 'themTang', sau: i ? sd.tang[i - 1].id : '^', tang: sd.tang[i] }] : []; }
+      case 'chuyenTang': { const i = sd.tang.findIndex(t => t.id === op.tangId); return i >= 0 ? [{ loai: 'chuyenTang', tangId: op.tangId, sau: i ? sd.tang[i - 1].id : '^' }] : []; }
+      case 'themPK': return [{ loai: 'xoaPK', pkId: sachPK(op.pk).id }];
+      case 'xoaPK': { const i = sd.phuKien.findIndex(p => p.id === op.pkId); return i >= 0 ? [{ loai: 'themPK', sau: i ? sd.phuKien[i - 1].id : '^', pk: sd.phuKien[i] }] : []; }
+      case 'suaNT': case 'xoaNT': {
+        const cu = sd.nghiemThu[op.tamId] || {}, doi = {}, goc = {};
+        const ks = op.loai === 'xoaNT' ? TRUONG_NT : Object.keys(op.doi || {}).filter(k => TRUONG_NT.indexOf(k) >= 0);
+        ks.forEach(k => { doi[k] = cu[k] === undefined ? '' : cu[k]; goc[k] = op.loai === 'xoaNT' ? '' : giaTriO(k, op.doi[k]); });
+        return [{ loai: 'suaNT', tamId: op.tamId, doi, goc }];
+      }
+      case 'donTrong': {
+        const out = [];
+        sd.tang.forEach(tg => tg.tam.forEach((t, i) => { if (laTrong(t)) out.push({ loai: 'themTam', tangId: tg.id, sau: i ? tg.tam[i - 1].id : '^', tam: t }); }));
+        return out;
+      }
+      default: return [];
+    }
+  }
+  // Ngược của cả một nhóm thao tác (áp lần lượt, ngược thứ tự).
+  function nguocNhom(sdVao, ops) {
+    let sd = chuan(sdVao); const out = [];
+    ops.forEach(op => { out.unshift(...nguoc(sd, op)); sd = apDung(sd, [op]).soDo; });
+    return out;
+  }
+
+  // Tên tầng kế tiếp: T1, T2… (bỏ qua tên đã có). Phủ bì: "Phủ bì", "Phủ bì 2"…
+  function tenTangMoi(sdVao, kieuLap) {
+    const ten = new Set(chuan(sdVao).tang.map(t => C().fold(t.ten)));
+    if (kieuLap === 'phu_bi') { let n = 1; while (ten.has(C().fold(n === 1 ? 'Phủ bì' : 'Phủ bì ' + n))) n++; return n === 1 ? 'Phủ bì' : 'Phủ bì ' + n; }
+    let n = 1; while (ten.has('t' + n)) n++; return 'T' + n;
+  }
+
+  return { TRU_MAC_DINH, NGUONG, LY_DO, KIEU_LAP, TRUONG_TAM, rong, chuan, muTru, tinh, donTamTrong, phanTichDan, nghiemThu,
+    giaTriO, sachTam, sachTang, timTam, idMoi, apDung, nguoc, nguocNhom, tenTangMoi };
 })();

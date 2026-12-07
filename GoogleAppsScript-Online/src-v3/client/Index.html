@@ -3,9 +3,9 @@
 <head>
   <base target="_top">
   <meta charset="utf-8">
-  <meta name="theme-color" content="#0E2A2B">
+  <meta name="theme-color" content="#0F172A">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600;700&family=Fira+Code:wght@400;500;600&display=swap">
   <?!= include_('Styles'); ?>
 </head>
 <body>
@@ -14,8 +14,16 @@
   <script>window.BOOT = <?!= boot ?>;</script>
   <?!= include_('DomainJs'); ?>
   <?!= include_('App'); ?>
+  <?!= include_('Buoc'); ?>
+  <?!= include_('ManHomNay'); ?>
   <?!= include_('ManCongTrinh'); ?>
   <?!= include_('ManChiTiet'); ?>
+  <?!= include_('ManSoDo'); ?>
+  <?!= include_('ChungTu'); ?>
+  <?!= include_('ManBaoGia'); ?>
+  <?!= include_('ManDatKinh'); ?>
+  <?!= include_('ManNghiemThu'); ?>
+  <?!= include_('ThuChi'); ?>
   <?!= include_('ManTaoMoi'); ?>
   <script>V3.batDau();</script>
 </body>

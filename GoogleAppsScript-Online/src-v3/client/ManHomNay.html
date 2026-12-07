@@ -1,0 +1,152 @@
+<script>
+/**
+ * Màn Hôm nay (GĐ3) — màn đầu của app: việc sự cố, quá hạn, hôm nay, 7 ngày tới, đang làm khác.
+ * "Việc của tôi" = bước có tên thợ của tài khoản trong ô Người phụ trách; "Cả đội" = mọi bước.
+ * Mỗi việc có nút làm ngay (Xong, Dời ngày, Báo sự cố / Đã xử lý) — xem Buoc.html.
+ */
+(function () {
+  'use strict';
+  const { h, ico, aDi, S, K } = V3;
+  const LS = 'v3:hnPhamVi';
+  const coTen = !!(V3.toi && V3.toi.tenTho);
+  const docLS = () => { try { return localStorage.getItem(LS) || ''; } catch (e) { return ''; } };
+  const st = { phamVi: coTen ? (docLS() || 'toi') : 'doi', vuaXong: [] };
+  const NHOM = [['suCo', 'Sự cố'], ['quaHan', 'Quá hạn'], ['homNay', 'Hôm nay'], ['bayNgay', '7 ngày tới'], ['dangLam', 'Đang làm khác']];
+  const THU_NGAN = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+  const thuCua = iso => new Date(iso + 'T00:00:00Z').getUTCDay();
+  const khoa = v => v.congTrinh + ':' + v.ma;
+  function ngayChu(iso, hn) {
+    if (!iso) return 'Chưa hẹn ngày';
+    const n = V3.ngayNgan(iso);
+    return /\//.test(n) ? THU_NGAN[thuCua(iso)] + ' ' + n : n.charAt(0).toUpperCase() + n.slice(1);
+  }
+
+  function tinh() {
+    const hn = V3.homNay();
+    let v = DomTienDo.viec(S.du.congTrinh, S.du.buoc, V3.dsBuoc(), hn);
+    if (st.phamVi === 'toi' && coTen) v = DomTienDo.cuaNguoi(v, V3.toi.tenTho);
+    const g = DomTienDo.nhomHomNay(v, hn);
+    // Việc vừa bấm Xong ở màn này: giữ lại (mờ, có Hoàn tác) ở đúng nhóm cũ cho tới khi rời màn.
+    const dangCo = new Set(v.filter(x => x.loai !== 'xong').map(khoa));
+    st.vuaXong = st.vuaXong.filter(x => !dangCo.has(x.k));
+    return { hn, v, g };
+  }
+
+  // ---------- Thẻ việc ----------
+  function the(v, hn, xong) {
+    const b = V3.BUOC.dong(v.congTrinh, v.ma), d = V3.timDong(v.congTrinh);
+    const lop = 'viec' + (xong ? ' daxong' : v.khoa === 'su_co' || v.quaHan ? ' do' : '');
+    const badge = v.khoa === 'su_co' || v.quaHan ? 'do' : v.ngay === hn ? 'vang' : '';
+    const tags = [
+      v.khoa === 'su_co' ? h('span', { class: 'tag do' }, ico('alert'), 'Sự cố') : null,
+      v.quaHan ? h('span', { class: 'tag do', text: 'Quá ' + v.quaNgay + ' ngày' }) : null,
+      v.thuTien ? h('span', { class: 'tag vang', text: 'Thu tiền' }) : null];
+    const trangThai = v.khoa === 'dang_lam' || v.khoa === 'dang_cho' || (v.loai === 'dang' && v.khoa !== 'su_co') ? v.trangThai : '';
+    const meta = [ngayChu(v.ngay, hn), v.nguoiGoc || 'chưa giao người', trangThai].filter(Boolean).join(' · ');
+    const ghiChu = v.ghiChu ? v.ghiChu.split('\n').pop() : '';
+    const tien = V3.coQuyen('nhan_vien') && v.thuTien && d && d.conNo > 0 ? h('div', { class: 'tienno', title: 'Còn nợ của công trình', text: 'nợ ' + V3.tienGon(d.conNo) }) : null;
+    let act = null;
+    if (xong) act = h('div', { class: 'act' }, h('span', { class: 'okx' }, ico('check'), 'Đã xong'),
+      h('button', { type: 'button', class: 'btn', onclick: async e => { e.currentTarget.disabled = true; try { await xong.hoanTac(); V3.bao('Đã hoàn tác.'); } catch (er) { V3.bao('Không hoàn tác được: ' + er.message, { loi: true }); } } }, 'Hoàn tác'));
+    else if (V3.BUOC.coSua(b)) act = h('div', { class: 'act' }, V3.BUOC.nut(v.congTrinh, v.ma, v.khoa, { lon: true, khiXong: r => { st.vuaXong.push({ k: khoa(v), v, hoanTac: r.hoanTac }); V3.capNhatMan(); } }));
+    return h('article', { class: lop },
+      h('div', { class: 'r' },
+        h('div', { class: 'so ' + badge, text: 'B' + v.so, 'aria-label': 'Bước ' + v.so }),
+        h('div', { class: 'giua' },
+          h('div', { class: 'r1' }, aDi({ man: 'ct', ct: v.congTrinh, tab: 'tong-quan' }, { class: 'ten', text: v.tenKhach || v.congTrinh }), h('span', { class: 'ma', text: v.congTrinh }), tags),
+          h('div', { class: 'tb', text: v.ten }),
+          h('div', { class: 'mb', text: meta }),
+          ghiChu ? h('div', { class: 'gc', text: ghiChu, title: v.ghiChu }) : null),
+        tien),
+      act);
+  }
+
+  // ---------- Cột bên: tuần + cần thu ----------
+  function tuan(v, g, hn) {
+    const chua = v.filter(x => x.loai !== 'xong');
+    const ngay = Array.from({ length: 7 }, (_, i) => K.isoCong(hn, i));
+    const o = ngay.map((iso, i) => {
+      const n = chua.filter(x => x.ngay === iso).length;
+      return h('div', { class: 'ngay' + (i === 0 ? ' nay' : '') + (n ? ' co' : ''), title: n ? n + ' việc' : 'Không có việc' },
+        h('small', { text: THU_NGAN[thuCua(iso)] }), h('b', { text: String(Number(iso.slice(8))) }), h('i', { text: n ? n + ' việc' : '' }));
+    });
+    const tiep = g.homNay.concat(g.bayNgay).slice(0, 8);
+    return h('section', { class: 'card' }, h('h2', { text: '7 ngày tới' }), h('div', { class: 'tuan' }, o),
+      tiep.length ? h('ul', { class: 'lich' }, tiep.map(x => h('li', null, h('span', { class: 'mono', text: THU_NGAN[thuCua(x.ngay)] + ' ' + x.ngay.slice(8) }),
+        h('span', null, 'B' + x.so + ' · ', aDi({ man: 'ct', ct: x.congTrinh, tab: 'tong-quan' }, { text: x.tenKhach || x.congTrinh }), x.nguoiGoc ? h('b', { text: ' · ' + x.nguoiGoc }) : null))))
+        : h('p', { class: 'muted', style: 'margin:12px 0 0;font-size:13px', text: 'Chưa có việc nào hẹn trong 7 ngày tới.' }));
+  }
+  function canThu(v, hn) {
+    const den = K.isoCong(hn, 7), daCo = new Set();
+    const ds = v.filter(x => x.loai !== 'xong' && x.thuTien && x.ngay && x.ngay <= den)
+      .sort((a, b) => a.ngay.localeCompare(b.ngay)).filter(x => !daCo.has(x.congTrinh) && daCo.add(x.congTrinh));
+    let tong = 0;
+    const dong = ds.map(x => {
+      const d = V3.timDong(x.congTrinh), no = d ? d.conNo : null;
+      if (no > 0) tong += no;
+      return h('li', { class: x.quaHan ? 'do' : '' },
+        h('span', null, aDi({ man: 'ct', ct: x.congTrinh, tab: 'tong-quan' }, { text: x.tenKhach || x.congTrinh }), h('small', { text: ' · B' + x.so + ' · ' + (x.quaHan ? 'quá ' + x.quaNgay + ' ngày' : ngayChu(x.ngay, hn).toLowerCase()) })),
+        h('span', { style: 'display:inline-flex;gap:8px;align-items:center' },
+          h('b', { class: 'mono', text: no === null || no === undefined ? 'chưa chốt giá' : no > 0 ? V3.tien(no) : 'đã đủ' }),
+          V3.coQuyen('nhan_vien') && V3.THU ? h('button', { type: 'button', class: 'btn nho', 'aria-label': 'Ghi phiếu thu B' + x.so + ' · ' + (x.tenKhach || x.congTrinh), onclick: () => V3.THU.moPhieu({ congTrinh: x.congTrinh, buoc: x.ma }) }, 'Ghi thu') : null));
+    });
+    return h('section', { class: 'card' }, h('h2', null, 'Cần thu tiền', tong ? h('small', { class: 'mono', text: ' · ' + V3.tienGon(tong) }) : null),
+      ds.length ? h('ul', { class: 'thu' }, dong) : h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Không có bước thu tiền nào đến hạn trong 7 ngày tới.' }),
+      h('p', { class: 'muted', style: 'margin:10px 0 0;font-size:12px', text: 'Còn nợ = giá trị báo giá đã chốt − đã thu. ' }, aDi({ man: 'thu-chi' }, { text: 'Xem Thu chi' })));
+  }
+
+  // ---------- Vẽ ----------
+  function ve(el) {
+    if (!S.du) {
+      el.replaceChildren(S.loiTai
+        ? h('div', { class: 'loi' }, 'Chưa tải được dữ liệu: ' + S.loiTai + ' ', h('button', { type: 'button', class: 'btn nho', onclick: () => V3.taiDuLieu() }, 'Thử lại'))
+        : h('div', { class: 'hn-skel' }, h('div', { class: 'skel', style: 'height:70px' }), h('div', { class: 'skel', style: 'height:84px' }), h('div', { class: 'skel', style: 'height:360px' })));
+      return;
+    }
+    const { hn, v, g } = tinh();
+    const ten = (V3.toi && V3.toi.tenTho) || (V3.B.email || '').split('@')[0];
+    const gap = g.suCo.length + g.quaHan.length + g.homNay.length;
+    const seg = (k, t) => h('button', { type: 'button', 'aria-pressed': st.phamVi === k ? 'true' : 'false', disabled: k === 'toi' && !coTen, onclick: () => { st.phamVi = k; try { localStorage.setItem(LS, k); } catch (e) { /* bỏ qua */ } ve(el); } }, t);
+
+    const dau = h('div', { class: 'hn-dau' },
+      h('div', null,
+        h('div', { class: 'ngayhn', text: V3.TEN_THU[thuCua(hn)] + ', ' + K.ngayVN(hn) }),
+        h('h1', { class: 'tieude', text: 'Chào ' + ten + ', ' + (gap ? 'hôm nay có ' + gap + ' việc cần lo' : 'hôm nay chưa có việc gấp') })),
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'Phạm vi' }, seg('toi', 'Việc của tôi'), seg('doi', 'Cả đội')));
+    const nhacTen = !coTen ? h('p', { class: 'muted', style: 'margin:-6px 0 0;font-size:13px', text: 'Tài khoản chưa gắn tên thợ nên đang hiện việc cả đội. Nhờ quản trị điền cột tenTho trong bảng Người dùng.' }) : null;
+
+    const o = (k, t, cls) => h('button', { type: 'button', class: 'o ' + (g[k].length ? cls : ''), onclick: () => { const s = document.getElementById('hn-' + k); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+      h('b', { text: String(g[k].length) }), h('span', { text: t }));
+    const oDem = h('div', { class: 'hn-o' }, o('quaHan', 'Quá hạn', 'do'), o('suCo', 'Sự cố', 'do'), o('homNay', 'Hôm nay', 'vang'), o('bayNgay', '7 ngày tới', ''));
+
+    const tong = NHOM.reduce((n, [k]) => n + g[k].length, 0) + st.vuaXong.length;
+    const nhom = NHOM.map(([k, t]) => {
+      const ds = g[k].map(x => the(x, hn)).concat(st.vuaXong.filter(x => nhomCua(x.v, hn) === k).map(x => the(x.v, hn, x)));
+      if (!ds.length) return null;
+      const tieuDe = h('h2', { class: 'hn-nhom ' + (k === 'suCo' || k === 'quaHan' ? 'do' : ''), id: 'hn-' + k }, t, h('span', { text: String(g[k].length) }));
+      if (k === 'dangLam') return h('details', { class: 'hn-g', open: g.suCo.length + g.quaHan.length + g.homNay.length + g.bayNgay.length === 0 }, h('summary', null, tieuDe), ds);
+      return h('section', { class: 'hn-g' }, tieuDe, ds);
+    });
+    const ds = tong ? h('div', { class: 'hn-ds' }, nhom)
+      : h('div', { class: 'card trong' }, h('h2', { text: 'Không có việc nào cần làm' }),
+        h('p', { text: 'Không có bước nào quá hạn, sự cố, hôm nay hay trong 7 ngày tới' + (st.phamVi === 'toi' ? ' giao cho ' + ten : '') + '.' }),
+        st.phamVi === 'toi' ? h('button', { type: 'button', class: 'btn', onclick: () => { st.phamVi = 'doi'; ve(el); } }, 'Xem việc cả đội') : aDi({ man: 'cong-trinh' }, { class: 'btn' }, 'Xem các công trình'));
+
+    el.replaceChildren(...[dau, nhacTen, oDem,
+      h('div', { class: 'hn-luoi' }, ds, h('aside', { class: 'hn-ben' }, tuan(v, g, hn), V3.coQuyen('nhan_vien') ? canThu(v, hn) : null))].filter(Boolean));
+  }
+  function nhomCua(v, hn) {
+    if (v.khoa === 'su_co') return 'suCo';
+    if (v.quaHan) return 'quaHan';
+    if (v.ngay === hn) return 'homNay';
+    if (v.ngay && v.ngay > hn && v.ngay <= K.isoCong(hn, 7)) return 'bayNgay';
+    return 'dangLam';
+  }
+
+  V3.MAN['hom-nay'] = {
+    tieuDe: () => 'Hôm nay',
+    ve(el) { st.vuaXong = []; ve(el); },
+    capNhat(el) { ve(el); }
+  };
+})();
+</script>

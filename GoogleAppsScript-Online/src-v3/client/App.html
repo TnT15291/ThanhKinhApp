@@ -1,13 +1,13 @@
 <script>
 /**
  * Thành Kính V3 — lõi giao diện: gọi máy chủ, dữ liệu + bộ đệm trình duyệt, đường dẫn (?ct=&tab=), khung (thanh trái/thanh dưới),
- * hộp thoại, tìm nhanh (Ctrl K), thông báo có Hoàn tác. Các màn đăng ký vào V3.MAN (ManCongTrinh, ManChiTiet, ManTaoMoi).
+ * hộp thoại, tìm nhanh (Ctrl K), thông báo có Hoàn tác. Các màn đăng ký vào V3.MAN (ManHomNay, ManCongTrinh, ManChiTiet, ManTaoMoi); thao tác bước ở Buoc.html.
  */
 const V3 = (function () {
   'use strict';
   const B = window.BOOT || {};
   const K = DomChung;
-  const BAC = { xem: 1, tho: 1, nhan_vien: 2, quan_tri: 3 };
+  const BAC = { xem: 1, tho: 2, nhan_vien: 3, quan_tri: 4 };
   const toi = B.nguoiDung || null;
   const coQuyen = muc => !!toi && (BAC[toi.vaiTro] || 0) >= BAC[muc];
 
@@ -44,7 +44,15 @@ const V3 = (function () {
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
     trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
-    test: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/>'
+    test: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/>',
+    check: '<path d="M5 12l5 5L20 7"/>',
+    alert: '<path d="M12 3l10 18H2zM12 10v5M12 18v.01"/>',
+    paste: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
+    up: '<path d="M6 15l6-6 6 6"/>',
+    down: '<path d="M6 9l6 6 6-6"/>',
+    right: '<path d="M9 6l6 6-6 6"/>',
+    print: '<path d="M7 9V3h10v6M7 17H4v-7a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v7h-3M7 14h10v7H7z"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
   };
   function ico(n) {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -82,7 +90,7 @@ const V3 = (function () {
       .withFailureHandler(e => no(Object.assign(Error(String((e && e.message) || e)), { google: true })))
       .api(action, JSON.stringify(payload || {})));
   }
-  const CHI_DOC = new Set(['khoiDong', 'chiTiet']);
+  const CHI_DOC = new Set(['khoiDong', 'chiTiet', 'docSoDo', 'docChungTu', 'docBanChot', 'docThuChi']);
   async function goi(action, payload) {
     try { return await goi1(action, payload); }
     catch (e) {
@@ -101,6 +109,13 @@ const V3 = (function () {
   const danhMuc = loai => ((S.du && S.du.danhMuc && S.du.danhMuc[loai]) || []).filter(x => !x.an);
   function tinhDong() {
     S.dong = S.du ? DomCongTrinh.dsDong({ congTrinh: S.du.congTrinh, buoc: S.du.buoc, thanhToan: S.du.thanhToan, dsBuoc: dsBuoc() }, homNay()) : [];
+    // Số trên mục Hôm nay: việc sự cố + quá hạn của tôi (chưa gắn tên thợ thì cả đội).
+    S.demGap = 0;
+    if (S.du) {
+      let v = DomTienDo.viec(S.du.congTrinh, S.du.buoc, dsBuoc(), homNay());
+      if (toi && toi.tenTho) v = DomTienDo.cuaNguoi(v, toi.tenTho);
+      S.demGap = v.filter(x => x.loai !== 'xong' && (x.khoa === 'su_co' || x.quaHan)).length;
+    }
   }
   function taiDuLieu() {
     if (S.henTai) return S.henTai;
@@ -118,6 +133,13 @@ const V3 = (function () {
     if (i >= 0) S.du.congTrinh[i] = Object.assign({}, S.du.congTrinh[i], ct); else S.du.congTrinh.push(ct);
     S.du.phien = null; ghiLS(); tinhDong();
   }
+  // Phiếu thu vừa ghi/sửa/xóa (GĐ6, ThuChi.html): cập nhật kho chung để còn nợ trên mọi màn đổi ngay.
+  function apThanhToan(r) {
+    if (!S.du) return;
+    const ds = S.du.thanhToan || (S.du.thanhToan = []), i = ds.findIndex(x => x.id === r.id);
+    if (r.trangThai === 'da_xoa') { if (i >= 0) ds.splice(i, 1); } else if (i >= 0) ds[i] = r; else ds.push(r);
+    S.du.phien = null; ghiLS(); tinhDong();
+  }
   function apBuoc(ds) {
     if (!S.du) return;
     ds.forEach(b => { const i = S.du.buoc.findIndex(x => x.id === b.id); if (i >= 0) S.du.buoc[i] = b; else S.du.buoc.push(b); });
@@ -127,14 +149,16 @@ const V3 = (function () {
   const timCT = id => (S.du ? S.du.congTrinh.find(c => c.id === id) : null) || null;
 
   // ---------- Đường dẫn ----------
-  let R = { man: 'cong-trinh' };
+  // Màn đầu là Hôm nay ("mở vào việc", KE-HOACH mục 4.1). ?man=cong-trinh | tao-moi, ?ct=…&tab=…
+  let R = { man: 'hom-nay' };
+  const MAN_THAM_SO = ['cong-trinh', 'tao-moi', 'thu-chi'];
   function tuThamSo(q) {
     q = q || {};
     if (q.ct) return { man: 'ct', ct: String(q.ct), tab: q.tab || 'tong-quan' };
-    if (q.man === 'tao-moi') return { man: 'tao-moi' };
-    return { man: 'cong-trinh' };
+    if (MAN_THAM_SO.indexOf(q.man) >= 0) return { man: q.man };
+    return { man: 'hom-nay' };
   }
-  function thamSo(r) { return r.man === 'ct' ? { ct: r.ct, tab: r.tab || 'tong-quan' } : r.man === 'tao-moi' ? { man: 'tao-moi' } : {}; }
+  function thamSo(r) { return r.man === 'ct' ? { ct: r.ct, tab: r.tab || 'tong-quan' } : MAN_THAM_SO.indexOf(r.man) >= 0 ? { man: r.man } : {}; }
   function link(r) {
     const q = thamSo(r), s = Object.keys(q).map(k => k + '=' + encodeURIComponent(q[k])).join('&');
     return (B.url || '') + (s ? '?' + s : '');
@@ -155,7 +179,8 @@ const V3 = (function () {
 
   // ---------- Khung ----------
   const MAN = {};
-  const NAV = [['hom-nay', 'Hôm nay', 'sun', 'GĐ3'], ['cong-trinh', 'Công trình', 'home'], ['lich', 'Lịch thi công', 'cal', 'GĐ8'], ['thu-chi', 'Thu chi', 'money', 'GĐ6'], ['cai-dat', 'Cài đặt', 'gear', 'GĐ8']];
+  const TAB = { 'tong-quan': {} }; // tab của trang công trình: { mo(el, {id, congTrinh}) } (ManSoDo…)
+  const NAV = [['hom-nay', 'Hôm nay', 'sun'], ['cong-trinh', 'Công trình', 'home'], ['lich', 'Lịch thi công', 'cal', 'GĐ8'], ['thu-chi', 'Thu chi', 'money'], ['cai-dat', 'Cài đặt', 'gear', 'GĐ8']];
   const E = {};
   const manNav = () => (R.man === 'ct' || R.man === 'tao-moi' ? 'cong-trinh' : R.man);
 
@@ -163,14 +188,14 @@ const V3 = (function () {
     const root = document.getElementById('app');
     const navItem = ([id, ten, ic, gd]) => gd
       ? h('span', { 'aria-disabled': 'true', title: 'Làm ở ' + gd }, ico(ic), ten, h('em', { class: 'soon', text: 'sắp có' }))
-      : aDi({ man: id }, { 'data-nav': id }, ico(ic), ten);
+      : aDi({ man: id }, { 'data-nav': id }, ico(ic), ten, id === 'hom-nay' ? (E.dem = h('b', { class: 'dem', hidden: true })) : null);
     E.sync = h('span', { class: 'sync', role: 'status' });
     E.noiDung = h('div', { id: 'noi-dung', style: 'display:flex;flex-direction:column;gap:16px;min-width:0' });
     const ten = (toi && toi.tenTho) || (B.email || '').split('@')[0];
     root.replaceChildren(h('div', { class: 'app' },
       h('aside', { class: 'rail' },
-        aDi({ man: 'cong-trinh' }, { class: 'brand' }, logo(), h('div', null, h('b', { text: 'Thành Kính' }), h('span', { text: 'Kính cầu thang · V3' }))),
-        h('nav', { class: 'nav', 'aria-label': 'Điều hướng chính' }, NAV.map(navItem)),
+        aDi({ man: 'hom-nay' }, { class: 'brand' }, logo(), h('div', null, h('b', { text: 'Thành Kính' }), h('span', { text: 'Kính cầu thang · V3' }))),
+        h('nav', { class: 'nav', 'aria-label': 'Điều hướng chính' }, NAV.filter(n => n[0] !== 'thu-chi' || toi.vaiTro !== 'tho').map(navItem)),
         h('div', { class: 'me' }, h('div', { class: 'av', text: (ten[0] || '?').toUpperCase() }),
           h('div', { style: 'min-width:0' }, ten, h('small', { text: (toi ? toi.tenVaiTro : '') + ' · ' + (B.email || '') })))),
       h('main', { class: 'main' },
@@ -182,7 +207,7 @@ const V3 = (function () {
           coQuyen('nhan_vien') ? aDi({ man: 'tao-moi' }, { class: 'btn pri lon' }, ico('plus'), 'Tạo mới') : null),
         E.noiDung),
       h('nav', { class: 'bottom', 'aria-label': 'Điều hướng' },
-        h('span', { 'aria-disabled': 'true', title: 'Làm ở GĐ3' }, ico('sun'), 'Hôm nay'),
+        aDi({ man: 'hom-nay' }, { 'data-nav': 'hom-nay', class: 'hn' }, ico('sun'), 'Hôm nay', E.demM = h('b', { class: 'dem', hidden: true })),
         aDi({ man: 'cong-trinh' }, { 'data-nav': 'cong-trinh' }, ico('home'), 'Công trình'),
         coQuyen('nhan_vien') ? aDi({ man: 'tao-moi' }, { 'aria-label': 'Tạo công trình mới' }, h('span', { class: 'plus' }, ico('plus'))) : h('span'),
         h('span', { 'aria-disabled': 'true', title: 'Làm ở GĐ8' }, ico('cal'), 'Lịch'),
@@ -199,22 +224,27 @@ const V3 = (function () {
     };
     lam(E.sync); lam(E.syncM);
   }
+  function veDem() {
+    [E.dem, E.demM].forEach(el => { if (!el) return; el.hidden = !S.demGap; el.textContent = S.demGap > 99 ? '99+' : String(S.demGap || ''); el.title = S.demGap + ' việc sự cố / quá hạn'; });
+  }
   function veMan() {
     document.querySelectorAll('[data-nav]').forEach(a => { if (a.dataset.nav === manNav()) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    const m = MAN[R.man] || MAN['cong-trinh'];
+    const m = MAN[R.man] || MAN['hom-nay'];
     E.dangMo = m;
+    veDem();
     E.noiDung.replaceChildren();
     m.ve(E.noiDung, R);
     document.title = (m.tieuDe ? m.tieuDe(R) + ' – ' : '') + 'Thành Kính V3';
   }
   // Dữ liệu mới về: màn đang mở tự quyết định vẽ lại phần nào (giữ chỗ con trỏ trong ô lọc).
-  function capNhatMan() { const m = MAN[R.man]; if (m && m.capNhat) m.capNhat(E.noiDung, R); else if (m) veMan(); }
+  function capNhatMan() { veDem(); const m = MAN[R.man]; if (m && m.capNhat) m.capNhat(E.noiDung, R); else if (m) veMan(); }
 
   function moThem() {
     const d = hop({ tieuDe: 'Thêm', than: h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
       h('div', { class: 'me', style: 'background:var(--rail)' }, h('div', { class: 'av', text: ((toi && toi.tenTho) || B.email || '?')[0].toUpperCase() }),
         h('div', null, (toi && toi.tenTho) || B.email, h('small', { text: (toi ? toi.tenVaiTro : '') + ' · ' + (B.email || '') }))),
-      h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:13px', text: 'Thu chi (GĐ6), Lịch thi công và Cài đặt (GĐ8) sẽ có ở các giai đoạn sau.' }),
+      toi.vaiTro !== 'tho' ? aDi({ man: 'thu-chi' }, { class: 'btn', onclick: () => d.dong() }, ico('money'), 'Thu chi') : null,
+      h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:13px', text: 'Lịch thi công và Cài đặt (GĐ8) sẽ có ở các giai đoạn sau.' }),
       h('a', { class: 'btn', href: (B.url || '') + '?trang=kiem-tra', target: '_blank' }, ico('test'), 'Trang Kiểm tra nền tảng'),
       h('button', { type: 'button', class: 'btn', onclick: () => { d.dong(); taiDuLieu(); } }, ico('refresh'), 'Tải lại dữ liệu'),
       h('p', { class: 'muted', style: 'margin:4px 0 0;font-size:12px', text: B.phienBan || '' })) });
@@ -317,7 +347,7 @@ const V3 = (function () {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (!S.luc || Date.now() - S.luc > 60000)) taiDuLieu(); });
   }
 
-  return { B, K, S, MAN, h, ico, logo, tien, tienGon, ngayNgan, homNay, goi, taiDuLieu, apCongTrinh, apBuoc, timDong, timCT, dsBuoc, danhMuc,
-    di, aDi, link, hop, xacNhan, bao, moTim, coQuyen, toi, batDau, get R() { return R; } };
+  return { B, K, S, MAN, TAB, h, ico, logo, tien, tienGon, ngayNgan, homNay, TEN_THU: THU, goi, taiDuLieu, apCongTrinh, apBuoc, apThanhToan, timDong, timCT, dsBuoc, danhMuc,
+    di, aDi, link, hop, xacNhan, bao, moTim, coQuyen, toi, batDau, capNhatMan, get R() { return R; } };
 })();
 </script>

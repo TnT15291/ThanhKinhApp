@@ -1,0 +1,117 @@
+<script>
+/**
+ * Tab Báo giá (GĐ5): đơn giá chung, ghi đè theo tầng / theo tấm, giá phụ kiện, chiết khấu, VAT, làm tròn, lưu ý trên bản in.
+ * Số tấm và m² lấy thẳng từ tab Số đo (nhập một lần). Tự lưu bản nháp; "Chốt vN" lưu bản cố định và đặt giá trị công trình.
+ * Sửa số đo/giá sau khi chốt → hiện khác biệt so với bản chốt mới nhất và mời chốt bản mới.
+ */
+(function () {
+  'use strict';
+  const { h, ico } = V3, C = V3.CTU, L = 'bao_gia';
+  let cur = null, root = null, hen = 0;
+  const dangMo = () => !!root && root.isConnected && V3.R.man === 'ct' && V3.R.ct === cur && V3.R.tab === 'bao-gia';
+  const veSau = () => { cancelAnimationFrame(hen); hen = requestAnimationFrame(() => { if (dangMo()) C.veGiu(root, ve); }); };
+  C.nghe(id => { if (id === cur) veSau(); });
+  const m2 = n => V3.IN.so(n, 3);
+
+  function ve() { root.replaceChildren(C.khung(cur, L, noiDung)); }
+  function seg(nhan, duong, ds, hien) {
+    const sua = V3.coQuyen('nhan_vien');
+    return h('div', { class: 'seg nho', role: 'group', 'aria-label': nhan }, ds.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': hien === k ? 'true' : 'false', disabled: !sua,
+      onclick: () => C.sua(cur, L, { [duong]: k }) }, t)));
+  }
+  const fld = (nhan, o, goiY) => h('label', { class: 'fld' }, h('span', { text: nhan }), o, goiY ? h('small', { class: 'muted', text: goiY }) : null);
+
+  function noiDung() {
+    const id = cur, sd = V3.SODO.st(id), dc = C.dc(id, L), anh = C.xem(id, L), bg = anh.bg;
+    const kq = DomSoDo.tinh(sd.local, { truMacDinh: sd.truMD }), full = DomBaoGia.tinh(kq, dc);
+    const chot = C.chotMoi(id, L), khac = chot ? DomChungTu.soSanh(chot, anh) : null, sua = V3.coQuyen('nhan_vien');
+    const n = C.st(id).du.ban.filter(b => b.loai === L).reduce((m, b) => Math.max(m, b.phienBan), 0) + 1;
+    const coDong = bg.dong.length || bg.phuKien.length;
+
+    const nutChot = sua ? h('button', { type: 'button', class: 'btn pri', disabled: !coDong || !anh.duGia,
+      title: !coDong ? 'Chưa có số đo' : !anh.duGia ? 'Còn dòng chưa có đơn giá' : null,
+      onclick: () => C.chot(id, L, (a, v) => 'Báo giá v' + v + ': ' + a.bg.tongTam + ' tấm, ' + m2(a.bg.tongM2) + ' m², tổng ' + V3.tien(a.tong) + '. Giá trị công trình (công nợ) sẽ theo số này. Bản chốt được giữ nguyên để in lại.') },
+    ico('lock'), 'Chốt báo giá v' + n) : null;
+    const thanh = h('div', { class: 'sd-thanh' }, C.trangThai(id, L), h('span', { class: 'gian' }),
+      h('button', { type: 'button', class: 'btn', onclick: () => V3.IN.inRa(anh) }, ico('print'), 'In / Lưu PDF'), nutChot);
+
+    const thongBao = [];
+    if (!coDong) thongBao.push(h('div', { class: 'bao' }, 'Chưa có số đo. ', V3.aDi({ man: 'ct', ct: id, tab: 'so-do' }, { text: 'Nhập số đo' }), ' trước, báo giá tự tính theo số đo.'));
+    if (chot && khac && khac.coKhac) {
+      const dong = [].concat(khac.them.map(d => 'Thêm tấm ' + (d.stt || '') + ' ' + (d.kyHieu || '') + ' ' + (d.rong || '') + '×' + (d.cao || '')),
+        khac.bot.map(d => 'Bỏ ' + (d.kyHieu || d.ten || 'dòng') + ' ' + (d.rong ? d.rong + '×' + d.cao : '')),
+        khac.doi.map(d => 'Tấm ' + (d.stt || '') + ' ' + (d.kyHieu || '') + ': ' + d.truong.map(t => ({ rong: 'rộng', cao: 'cao', sl: 'SL', donGia: 'đơn giá', thanhTien: 'thành tiền', kyHieu: 'ký hiệu', ten: 'tên' }[t.ten] || t.ten) + ' ' + fmt(t.ten, t.cu) + ' → ' + fmt(t.ten, t.moi)).join(', ')));
+      thongBao.push(h('div', { class: 'bao khac' }, h('b', { text: 'Đã thay đổi sau bản chốt v' + chot.phienBan + ': ' + DomChungTu.tomTatKhac(khac) + '.' }),
+        ' Giá trị công trình vẫn là ' + V3.tien(chot.tong) + ' cho tới khi chốt bản mới.',
+        h('details', null, h('summary', { text: 'Xem ' + dong.length + ' thay đổi' }), h('ul', null, dong.slice(0, 40).map(t => h('li', { text: t }))))));
+    } else if (chot) thongBao.push(h('p', { class: 'khop' }, ico('check'), 'Khớp bản chốt v' + chot.phienBan + ' (' + V3.tien(chot.tong) + ').'));
+
+    // Đơn giá chung + điều chỉnh
+    const ck = dc.chietKhau || {};
+    const gia = h('section', { class: 'card' }, h('h2', { text: 'Đơn giá và điều chỉnh' }),
+      h('div', { class: 'form' },
+        fld('Đơn giá chung (đ/m²)', C.o(id, L, 'donGia', { kieu: 'tien', placeholder: 'vd 665.000' }), 'Áp cho mọi tầng, trừ tầng/tấm ghi giá riêng.'),
+        fld('Ngày báo giá', C.o(id, L, 'ngay', { kieu: 'date' }), 'Trống = ngày chốt.'),
+        h('div', { class: 'fld' }, h('span', { text: 'Chiết khấu' }), h('div', { class: 'gop' }, seg('Kiểu chiết khấu', 'chietKhau.kieu', [['phan_tram', '%'], ['tien', 'đ']], ck.kieu === 'tien' ? 'tien' : 'phan_tram'),
+          C.o(id, L, 'chietKhau.giaTri', { kieu: ck.kieu === 'tien' ? 'tien' : 'so', placeholder: 'không' }))),
+        fld('VAT (%)', C.o(id, L, 'vat.phanTram', { kieu: 'so', placeholder: 'trống = chưa gồm VAT' })),
+        h('div', { class: 'fld' }, h('span', { text: 'Làm tròn tiền' }), seg('Làm tròn', 'lamTron', [['tong', 'Chỉ làm tròn tổng'], ['dong', 'Từng dòng']], dc.lamTron === 'dong' ? 'dong' : 'tong')),
+        h('label', { class: 'fld full' }, h('span', { text: 'Lưu ý trên bản in' }), C.o(id, L, 'ghiChuIn', { kieu: 'area', placeholder: DomChungTu.GHI_CHU_MAC_DINH[L] }))));
+
+    // Theo tầng
+    const tienTang = t => K2.cong(full.dong.filter(d => d.tangId === t.id).map(d => d.thanhTien));
+    const tang = kq.tang.length ? h('section', { class: 'card' }, h('h2', { text: 'Giá theo tầng' }),
+      h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon' },
+        h('thead', null, h('tr', null, ['Tầng', 'Tấm', 'm²', 'Đơn giá riêng (đ/m²)', 'Thành tiền'].map((t, i) => h('th', { class: i ? 'so' : null, text: t })))),
+        h('tbody', null, kq.tang.map(t => h('tr', null, h('td', null, t.ten || '—', t.kieuLap === 'phu_bi' ? h('span', { class: 'tag', text: 'phủ bì' }) : null), h('td', { class: 'so', text: t.soTam }), h('td', { class: 'so mono', text: m2(t.m2) }),
+          h('td', { class: 'so' }, C.o(id, L, 'giaTang.' + t.id, { kieu: 'tien', nhan: 'Đơn giá riêng ' + (t.ten || ''), placeholder: dc.donGia ? V3.IN.tien(dc.donGia) : 'giá chung', class: 'gia' })),
+          h('td', { class: 'so mono', text: V3.IN.tien(tienTang(t)) })))))),
+      h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:12px', text: 'Để trống = dùng đơn giá chung. "Mỗi tầng một giá" = ghi giá riêng cho tất cả các tầng.' })) : null;
+
+    const pk = h('section', { class: 'card' }, h('h2', { text: 'Phụ kiện' }),
+      full.phuKien.length ? h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon' },
+        h('thead', null, h('tr', null, ['Phụ kiện', 'SL', 'Đơn giá', 'Thành tiền'].map((t, i) => h('th', { class: i ? 'so' : null, text: t })))),
+        h('tbody', null, full.phuKien.map(p => h('tr', { class: p.donGia === null ? 'thieu' : null }, h('td', { text: (p.ten || '(chưa có tên)') + (p.donVi ? ' (' + p.donVi + ')' : '') }), h('td', { class: 'so mono', text: V3.IN.so(p.sl) }),
+          h('td', { class: 'so' }, C.o(id, L, 'giaPhuKien.' + p.id, { kieu: 'tien', nhan: 'Giá ' + (p.ten || 'phụ kiện'), placeholder: 'nhập giá', class: 'gia' })), h('td', { class: 'so mono', text: V3.IN.tien(p.thanhTien) }))))))
+        : h('p', { class: 'muted', style: 'margin:0;font-size:13px' }, 'Không có phụ kiện. Thêm ở ', V3.aDi({ man: 'ct', ct: id, tab: 'so-do' }, { text: 'tab Số đo' }), '.'));
+
+    const NGUON = { tam: 'riêng tấm', tang: 'theo tầng', chung: 'chung', '': 'thiếu giá' };
+    const tam = full.dong.length ? h('details', { class: 'card chitiet', open: full.dong.some(d => d.nguonGia === 'tam') || null },
+      h('summary', null, h('h2', { text: 'Giá riêng từng tấm (' + full.dong.filter(d => d.nguonGia === 'tam').length + ')' })),
+      h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon' },
+        h('thead', null, h('tr', null, ['#', 'Ký hiệu', 'Rộng × Cao', 'SL', 'm²', 'Giá riêng (đ/m²)', 'Đang dùng', 'Thành tiền'].map((t, i) => h('th', { class: i > 1 ? 'so' : null, text: t })))),
+        h('tbody', null, full.dong.map(d => {
+          const theo = DomBaoGia.giaCuaDong(d, Object.assign({}, dc, { giaTam: {} }));
+          return h('tr', { class: d.donGia === null ? 'thieu' : null }, h('td', { text: d.stt }), h('td', { text: d.kyHieu }), h('td', { class: 'so mono', text: d.rong + '×' + d.cao }), h('td', { class: 'so', text: d.sl }), h('td', { class: 'so mono', text: m2(d.m2) }),
+            h('td', { class: 'so' }, C.o(id, L, 'giaTam.' + d.tamId, { kieu: 'tien', nhan: 'Giá riêng tấm ' + d.stt, placeholder: theo.gia === null ? '' : V3.IN.tien(theo.gia), class: 'gia' })),
+            h('td', { class: 'so muted', text: NGUON[d.nguonGia] }), h('td', { class: 'so mono', text: V3.IN.tien(d.thanhTien) }));
+        }))))) : null;
+
+    const dongT = (nhan, gt, cls) => h('div', { class: cls || null }, h('span', { text: nhan }), h('b', { text: gt }));
+    const tong = h('section', { class: 'card' }, h('h2', { text: 'Tổng báo giá' }),
+      h('div', { class: 'tien' },
+        dongT('Kính · ' + bg.tongTam + ' tấm · ' + m2(bg.tongM2) + ' m²', V3.tien(bg.tienKinh)),
+        bg.phuKien.length ? dongT('Phụ kiện · ' + bg.phuKien.length + ' dòng', V3.tien(bg.tienPhuKien)) : null,
+        bg.chietKhau || bg.vat ? dongT('Tạm tính', V3.tien(bg.tamTinh)) : null,
+        bg.chietKhau ? dongT('Chiết khấu', '−' + V3.tien(bg.chietKhau)) : null,
+        bg.vat ? dongT('VAT ' + V3.IN.so(bg.vatPhanTram) + '%', V3.tien(bg.vat)) : null,
+        dongT('Tổng', V3.tien(bg.tong), 'tong')),
+      h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:13px', text: bg.bangChu + '.' }),
+      !anh.duGia && coDong ? h('div', { class: 'loi', style: 'margin-top:10px', text: anh.thieuGia + ' dòng chưa có đơn giá: nhập đơn giá chung, giá tầng hoặc giá phụ kiện.' }) : null);
+
+    return h('div', { class: 'ctu' }, thanh, thongBao,
+      h('div', { class: 'ctgrid' }, h('div', null, gia, tang, pk, tam), h('div', null, tong, C.dsBan(id, L))),
+      C.xemTruoc(anh));
+  }
+  const K2 = DomChung;
+  const fmt = (ten, v) => (v === null || v === undefined || v === '' ? 'trống' : (ten === 'donGia' || ten === 'thanhTien') ? V3.IN.tien(v) + ' đ' : String(v));
+
+  V3.TAB['bao-gia'] = {
+    mo(vung, ctx) {
+      root = vung; cur = ctx.id;
+      C.tai(cur); // mỗi lần mở tab lấy bản mới nhất (giá, bản chốt); số đo dùng chung với tab Số đo
+      ve();
+    }
+  };
+})();
+</script>

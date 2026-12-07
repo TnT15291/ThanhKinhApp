@@ -20,7 +20,13 @@ const list = (dir, ext) => fs.existsSync(path.join(ROOT, dir)) ? fs.readdirSync(
 const copy = (from, to) => fs.copyFileSync(path.join(ROOT, from), path.join(APP, to));
 const out = [];
 
-for (const f of list('server', '.gs')) { copy('server/' + f, f); out.push(f); }
+// Apps Script không cho .gs và .html trùng tên (ChungTu.gs + ChungTu.html → "A file with this name already exists").
+// Tên file .gs không ảnh hưởng gì khi chạy, nên đổi phía máy chủ thành <Tên>May.gs.
+const tenHtml = new Set(list('client', '.html').map(f => f.replace(/\.html$/, '')));
+for (const f of list('server', '.gs')) {
+  const dich = tenHtml.has(f.replace(/\.gs$/, '')) ? f.replace(/\.gs$/, 'May.gs') : f;
+  copy('server/' + f, dich); out.push(dich);
+}
 for (const f of list('client', '.html')) { copy('client/' + f, f); out.push(f); }
 copy('appsscript.json', 'appsscript.json'); out.push('appsscript.json');
 

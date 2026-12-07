@@ -76,5 +76,71 @@ const DomTienDo = (function () {
     };
   }
 
-  return { trangThai, loaiViec, chiaNguoi, tomTat, viec, cuaNguoi, homNay };
+  const soNgay = (tu, den) => Math.round((Date.parse(den + 'T00:00:00Z') - Date.parse(tu + 'T00:00:00Z')) / 864e5);
+
+  /**
+   * Nhóm cho màn Hôm nay, mỗi việc chỉ vào MỘT nhóm, theo thứ tự ưu tiên:
+   *   suCo → quaHan → homNay → bayNgay (ngày mai đến 7 ngày tới) → dangLam (đang làm/đang chờ còn lại).
+   * Việc "Chưa làm" không có ngày hoặc ngày xa hơn 7 ngày: không hiện (chưa đến lúc).
+   * Mỗi việc thêm quaNgay (số ngày quá hạn, 0 nếu không quá).
+   */
+  function nhomHomNay(ds, ngay) {
+    const K = C(), den = K.isoCong(ngay, 7);
+    const g = { suCo: [], quaHan: [], homNay: [], bayNgay: [], dangLam: [] };
+    ds.forEach(v0 => {
+      if (v0.loai === 'xong') return;
+      const v = Object.assign({}, v0, { quaNgay: v0.quaHan ? soNgay(v0.ngay, ngay) : 0 });
+      if (v.khoa === 'su_co') g.suCo.push(v);
+      else if (v.quaHan) g.quaHan.push(v);
+      else if (v.ngay && v.ngay === ngay) g.homNay.push(v);
+      else if (v.ngay && v.ngay > ngay && v.ngay <= den) g.bayNgay.push(v);
+      else if (v.loai === 'dang') g.dangLam.push(v);
+    });
+    const xep = a => a.sort((x, y) => (x.ngay || '9999').localeCompare(y.ngay || '9999') || x.so - y.so || x.congTrinh.localeCompare(y.congTrinh));
+    Object.keys(g).forEach(k => xep(g[k]));
+    return g;
+  }
+
+  /**
+   * Kiểm tra và chuẩn hóa các trường sửa của một bước: { ngay, nguoi, trangThai, ghiChu } (chỉ trường có gửi).
+   * dsTrangThai: danh sách chữ trạng thái hợp lệ (Cài đặt). Trả { ok, loi: {truong: câu}, sach }.
+   */
+  function sachBuoc(o, dsTrangThai) {
+    const K = C(), loi = {}, sach = {};
+    o = o || {};
+    if (o.ngay !== undefined) {
+      const s = String(o.ngay == null ? '' : o.ngay).trim();
+      if (!s) sach.ngay = '';
+      else { const iso = K.isoNgay(s); if (iso) sach.ngay = iso; else loi.ngay = 'Ngày không hợp lệ.'; }
+    }
+    if (o.nguoi !== undefined) {
+      const ds = chiaNguoi(o.nguoi), gap = [];
+      ds.forEach(n => { if (!gap.some(x => K.fold(x) === K.fold(n))) gap.push(n); });
+      sach.nguoi = gap.join(', ');
+      if (sach.nguoi.length > 200) loi.nguoi = 'Quá dài.';
+    }
+    if (o.trangThai !== undefined) {
+      const f = K.fold(o.trangThai), tim = (dsTrangThai || []).find(t => K.fold(t) === f);
+      if (f === '') sach.trangThai = '';
+      else if (tim) sach.trangThai = tim;
+      else loi.trangThai = 'Trạng thái "' + o.trangThai + '" không có trong danh sách.';
+    }
+    if (o.ghiChu !== undefined) {
+      sach.ghiChu = String(o.ghiChu == null ? '' : o.ghiChu).replace(/\r\n?/g, '\n').trim();
+      if (sach.ghiChu.length > 3000) loi.ghiChu = 'Ghi chú quá dài (tối đa 3.000 ký tự).';
+    }
+    return { ok: !Object.keys(loi).length, loi, sach };
+  }
+
+  // Thêm một dòng vào ghi chú của bước: "08/12 Tuấn: kính giao thiếu 1 tấm" (giữ nội dung cũ ở trên).
+  function themGhiChu(cu, cau, ngay, ten) {
+    const dong = (ngay ? ngay.slice(8, 10) + '/' + ngay.slice(5, 7) + ' ' : '') + (ten ? ten + ': ' : '') + String(cau || '').trim();
+    const c = String(cu || '').trim();
+    return c ? c + '\n' + dong : dong;
+  }
+
+  // Người này có phụ trách bước không (so không dấu, ô ghi nhiều người thì khớp từng người).
+  function laNguoi(nguoi, ten) { const f = C().fold(ten); return !!f && chiaNguoi(nguoi).some(n => C().fold(n) === f); }
+
+  return { trangThai, loaiViec, chiaNguoi, tomTat, viec, cuaNguoi, homNay, nhomHomNay, sachBuoc, themGhiChu, laNguoi, soNgay };
 })();

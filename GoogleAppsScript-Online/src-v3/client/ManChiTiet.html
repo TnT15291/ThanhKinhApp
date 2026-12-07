@@ -1,17 +1,27 @@
 <script>
-/** Trang một công trình (?ct=TK-26-031&tab=tong-quan). GĐ2: Tổng quan đọc dữ liệu thật, Sửa thông tin, Chép link, Xóa (có Hoàn tác). */
+/**
+ * Trang một công trình (?ct=TK-26-031&tab=tong-quan). GĐ2: Tổng quan đọc dữ liệu thật, Sửa thông tin, Chép link, Xóa (có Hoàn tác).
+ * GĐ3: bấm một bước để sửa ngày/người/trạng thái/ghi chú; ô Bước hiện tại có nút Xong, Dời ngày, Báo sự cố (Buoc.html).
+ */
 (function () {
   'use strict';
   const { h, ico, aDi, S, K } = V3;
-  const TAB = [['tong-quan', 'Tổng quan'], ['so-do', 'Số đo', 'GĐ4'], ['bao-gia', 'Báo giá', 'GĐ5'], ['dat-kinh', 'Đặt kính', 'GĐ5'], ['vat-tu', 'Vật tư', 'GĐ7'],
-    ['nghiem-thu', 'Nghiệm thu', 'GĐ5'], ['thu-chi', 'Thu chi', 'GĐ6'], ['ho-so', 'Hồ sơ & lịch sử', 'GĐ8']];
+  const TAB = [['tong-quan', 'Tổng quan'], ['so-do', 'Số đo'], ['bao-gia', 'Báo giá'], ['dat-kinh', 'Đặt kính'], ['vat-tu', 'Vật tư', 'GĐ7'],
+    ['nghiem-thu', 'Nghiệm thu'], ['thu-chi', 'Thu chi'], ['ho-so', 'Hồ sơ & lịch sử', 'GĐ8']];
   // Bản chi tiết mới nhất lấy từ máy chủ (khác bản danh sách: có version mới nhất để sửa).
   const ct = { id: '', du: null, dangTai: false, loi: '', khongThay: false };
   let root = null;
+  // Phần đầu (tên, 11 bước, tab) vẽ lại khi dữ liệu đổi; phần thân của tab Số đo giữ nguyên (đang gõ không bị mất chữ).
+  const E = { dau: null, than: null, khoa: '' };
 
   function nguon() {
-    if (ct.du && ct.du.congTrinh.id === ct.id) return ct.du;
     const c = V3.timCT(ct.id);
+    if (ct.du && ct.du.congTrinh.id === ct.id) {
+      // Bước và thông tin mới nhất nằm ở kho chung (ghi bước / sửa ở màn khác cập nhật vào đó); lấy bản có version cao hơn.
+      const cc = c && Number(c.version) >= Number(ct.du.congTrinh.version) ? Object.assign({}, ct.du.congTrinh, c) : ct.du.congTrinh;
+      return Object.assign({}, ct.du, { congTrinh: cc, buoc: S.du ? S.du.buoc.filter(b => b.congTrinh === ct.id) : ct.du.buoc,
+        thanhToan: S.du && S.du.thanhToan ? S.du.thanhToan.filter(t => t.congTrinh === ct.id) : ct.du.thanhToan });
+    }
     if (!c) return null;
     return { congTrinh: c, buoc: (S.du.buoc || []).filter(b => b.congTrinh === ct.id), thanhToan: (S.du.thanhToan || []).filter(t => t.congTrinh === ct.id), soDo: null, tuDanhSach: true };
   }
@@ -38,32 +48,43 @@
       return;
     }
     const c = du.congTrinh, dsB = V3.dsBuoc();
+    const tab = V3.TAB[V3.R.tab] ? V3.R.tab : 'tong-quan';
     const dongCT = DomCongTrinh.dong(c, { dsBuoc: dsB, buocTheoCT: new Map([[c.id, du.buoc]]), thanhToan: du.thanhToan, homNay: V3.homNay() });
     const td = DomTienDo.tomTat(dsB, du.buoc), tien = DomCongNo.tinh(c, du.thanhToan, []);
     const sua = V3.coQuyen('nhan_vien');
     const meta = [c.diaChi, c.loaiKinh, c.loaiSap, c.luuY ? 'Lưu ý: ' + c.luuY.split('\n')[0] : ''].filter(Boolean);
 
-    const steps = h('ol', { class: 'steps', 'aria-label': 'Tiến độ ' + td.n + ' bước' }, td.dong.map((b, i) =>
-      h('li', { class: dongCT.cham[i] + (i + 1 === td.hienTai ? ' hien' : ''), title: 'B' + b.so + ' · ' + b.ten + (b.trangThai ? ' · ' + b.trangThai : '') },
-        h('i'), h('span', { text: 'B' + b.so + ' ' + b.ten }))));
+    const raw = ma => du.buoc.find(x => x.buoc === ma) || null;
+    const coSua = b => V3.BUOC.coSua(raw(b.ma));
+    const steps = h('ol', { class: 'steps', 'aria-label': 'Tiến độ ' + td.n + ' bước' }, td.dong.map((b, i) => {
+      const nd = [h('i'), h('span', { text: 'B' + b.so + ' ' + b.ten })], t = 'B' + b.so + ' · ' + b.ten + (b.trangThai ? ' · ' + b.trangThai : '');
+      return h('li', { class: dongCT.cham[i] + (i + 1 === td.hienTai ? ' hien' : ''), title: t },
+        coSua(b) ? h('button', { type: 'button', class: 'st', 'aria-label': 'Sửa ' + t, onclick: () => V3.BUOC.sua(c.id, b.ma) }, nd) : nd);
+    }));
 
     const tabs = h('nav', { class: 'tabs', 'aria-label': 'Mục của công trình' }, TAB.map(([k, t, gd]) => gd
       ? h('span', { 'aria-disabled': 'true', title: 'Làm ở ' + gd }, t, h('small', { text: gd }))
-      : aDi({ man: 'ct', ct: c.id, tab: k }, { 'aria-current': 'page' }, t)));
+      : aDi({ man: 'ct', ct: c.id, tab: k }, { 'aria-current': k === tab ? 'page' : null }, t)));
 
     const bh = td.buocHienTai;
     const now = td.xongHet ? h('section', { class: 'now xong' }, h('div', { class: 'k', text: 'Đã xong mọi bước' }), h('div', { class: 't', text: 'Công trình đã hoàn tất ' + td.n + ' bước.' }))
       : h('section', { class: 'now' + (dongCT.suCo || dongCT.quaHan ? ' do' : '') },
         h('div', { class: 'k', text: 'Bước hiện tại · ' + td.hienTai + '/' + td.n + (dongCT.suCo ? ' · có sự cố' : dongCT.quaHan ? ' · quá hạn ' + dongCT.quaHan + ' ngày' : '') }),
         h('div', { class: 't', text: bh.ten }),
-        h('div', { class: 'm', text: [bh.ngay ? 'Ngày ' + K.ngayVN(bh.ngay) : 'Chưa hẹn ngày', bh.nguoi || 'chưa giao người', bh.trangThai || 'Chưa làm'].join(' · ') }));
+        h('div', { class: 'm', text: [bh.ngay ? 'Ngày ' + K.ngayVN(bh.ngay) : 'Chưa hẹn ngày', bh.nguoi || 'chưa giao người', bh.trangThai || 'Chưa làm'].join(' · ') }),
+        bh.ghiChu ? h('div', { class: 'm gc', text: bh.ghiChu }) : null,
+        coSua(bh) ? h('div', { class: 'act' }, V3.BUOC.nut(c.id, bh.ma, bh.khoa, { chuSua: true })) : null);
 
     const buocList = h('section', { class: 'card' }, h('h2', { text: 'Tiến độ' }),
-      h('ol', { class: 'bl' }, td.dong.map((b, i) => h('li', { class: dongCT.cham[i] + (i + 1 === td.hienTai ? ' hien' : '') },
-        h('span', { class: 'n', text: b.so }),
-        h('div', { style: 'min-width:0' }, h('div', { class: 'tb', text: b.ten }),
-          h('div', { class: 'mb', text: [b.trangThai || 'Chưa làm', b.ngay ? K.ngayVN(b.ngay) : '', b.nguoi, b.ghiChu].filter(Boolean).join(' · ') + (dongCT.cham[i] === 'qua_han' ? ' · quá hạn' : '') }))))),
-      h('p', { class: 'muted', style: 'margin:10px 0 0;font-size:12px', text: 'Sửa ngày, người, trạng thái từng bước: có ở GĐ3.' }));
+      h('ol', { class: 'bl' }, td.dong.map((b, i) => {
+        const nd = [h('span', { class: 'n', text: b.so }),
+          h('div', { style: 'min-width:0;flex:1' }, h('div', { class: 'tb', text: b.ten }),
+            h('div', { class: 'mb', text: [b.trangThai || 'Chưa làm', b.ngay ? K.ngayVN(b.ngay) : '', b.nguoi].filter(Boolean).join(' · ') + (dongCT.cham[i] === 'qua_han' ? ' · quá hạn' : '') }),
+            b.ghiChu ? h('div', { class: 'gc', text: b.ghiChu }) : null)];
+        return h('li', { class: dongCT.cham[i] + (i + 1 === td.hienTai ? ' hien' : '') },
+          coSua(b) ? h('button', { type: 'button', class: 'dongb', onclick: () => V3.BUOC.sua(c.id, b.ma), 'aria-label': 'Sửa bước ' + b.so + ': ' + b.ten }, nd, ico('edit')) : nd);
+      })),
+      V3.coQuyen('tho') ? h('p', { class: 'muted', style: 'margin:10px 0 0;font-size:12px', text: V3.coQuyen('nhan_vien') ? 'Bấm vào một bước để sửa ngày, người phụ trách, trạng thái, ghi chú.' : 'Bấm vào bước bạn phụ trách để cập nhật.' }) : null);
 
     const sdtSach = String(c.sdt || '').replace(/[^\d+]/g, '');
     const khach = h('section', { class: 'card' }, h('h2', { text: 'Khách hàng' }),
@@ -75,18 +96,23 @@
         c.linkDrive ? h('a', { class: 'btn nho', target: '_blank', rel: 'noopener', href: c.linkDrive }, ico('folder'), 'Ảnh / Drive') : null,
         sua ? h('button', { type: 'button', class: 'btn nho', onclick: () => moSua(du) }, ico('edit'), 'Sửa thông tin') : null));
 
-    const tienCard = h('section', { class: 'card' }, h('h2', { text: 'Tiền' }),
+    // Thợ không xem tiền (YC-091). Nhân viên có nút ghi phiếu thu ngay ở đây (GĐ6).
+    const tienCard = V3.toi && V3.toi.vaiTro === 'tho' ? null : h('section', { class: 'card' },
+      h('div', { class: 'tc-thanh' }, h('h2', { text: 'Tiền' }), h('span', { class: 'chips' },
+        V3.coQuyen('nhan_vien') && V3.THU ? h('button', { type: 'button', class: 'btn nho', onclick: () => V3.THU.moPhieu({ congTrinh: c.id }) }, ico('plus'), 'Ghi thu') : null,
+        aDi({ man: 'ct', ct: c.id, tab: 'thu-chi' }, { class: 'btn nho' }, 'Thu chi', ico('right')))),
       h('div', { class: 'tien' },
         h('div', null, h('span', { text: 'Giá trị (báo giá đã chốt)' }), tien.giaTri === null ? h('span', { class: 'muted', text: 'Chưa chốt' }) : h('b', { text: V3.tien(tien.giaTri) })),
         h('div', null, h('span', { text: 'Đã thu (' + tien.soPhieu + ' phiếu)' }), h('b', { text: V3.tien(tien.daThu) })),
         h('div', { class: 'conno' }, h('span', { text: 'Còn nợ' }), tien.conNo === null ? h('span', { class: 'muted', text: 'Chưa xác định' }) : h('b', { text: V3.tien(tien.conNo) }))));
-    const sd = du.soDo;
+    const sd = (V3.S.soDoTong && V3.S.soDoTong[c.id]) || du.soDo;
     const tiles = h('div', { class: 'tiles' },
-      h('div', { class: 'tile' }, h('small', { text: 'Số đo' }), h('b', { text: sd ? (sd.tongTam ? sd.tongTam + ' tấm' : 'Chưa nhập') : du.tuDanhSach ? '…' : 'Chưa nhập' }),
-        h('small', { text: sd && sd.tongTam ? String(sd.tongM2).replace('.', ',') + ' m² · ' + sd.soTang + ' tầng' : 'Nhập số đo: GĐ4' })),
-      h('div', { class: 'tile' }, h('small', { text: 'Báo giá' }), h('b', { text: tien.giaTri === null ? 'Chưa chốt' : V3.tienGon(tien.giaTri) }), h('small', { text: 'Làm báo giá: GĐ5' })));
+      aDi({ man: 'ct', ct: c.id, tab: 'so-do' }, { class: 'tile' }, h('small', { text: 'Số đo' }), h('b', { text: sd ? (sd.tongTam ? sd.tongTam + ' tấm' : 'Chưa nhập') : du.tuDanhSach ? '…' : 'Chưa nhập' }),
+        h('small', { text: sd && sd.tongTam ? (Math.round(sd.tongM2 * 100) / 100).toLocaleString('vi-VN') + ' m² · ' + sd.soTang + ' tầng' : 'Bấm để nhập số đo' })),
+      aDi({ man: 'ct', ct: c.id, tab: 'bao-gia' }, { class: 'tile' }, h('small', { text: 'Báo giá' }), h('b', { text: tien.giaTri === null ? 'Chưa chốt' : V3.tienGon(tien.giaTri) }), h('small', { text: tien.giaTri === null ? 'Bấm để làm báo giá' : 'Theo báo giá đã chốt' })));
 
-    root.replaceChildren(
+    if (!E.dau || !root.contains(E.dau)) { E.dau = h('div', { class: 'ctdau' }); E.than = h('div', { class: 'ctthan' }); E.khoa = ''; root.replaceChildren(E.dau, E.than); }
+    E.dau.replaceChildren(
       h('div', { class: 'crumb' }, aDi({ man: 'cong-trinh' }, { text: 'Công trình' }), ' / ' + c.id, ct.dangTai ? h('span', { class: 'muted', text: ' · đang lấy bản mới nhất…' }) : null),
       h('header', { class: 'cthead' },
         h('div', { style: 'min-width:0' }, h('h1', { class: 'tieude', text: c.tenKhach || '(chưa có tên)' }), h('div', { class: 'meta' }, meta.map(m => h('span', { text: m })))),
@@ -94,8 +120,9 @@
           h('button', { type: 'button', class: 'btn', onclick: chepLink }, ico('link'), 'Chép link'),
           sua ? h('button', { type: 'button', class: 'btn', onclick: () => moSua(du) }, ico('edit'), 'Sửa thông tin') : null,
           sua ? h('button', { type: 'button', class: 'btn nguy', onclick: () => xoa(c), 'aria-label': 'Xóa công trình ' + c.id }, ico('trash')) : null)),
-      steps, tabs,
-      h('div', { class: 'ctgrid' }, h('div', null, now, buocList), h('div', null, khach, tienCard, tiles)));
+      steps, tabs);
+    if (tab === 'tong-quan') { E.khoa = 'tong-quan'; E.than.replaceChildren(h('div', { class: 'ctgrid' }, h('div', null, now, buocList), h('div', null, khach, tienCard, tiles))); }
+    else if (E.khoa !== c.id + ':' + tab) { E.khoa = c.id + ':' + tab; V3.TAB[tab].mo(E.than, { id: c.id, congTrinh: c }); }
   }
 
   function chepLink() {
@@ -202,7 +229,7 @@
       tai();
       ve();
     },
-    capNhat() { if (!ct.du) ve(); }
+    capNhat() { if (root && V3.R.man === 'ct') ve(); }
   };
 })();
 </script>

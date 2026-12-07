@@ -34,7 +34,8 @@ function include_(name) { return HtmlService.createHtmlOutputFromFile(name).getC
 
 // ---------- Người dùng và vai trò (bảng NguoiDung) ----------
 // Bậc quyền: xem = chỉ xem; tho = thợ (từ GĐ8 chỉ thấy việc được giao); nhan_vien = sửa dữ liệu; quan_tri = cả Cài đặt.
-const V3_VAI_TRO = { xem: 1, tho: 1, nhan_vien: 2, quan_tri: 3 };
+// Bậc quyền: Xem chỉ đọc · Thợ cập nhật bước mình phụ trách · Nhân viên làm mọi việc nghiệp vụ · Quản trị thêm Cài đặt.
+const V3_VAI_TRO = { xem: 1, tho: 2, nhan_vien: 3, quan_tri: 4 };
 const V3_TEN_VAI_TRO = { xem: 'Xem', tho: 'Thợ', nhan_vien: 'Nhân viên', quan_tri: 'Quản trị' };
 
 function v3DsNguoiDung_(ss) {
@@ -66,6 +67,16 @@ const V3_API = {
   suaCongTrinh: { quyen: 'nhan_vien', fn: p => v3SuaCongTrinh_(p) },
   xoaCongTrinh: { quyen: 'nhan_vien', fn: p => v3XoaCongTrinh_(p) },
   khoiPhucCongTrinh: { quyen: 'nhan_vien', fn: p => v3KhoiPhucCongTrinh_(p) },
+  ghiBuoc: { quyen: 'tho', fn: (p, nd) => v3GhiBuoc_(p, nd) },
+  docSoDo: { quyen: 'xem', fn: p => v3DocSoDo_(p) },
+  luuSoDo: { quyen: 'tho', fn: (p, nd) => v3LuuSoDo_(p, nd) },
+  docChungTu: { quyen: 'xem', fn: p => v3DocChungTu_(p) },
+  docBanChot: { quyen: 'xem', fn: p => v3DocBanChot_(p) },
+  luuChungTu: { quyen: 'nhan_vien', fn: p => v3LuuChungTu_(p) },
+  chotChungTu: { quyen: 'nhan_vien', fn: p => v3ChotChungTu_(p) },
+  docThuChi: { quyen: 'xem', fn: (p, nd) => v3DocThuChi_(p, nd) },
+  ghiPhieu: { quyen: 'nhan_vien', fn: p => v3GhiPhieu_(p) },
+  xoaPhieu: { quyen: 'nhan_vien', fn: p => v3XoaPhieu_(p) },
   // Phép thử GĐ0 (trang ?trang=kiem-tra)
   toi: { quyen: null, fn: (p, nd) => ({ email: v3Email_(), vaiTro: nd ? nd.vaiTro : null, tenVaiTro: nd ? V3_TEN_VAI_TRO[nd.vaiTro] || nd.vaiTro : null, tenTho: nd ? nd.tenTho : '' }) },
   danhTinh: { quyen: null, fn: () => thuDanhTinh_() },

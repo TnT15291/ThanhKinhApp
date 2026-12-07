@@ -8,11 +8,13 @@
  */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
-const { moTruong, gieoMau } = require('./gia-lap');
-const ROOT = path.resolve(__dirname, '..'), CONG = Number(process.argv[2]) || 8765;
+const { moTruong, gieoMau, gieoDongHP } = require('./gia-lap');
+const ROOT = path.resolve(__dirname, '..'), CONG = Number(process.argv.slice(2).find(x => /^\d+$/.test(x))) || 8765;
 
 const D = moTruong({ url: 'http://localhost:' + CONG + '/' });
 gieoMau(D);
+// GĐ5: có sẵn số đo Đồng HP để thử Báo giá / Đặt kính / Nghiệm thu. Thêm --trong để giữ TK-26-031 trống (kịch bản GĐ4).
+if (process.argv.indexOf('--trong') < 0) gieoDongHP(D, 'TK-26-031');
 
 function domainJs() {
   const ds = fs.readdirSync(path.join(ROOT, 'domain')).filter(f => f.endsWith('.js')).sort((a, b) => (a === 'chung.js' ? -1 : b === 'chung.js' ? 1 : a.localeCompare(b)));
