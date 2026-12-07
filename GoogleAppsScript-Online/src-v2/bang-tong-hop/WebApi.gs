@@ -4,7 +4,9 @@
  * Triển khai: Execute as = "User accessing the web app", Who has access = "Anyone with Google account".
  *  - Quyền thật sự là quyền Drive: nhân viên cần quyền SỬA Bảng Tổng Hợp + thư mục khách để chạy lệnh/sửa dữ liệu.
  *  - Vai trò viewer/staff/admin dưới đây là lớp phân quyền thao tác trên giao diện web.
- * Mọi lệnh ghi đi qua run_() của Code.gs: dùng chung khóa tài liệu với menu, sheet điện thoại và trigger 5 phút.
+ * Lệnh ghi Bảng Tổng Hợp đi qua run_() của Code.gs: dùng chung khóa tài liệu với menu, sheet điện thoại và trigger 5 phút.
+ * [WEB V2] Lệnh chỉ ghi MỘT file khách (sửa bước, thông tin, số đo, vật tư) giữ khóa của file đó, rồi giữ khóa Bảng TH
+ * chốc lát để cập nhật khách (webSyncOneLocked_ trong WebData.gs).
  * Không có hàm nào ở đây thay đổi logic V2.3; chỉ gọi lại các hàm Core_ đã có.
  */
 const WEB = Object.freeze({
@@ -148,7 +150,7 @@ function webStatus_(ss) {
 //    run: việc dài không ghi Bảng Tổng Hợp (xuất file, gọi Telegram): không lấy khóa nhưng vẫn ghi nhật ký như write.
 const WEB_ACTIONS = Object.freeze({
   me:            { role: 'viewer', read: (ss, p, u) => ({ email: u.email, role: u.role, roleLabel: WEB.roleLabel[u.role], worker: webUserWorkers_()[u.email] || '' }) },
-  dashboard:     { role: 'viewer', read: ss => webDashboard_(ss) },
+  dashboard:     { role: 'viewer', read: ss => webDashboardCached_(ss) }, // [WEB V2] bộ đệm dùng chung, WebData.gs mục 1b
   customer:      { role: 'viewer', read: (ss, p) => webCustomer_(ss, p) },
   status:        { role: 'viewer', read: ss => webStatus_(ss) },
   diag:          { role: 'admin',  read: () => webDiag_() },
@@ -171,11 +173,13 @@ const WEB_ACTIONS = Object.freeze({
   soDoDelete:      { role: 'staff', run: (ss, p, u, c) => webSoDoDeleteCore_(ss, p, c), maxPayload: 200000 },
   soDoDeleteEmpty: { role: 'staff', run: (ss, p, u, c) => webSoDoDeleteEmptyCore_(ss, p, c) },
   vatTuTinh:       { role: 'staff', run: (ss, p, u, c) => webVatTuTinhCore_(ss, p, c), maxPayload: 100000 }, // WebVatTu.gs – bộ tính TKLoi
+  // [WEB V2] Sửa bước / thông tin khách: ghi file khách dưới khóa CỦA FILE ĐÓ (webFileLock_), rồi giữ khóa Bảng TH
+  // chốc lát để cập nhật khách (webSyncOneLocked_). Không còn chờ cả lượt đồng bộ 5 phút.
+  editSteps:       { role: 'staff', run: (ss, p, u, c) => webEditStepsCore_(ss, p, c) },
+  editInfo:        { role: 'staff', run: (ss, p, u, c) => webEditInfoCore_(ss, p, c) },
 
   sync:          { role: 'staff', write: ss => dongBo_(ss), resume: () => !!props_().getProperty(TH23.cycleSig) },
   scan:          { role: 'staff', write: ss => quetKhach_(ss), resume: () => !!props_().getProperty(TH23.scanCursor) },
-  editSteps:     { role: 'staff', write: (ss, p, u, c) => webEditStepsCore_(ss, p, c) },
-  editInfo:      { role: 'staff', write: (ss, p, u, c) => webEditInfoCore_(ss, p, c) },
   createCustomer:{ role: 'staff', write: (ss, p, u, c) => webCreateCustomerCore_(ss, p, c) },
   importCustomer:{ role: 'staff', write: (ss, p, u, c) => webImportCustomerCore_(ss, p, c) },
 

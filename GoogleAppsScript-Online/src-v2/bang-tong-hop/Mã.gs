@@ -95,9 +95,15 @@ function run_(ss, fn) {
     console.error(e);
     throw e;
   } finally {
+    // [WEB V2] Lệnh nào giữ khóa Bảng Tổng Hợp cũng có thể đổi dữ liệu Tổng quan → bỏ bộ đệm Tổng quan của Web.
+    if (typeof webDashInvalidate_ === 'function') webDashInvalidate_();
     lock.releaseLock();
   }
 }
+// [WEB V2] Khóa của từng file khách (thư viện TKLoi): Web sửa bước/thông tin chỉ giữ khóa này, không giữ khóa
+// Bảng Tổng Hợp. Vì vậy mọi lệnh đổi CẤU TRÚC file khách (chèn/xóa cột bước) cũng phải giữ khóa file đó.
+// Dự án chưa gắn TKLoi (bản thật src/) thì chạy thẳng như cũ.
+function khoaFileKhach_(sh, fn) { return typeof TKLoi === 'undefined' ? fn() : TKLoi.khoaFile(sh.getParent(), fn, 30000); }
 
 // 2. Điều khiển điện thoại (giữ UID hiện có; chỉ tạo lần đầu nếu chưa có)
 function caiDatDieuKhienDienThoai() {
@@ -589,8 +595,7 @@ function thayDoiBuoc_(ss, add, rawPos, desc, expected) {
       issues[t.id] = 'Đang xóa bước ' + pos + '.';
       saveIssues_(issues);
       try {
-        xoaCotTrenFileKhach_(t.sh, pos, main.n);
-        SpreadsheetApp.flush();
+        khoaFileKhach_(t.sh, () => { xoaCotTrenFileKhach_(t.sh, pos, main.n); SpreadsheetApp.flush(); });
         delete issues[t.id];
         saveIssues_(issues);
         completed++;
@@ -622,8 +627,7 @@ function thayDoiBuoc_(ss, add, rawPos, desc, expected) {
       issues[t.id] = 'Đang thêm bước ' + pos + '.';
       saveIssues_(issues);
       try {
-        chenCotTrenFileKhach_(t.sh, pos, desc, main.n);
-        SpreadsheetApp.flush();
+        khoaFileKhach_(t.sh, () => { chenCotTrenFileKhach_(t.sh, pos, desc, main.n); SpreadsheetApp.flush(); });
         checkCompatible_(updated, layoutKhach_(t.sh), t.name);
         delete issues[t.id];
         saveIssues_(issues);

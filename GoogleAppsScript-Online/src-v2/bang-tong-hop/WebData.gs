@@ -43,6 +43,42 @@ function webDashboard_(ss) {
     customers, blockErrors: idx.errors, workers: webWorkersCached_(), status: webStatus_(ss), at: new Date().toISOString()
   };
 }
+// 1b. [WEB V2] Bộ đệm Tổng quan (CacheService của dự án). Dữ liệu Tổng quan giống nhau với mọi người xem (quyền đã
+// kiểm ở api() trước khi đọc), nên dùng chung một bản. Mở web lần sau không phải mở và đọc lại Bảng Tổng Hợp.
+//  - Bỏ bộ đệm = đổi "thế hệ" (gen): run_() (mọi lệnh giữ khóa Bảng TH: menu, điện thoại, web), webSyncOne_ khi khách
+//    đổi, đồng bộ theo lịch khi có khách đổi. Bản đang đọc dở lúc gen đổi được cất dưới gen cũ nên không ai đọc lại.
+//  - Sửa tay thẳng trên Bảng TH (không qua lệnh) hoặc trạng thái đồng bộ: cũ tối đa ttl giây.
+//  - Một giá trị Cache tối đa 100KB → cắt chuỗi JSON thành nhiều phần (≤ 30.000 ký tự ≈ 90KB kể cả chữ có dấu).
+const WEB_DASH = Object.freeze({ gen: 'webDashGen', key: 'webDash1:', ttl: 300, genTtl: 21600, part: 30000, maxParts: 60 });
+function webDashInvalidate_() {
+  try { CacheService.getScriptCache().put(WEB_DASH.gen, Utilities.getUuid(), WEB_DASH.genTtl); } catch (e) { console.warn('Không bỏ được bộ đệm Tổng quan: ' + msg_(e)); }
+}
+function webDashboardCached_(ss) {
+  let cache = null, k = '';
+  try {
+    cache = CacheService.getScriptCache();
+    let gen = cache.get(WEB_DASH.gen);
+    if (!gen) { gen = Utilities.getUuid(); cache.put(WEB_DASH.gen, gen, WEB_DASH.genTtl); }
+    k = WEB_DASH.key + gen;
+    const n = Number(cache.get(k + ':n'));
+    if (Number.isInteger(n) && n > 0 && n <= WEB_DASH.maxParts) {
+      const keys = Array.from({ length: n }, (_, i) => k + ':' + i), got = cache.getAll(keys);
+      if (keys.every(x => typeof got[x] === 'string')) return Object.assign(JSON.parse(keys.map(x => got[x]).join('')), { cached: true });
+    }
+  } catch (e) { cache = null; console.warn('Bộ đệm Tổng quan lỗi, đọc thẳng Bảng TH: ' + msg_(e)); }
+  const data = webDashboard_(ss);
+  if (cache) {
+    try {
+      const s = JSON.stringify(data), n = Math.ceil(s.length / WEB_DASH.part), parts = {};
+      if (n <= WEB_DASH.maxParts) {
+        for (let i = 0; i < n; i++) parts[k + ':' + i] = s.slice(i * WEB_DASH.part, (i + 1) * WEB_DASH.part);
+        cache.putAll(parts, WEB_DASH.ttl);
+        cache.put(k + ':n', String(n), WEB_DASH.ttl); // ghi sau cùng: chỉ đọc khi đã đủ các phần
+      }
+    } catch (e) { console.warn('Không lưu được bộ đệm Tổng quan: ' + msg_(e)); }
+  }
+  return data;
+}
 // Mỗi bước gửi dạng mảng [ngày, tiền, người, trạng thái, ghi chú] (chuỗi hiển thị; tiền là số nếu có) để gói dữ liệu nhỏ.
 // dates[j]: ngày của bước dạng yyyy-MM-dd (chỉ khi ô là ngày thật) để lọc theo khoảng ngày.
 // current: bước đầu tiên chưa "Đã xong" (bỏ qua "Đã hủy"); n + 1 = đã xong mọi bước.
@@ -141,28 +177,56 @@ function webEditStepsCore_(ss, p, audit) {
     if (seen.has(k)) throw Error('Trùng ô sửa.');
     seen.add(k);
   }
-  const f = SpreadsheetApp.openById(id), sh = sheet_(f, CFG.shGocKhach), l = layoutKhach_(sh);
-  checkCompatible_(main, l, f.getName());
-  const tz = f.getSpreadsheetTimeZone(), rg = sh.getRange(5, CFG.gocColBuoc1, 5, l.n);
-  th23CheckRange_(rg, 'Dữ liệu bước');
-  const cur = rg.getValues(), fm = rg.getFormulas(), dv = rg.getDataValidations(), shown = rg.getDisplayValues();
-  const conflicts = [], plan = [];
-  for (const c of changes) {
-    const i = c.param, j = c.step - 1, label = 'Bước ' + c.step + ' / ' + WEB_PARAMS[i];
-    if (webCanon_(cur[i][j], tz) !== String(c.old === undefined ? '' : c.old)) { conflicts.push(label); continue; }
-    if (fm[i][j]) throw Error(label + ': ô có công thức, không sửa từ web.');
-    const cell = rg.getCell(i + 1, j + 1);
-    if (cell.isPartOfMerge()) throw Error(label + ': ô thuộc vùng gộp, không sửa từ web.');
-    plan.push({ cell, label, value: webParseValue_(i, c.value, dv[i][j], tz, label), before: shown[i][j] });
-  }
-  if (conflicts.length) throw Error('XUNG ĐỘT: dữ liệu vừa được người khác sửa (' + conflicts.join(', ') + '). Đã tải lại; kiểm tra rồi lưu lại.');
-  for (const x of plan) {
-    if (x.value === '') x.cell.clearContent(); else x.cell.setValue(x.value);
-  }
-  SpreadsheetApp.flush();
-  const after = rg.getDisplayValues();
-  audit.detail = f.getName() + ' | ' + plan.map(x => x.label + ': "' + x.before + '" → "' + after[x.cell.getRow() - 5][x.cell.getColumn() - CFG.gocColBuoc1] + '"').join('; ');
-  return 'Đã lưu ' + plan.length + ' ô vào file "' + f.getName() + '".' + webSyncOne_(ss, id, f);
+  const f = SpreadsheetApp.openById(id);
+  const msg = webFileLock_(f, () => {
+    // Đọc lại TRONG khóa file: thêm/bớt bước cũng giữ khóa từng file (khoaFileKhach_), nên không chen được
+    // giữa lúc kiểm tra cấu trúc và lúc ghi.
+    if (issues_()[id]) throw Error('File khách đang có dấu lỗi cấu trúc; quản trị cần kiểm tra trước.');
+    const sh = sheet_(f, CFG.shGocKhach), l = layoutKhach_(sh);
+    checkCompatible_(main, l, f.getName());
+    const tz = f.getSpreadsheetTimeZone(), rg = sh.getRange(5, CFG.gocColBuoc1, 5, l.n);
+    th23CheckRange_(rg, 'Dữ liệu bước');
+    const cur = rg.getValues(), fm = rg.getFormulas(), dv = rg.getDataValidations(), shown = rg.getDisplayValues();
+    const conflicts = [], plan = [];
+    for (const c of changes) {
+      const i = c.param, j = c.step - 1, label = 'Bước ' + c.step + ' / ' + WEB_PARAMS[i];
+      if (webCanon_(cur[i][j], tz) !== String(c.old === undefined ? '' : c.old)) { conflicts.push(label); continue; }
+      if (fm[i][j]) throw Error(label + ': ô có công thức, không sửa từ web.');
+      const cell = rg.getCell(i + 1, j + 1);
+      if (cell.isPartOfMerge()) throw Error(label + ': ô thuộc vùng gộp, không sửa từ web.');
+      plan.push({ cell, label, value: webParseValue_(i, c.value, dv[i][j], tz, label), before: shown[i][j] });
+    }
+    if (conflicts.length) throw Error('XUNG ĐỘT: dữ liệu vừa được người khác sửa (' + conflicts.join(', ') + '). Đã tải lại; kiểm tra rồi lưu lại.');
+    for (const x of plan) {
+      if (x.value === '') x.cell.clearContent(); else x.cell.setValue(x.value);
+    }
+    SpreadsheetApp.flush();
+    const after = rg.getDisplayValues();
+    audit.detail = f.getName() + ' | ' + plan.map(x => x.label + ': "' + x.before + '" → "' + after[x.cell.getRow() - 5][x.cell.getColumn() - CFG.gocColBuoc1] + '"').join('; ');
+    return 'Đã lưu ' + plan.length + ' ô vào file "' + f.getName() + '".';
+  });
+  return msg + webSyncOneLocked_(ss, id, f);
+}
+
+// [WEB V2] Khóa khi ghi FILE KHÁCH từ web: khóa của riêng file đó (TKLoi.khoaFile – chờ nhau với menu, điện thoại,
+// Số đo, Vật tư trên cùng file), không giữ khóa Bảng Tổng Hợp. Nhân viên sửa các khách khác nhau không phải chờ nhau,
+// cũng không phải chờ lượt đồng bộ. Dự án chưa gắn TKLoi (bản thật src/): dùng khóa Bảng TH như trước.
+function webFileLock_(f, fn) {
+  if (typeof TKLoi !== 'undefined') return TKLoi.khoaFile(f, fn, 20000);
+  const lock = LockService.getDocumentLock();
+  if (!lock || !lock.tryLock(10000)) throw Error('Hệ thống đang bận (có lệnh khác hoặc đồng bộ tự động đang chạy). Thử lại sau ít phút.');
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+// Sau khi file khách đã lưu: giữ khóa Bảng Tổng Hợp chốc lát để cập nhật riêng khách đó (extra: việc nhỏ cần khóa,
+// vd lưu gợi ý nhập liệu). Bảng TH bận quá WEB_SYNC_WAIT_MS thì chỉ báo; lần đồng bộ sau cập nhật, không hoàn tác.
+const WEB_SYNC_WAIT_MS = 15000;
+function webSyncOneLocked_(ss, id, f, extra) {
+  const lock = LockService.getDocumentLock();
+  if (!lock || !lock.tryLock(WEB_SYNC_WAIT_MS)) return ' | Bảng Tổng Hợp đang bận (đang đồng bộ); dữ liệu đã lưu ở file khách, lần đồng bộ sau sẽ cập nhật Bảng Tổng Hợp.';
+  try {
+    if (extra) extra();
+    return webSyncOne_(ss, id, f);
+  } finally { lock.releaseLock(); }
 }
 
 // Kiểm tra chung trước khi ghi vào file khách đã đăng ký. Trả về File ID đã xác thực.
@@ -175,20 +239,24 @@ function webCheckWritable_(rawId) {
   return id;
 }
 // Đồng bộ riêng một khách lên Bảng Tổng Hợp. File nguồn đã lưu xong: lỗi ở bước này chỉ báo, không hoàn tác.
+// Phải gọi khi đang giữ khóa Bảng Tổng Hợp (webSyncOneLocked_ hoặc run_).
 function webSyncOne_(ss, id, f) {
   let sync = '';
   try {
+    th23NoPending_(); // [WEB V2] ghi file khách nay ngoài khóa Bảng TH → kiểm tra lại trong khóa
     const ctx = th23MasterContext_(ss, true);
     th23TrackConfig_(ctx, th23CheckConfigWrite_(ss, ctx.ids));
     const kh = th23ReadCustomer_(id, ctx.l, f, true);
     const status = th23RegisterOrWrite_(ss, ctx, kh, false);
     th23CommitRegistry_(ss, ctx, ctx.ids);
+    if (status !== 'unchanged') webDashInvalidate_();
     if (status !== 'unchanged' && props_().getProperty(TH23.paid) === '1') {
       SpreadsheetApp.flush();
       try { th23RefreshPaidCore_(ss, ctx); } catch (e) { sync = ' | Bộ lọc tất toán: ' + msg_(e); }
     }
     return ' Đã cập nhật Bảng Tổng Hợp.' + sync;
   } catch (e) {
+    webDashInvalidate_(); // có thể đã ghi dở một phần
     return ' | Chưa cập nhật Bảng Tổng Hợp (' + msg_(e) + '); lần đồng bộ sau sẽ cập nhật.';
   }
 }
@@ -295,7 +363,8 @@ function webCheckChoice_(key, label, value, tplChoices) {
   const t = tplChoices[key], v = String(value || '').replace(/^'/, '');
   if (t && t.strict && v !== '' && !t.list.includes(v)) throw Error(label + ': "' + v + '" không có trong danh sách chọn của File Mẫu.');
 }
-// Ghi nhớ giá trị vừa nhập để lần sau gợi ý. Chỉ là gợi ý: lỗi không làm hỏng lệnh. Chạy trong run_ (đã có khóa).
+// Ghi nhớ giá trị vừa nhập để lần sau gợi ý. Chỉ là gợi ý: lỗi không làm hỏng lệnh. Chạy khi đang giữ khóa Bảng TH
+// (run_ hoặc webSyncOneLocked_); Bảng TH bận thì bỏ qua lần ghi nhớ này.
 function webRememberHints_(pairs) {
   try {
     const m = webHints_();
@@ -326,7 +395,17 @@ function webEditInfoCore_(ss, p, audit) {
   const changes = Array.isArray(p.changes) ? p.changes : [];
   if (!changes.length) return 'Không có thay đổi để lưu.';
   if (changes.length > WEB_INFO.last - WEB_INFO.first + 2) throw Error('Quá nhiều thay đổi trong một lần lưu.');
-  const f = SpreadsheetApp.openById(id), sh = sheet_(f, CFG.shGocKhach), tz = f.getSpreadsheetTimeZone();
+  const f = SpreadsheetApp.openById(id);
+  let plan = [];
+  // [WEB V2] Ghi dưới khóa của file khách (webFileLock_), rồi mới giữ khóa Bảng TH chốc lát để cập nhật + lưu gợi ý.
+  const msg = webFileLock_(f, () => {
+    plan = webEditInfoWrite_(f, changes, audit);
+    return 'Đã lưu ' + plan.length + ' thông tin vào file "' + f.getName() + '".';
+  });
+  return msg + webSyncOneLocked_(ss, id, f, () => webRememberHints_(plan.filter(x => x.row).map(x => ({ row: x.row, label: x.label, value: x.value }))));
+}
+function webEditInfoWrite_(f, changes, audit) {
+  const sh = sheet_(f, CFG.shGocKhach), tz = f.getSpreadsheetTimeZone();
   const conflicts = [], plan = [], seen = new Set();
   let tplChoices = null, fields = null;
   for (const c of changes) {
@@ -357,8 +436,7 @@ function webEditInfoCore_(ss, p, audit) {
   plan.forEach(x => webWriteCell_(x.cell, x.value));
   SpreadsheetApp.flush();
   audit.detail = f.getName() + ' | ' + plan.map(x => x.label + ': "' + x.before + '" → "' + x.cell.getDisplayValue() + '"').join('; ');
-  webRememberHints_(plan.filter(x => x.row).map(x => ({ row: x.row, label: x.label, value: x.value })));
-  return 'Đã lưu ' + plan.length + ' thông tin vào file "' + f.getName() + '".' + webSyncOne_(ss, id, f);
+  return plan;
 }
 
 // 5. Thêm khách mới: sao chép File Mẫu vào Thư mục chung, điền thông tin, rồi đăng ký riêng khách đó

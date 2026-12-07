@@ -68,3 +68,18 @@ Trang chi tiết khách → mục **Vật tư** (`WebVatTu.gs`). Nút *Tính v�
 - Bộ tính chỉ **đọc** "Bảng Chốt Báo Giá Khách Hàng" và ghi 3 sheet: Kiểm Tra Vật Tư, Đơn Đặt Vật Tư, Cắt Sập. Không đụng 5 sheet đồng bộ.
 - **Xem** (mọi vai trò): kết quả lần tính gần nhất lưu trong file khách (`TKLoi.docVatTu`), không tính lại.
 - **Tính / lưu xác nhận** (Nhân viên trở lên): chạy trong khóa của file khách (`TKLoi.khoaFile`). Lựa chọn trên web ghi vào cột Xác nhận của sheet Kiểm Tra Vật Tư như điền tay; giá trị lúc mở lệch với sheet thì báo *xung đột*, không ghi.
+
+## Tốc độ Web App V2: khóa theo file khách + bộ đệm Tổng quan (07-12)
+
+**Sửa bước / sửa thông tin khách không còn giữ khóa Bảng Tổng Hợp trong lúc ghi.**
+
+- Ghi file khách dưới **khóa của file đó** (`webFileLock_` → `TKLoi.khoaFile`), cùng cách với Số đo kính và Vật tư. Hai nhân viên sửa hai khách khác nhau không chờ nhau, cũng không phải chờ lượt đồng bộ 5 phút.
+- Ghi xong mới giữ khóa Bảng TH chốc lát (`webSyncOneLocked_`, chờ tối đa 15 giây) để cập nhật dòng khách. Bảng TH bận lâu hơn thì web báo *đã lưu ở file khách, lần đồng bộ sau sẽ cập nhật* (dữ liệu không mất).
+- Trong khóa file, web đọc lại cấu trúc bước của file và dấu lỗi cấu trúc rồi mới ghi. *Thêm/Bớt bước* giữ khóa từng file khi chèn/xóa cột (`khoaFileKhach_` trong `Mã.gs`), nên không thể ghi lệch cột.
+- Đồng bộ **theo lịch** giữ khóa Bảng TH tối đa khoảng **1 phút** mỗi lượt (`TH23.limitLichMs`), phần còn lại kỳ sau làm tiếp. Đồng bộ chạy tay vẫn 3,5 phút.
+
+**Tổng quan mở nhanh hơn:**
+
+- Máy chủ: bộ đệm dùng chung (`CacheService`, `webDashboardCached_`), sống 5 phút. Bị bỏ ngay khi có lệnh giữ khóa Bảng TH (`run_`: menu, điện thoại, lệnh web), khi web cập nhật một khách, hoặc khi đồng bộ theo lịch có khách đổi. Sửa tay thẳng trên Bảng TH: cũ tối đa 5 phút.
+- Trình duyệt: bản Tổng quan gần nhất lưu trên máy (`localStorage`, theo email). Mở web là hiện ngay, đầu trang báo *đang xem dữ liệu lưu lúc …, đang tải bản mới*; tải lỗi thì báo rõ đang xem bản cũ. Tài khoản bị gỡ quyền thì bản lưu bị xóa. Lệnh sửa vẫn đọc lại file khách và so giá trị cũ nên bản lưu cũ không ghi đè được gì.
+- Kiểm thử: `loi/kiem-thu/run-web-khoa.js` (sửa bước/thông tin khi Bảng TH bận, file bận, đang thêm bước, xung đột; bộ đệm: trúng, bỏ, đọc dở, dữ liệu lớn cắt nhiều phần, Cache lỗi).

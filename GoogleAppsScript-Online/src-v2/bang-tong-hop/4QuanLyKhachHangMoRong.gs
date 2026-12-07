@@ -30,6 +30,7 @@ const TH23 = Object.freeze({
   filterMark: 'TH_V23_PAID_FILTER',
   clockHandler: 'th23DongBoTheoLich',
   limitMs: 210000,
+  limitLichMs: 60000, // [WEB V2] lượt đồng bộ theo lịch giữ khóa Bảng TH tối đa ~1 phút; phần còn lại kỳ sau (5 phút) làm tiếp
   commands: Object.freeze([
     'Quét khách hàng mới','Đồng bộ toàn bộ dữ liệu','Thêm cột bước đồng bộ',
     'Bớt cột bước đồng bộ','Thu gọn tất cả nhóm khách','Mở rộng tất cả nhóm khách',
@@ -767,8 +768,9 @@ function th23SyncCore_(ss,scheduled) {
   // Đồng bộ theo lịch: bỏ qua file chưa sửa kể từ lần đọc thành công gần nhất (không mở file).
   // Đồng bộ thủ công (menu/điện thoại): luôn đọc toàn bộ, đồng thời làm mới dấu đọc.
   const fileIssues=issues_(), incremental=!!scheduled, stamps=th23ReadStamps_(), stampSig=th23StampSig_(ctx.l), newStamps={};
+  const limit=scheduled?TH23.limitLichMs:TH23.limitMs;
   for(;i<ids.length;i++) {
-    if(Date.now()-start>TH23.limitMs)break;
+    if(Date.now()-start>limit)break;
     const id=ids[i];
     try {
       if(fileIssues[id])throw Error('File đang có dấu lỗi cấu trúc.');
@@ -791,6 +793,7 @@ function th23SyncCore_(ss,scheduled) {
   const fullRefresh=!scheduled||!!ctx.layoutChanged, hidePaid=props_().getProperty(TH23.paid)==='1';
   if(fullRefresh){th23FormatMain_(ctx.sh,ctx.l,ctx.idx);th23ExtendStatusRules_(ctx.sh,ctx.l,ctx.idx.end);}
   if(fullRefresh||(changed&&hidePaid)){SpreadsheetApp.flush();try{th23RefreshPaidCore_(ss,ctx);}catch(e){failed++;errors.push('Bộ lọc: '+msg_(e));}}
+  if((changed||fullRefresh)&&typeof webDashInvalidate_==='function')webDashInvalidate_(); // [WEB V2] lệnh tay đã bỏ bộ đệm qua run_()
   const complete=i>=ids.length;
   if(!complete){th23SetProp_(TH23.cycleSig,signature);th23SetProp_(TH23.cursor,i);th23SetProp_(TH23.cycleErrors,priorErrors+failed);}
   else th23InvalidateCycle_();

@@ -102,7 +102,7 @@ function makeEnv(fixture, ui){
     setNote(n){tick();this.sh.cell(this.r,this.c).note=n;return this;}
     clearNote(){tick();this.sh.cell(this.r,this.c).note='';return this;}
     setBackground(){tick();return this;} setFontWeight(){tick();return this;} setFontColor(){tick();return this;}
-    setWrap(){tick();return this;} setNumberFormat(){tick();return this;} getDataValidation(){tick();return null;} setDataValidation(){tick();return this;} insertCheckboxes(){tick();this.each((r,c)=>{this.sh.cell(r,c).v=false;});return this;}
+    setWrap(){tick();return this;} setNumberFormat(){tick();return this;} getDataValidation(){tick();return null;} getDataValidations(){tick();return this.each(()=>null);} setDataValidation(){tick();return this;} insertCheckboxes(){tick();this.each((r,c)=>{this.sh.cell(r,c).v=false;});return this;}
   }
 
   // Dựng bảng từ fixture
@@ -130,7 +130,7 @@ function makeEnv(fixture, ui){
     createMenu(){const o={addItem:()=>o,addSeparator:()=>o,addToUi:()=>{}};return o;}};
   class FixedDate extends Date{constructor(...a){super(...(a.length?a:[Date.UTC(2026,11,5)]));}}
   const ctx={
-    console:{log(){},error(){}},
+    console:{log(){},error(){},warn(){}},
     Date:FixedDate,
     SpreadsheetApp:{getActiveSpreadsheet:()=>SS,openById:id=>{if(id!=='SSID'&&id!=='FILE_KHACH_THU_01')throw new Error('Không mở được file '+id);return SS;},getActiveSheet:()=>ss.active,getUi:()=>{if(ui.noUi)throw new Error('Cannot call SpreadsheetApp.getUi() from this context.');return uiObj;},
       CopyPasteType:{PASTE_FORMAT:'PASTE_FORMAT'},DataValidationCriteria:{VALUE_IN_LIST:'VALUE_IN_LIST'},flush(){},

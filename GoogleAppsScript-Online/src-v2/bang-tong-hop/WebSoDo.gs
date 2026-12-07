@@ -81,11 +81,7 @@ function webSoDoValue_(col, raw, where) {
   return literal_(s); // chữ bắt đầu bằng "=" ghi thành chữ, không thành công thức
 }
 // Cập nhật khách trên Bảng Tổng Hợp sau khi file khách đã lưu (giữ khóa Bảng TH chốc lát). Lỗi chỉ báo, không hoàn tác.
-function webSoDoSync_(ss, id, f) {
-  const lock = LockService.getDocumentLock();
-  if (!lock || !lock.tryLock(8000)) return ' | Bảng Tổng Hợp đang bận; lần đồng bộ sau sẽ cập nhật.';
-  try { return webSyncOne_(ss, id, f); } finally { lock.releaseLock(); }
-}
+function webSoDoSync_(ss, id, f) { return webSyncOneLocked_(ss, id, f); } // WebData.gs, dùng chung với sửa bước/thông tin
 function webSoDoRun_(ss, p, audit, work) {
   const { id, f } = webSoDoFile_(p.id, true);
   const msg = TKLoi.khoaFile(f, () => {

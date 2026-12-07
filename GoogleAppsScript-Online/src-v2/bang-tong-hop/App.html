@@ -22,7 +22,7 @@
   const ROLE_LABEL = { viewer: 'Xem', staff: 'Nhân viên', admin: 'Quản trị' };
   const PARAMS = ['Ngày', 'Tiền liên quan', 'Người phụ trách', 'Trạng thái công việc', 'Ghi chú riêng'];
   const S = {
-    tab: 'overview', dash: null, dashError: '', loading: false,
+    tab: 'overview', dash: null, dashError: '', loading: false, dashStale: false, // dashStale: đang hiện bản lưu trên máy
     q: '', filter: 'all', stepFilter: null, sort: 'stt', sys: 'cmd', // sys: tab con của Hệ thống
     hideName: (() => { try { return localStorage.getItem('tt.hideName') === '1'; } catch (e) { return false; } })(),
     running: '', log: [], users: null, trash: null, diag: BOOT.diag || null,
@@ -176,7 +176,8 @@
     else if (S.tab === 'board') v = viewBoard();
     else if (S.tab === 'system') v = viewSystem();
     else v = viewOverview();
-    $view.replaceChildren(v);
+    const bar = BOOT.role ? staleBar() : null;
+    $view.replaceChildren(...(bar ? [bar, v] : [v]));
   }
   function viewNoAccess() {
     return h('div', null,
@@ -199,11 +200,34 @@
     if (S.dashError && !S.loading) return h('div', null, note('err', S.dashError), h('button', { class: 'btn', type: 'button', onclick: () => loadDash() }, ico('back'), 'Thử lại'));
     return skeleton(kind);
   }
+  // [WEB V2] Bản Tổng quan gần nhất lưu trên máy này (localStorage, theo email): mở web là hiện ngay, đồng thời tải
+  // bản mới ở nền. Trong lúc đó và khi tải lỗi, đầu trang báo đang xem dữ liệu lúc nào. Mất quyền thì xóa bản lưu.
+  // Chỉ để XEM: mọi lệnh sửa vẫn đọc lại file khách và so giá trị cũ trước khi ghi, nên bản lưu cũ không ghi đè được gì.
+  const DASH_KEY = 'tt.dash.v1';
+  function dashCacheRead() {
+    try {
+      const x = JSON.parse(localStorage.getItem(DASH_KEY) || 'null');
+      return x && x.email === BOOT.email && x.data && Array.isArray(x.data.customers) ? x.data : null;
+    } catch (e) { return null; }
+  }
+  function dashCacheWrite(d) { try { localStorage.setItem(DASH_KEY, JSON.stringify({ email: BOOT.email, data: d })); } catch (e) { /* đầy bộ nhớ / iframe chặn: bỏ qua */ } }
+  function dashCacheClear() { try { localStorage.removeItem(DASH_KEY); } catch (e) { /* iframe chặn lưu */ } }
+  function staleBar() {
+    if (!S.dash || !S.dashStale) return null;
+    const when = 'dữ liệu lưu trên máy lúc ' + fmtTime(S.dash.at);
+    return S.loading ? note('info', 'Đang xem ' + when + ' – đang tải bản mới…')
+      : note('warn', 'Chưa tải được bản mới (' + (S.dashError || 'lỗi không rõ') + '). Đang xem ' + when + '. Bấm nút làm mới để thử lại.');
+  }
   async function loadDash(quiet) {
     if (!BOOT.role) return;
     S.loading = true; $refresh.classList.add('spin');
-    try { const r = await api('dashboard'); S.dash = r.data; S.dashError = ''; }
-    catch (e) { S.dashError = e.message; if (!quiet || !S.dash) toast(e.message, true); }
+    if (S.dashStale) render();
+    try { const r = await api('dashboard'); S.dash = r.data; S.dashError = ''; S.dashStale = false; dashCacheWrite(r.data); }
+    catch (e) {
+      S.dashError = e.message;
+      if (/chưa được cấp quyền/.test(e.message || '')) { dashCacheClear(); S.dash = null; S.dashStale = false; }
+      if (!quiet || !S.dash || S.dashStale) toast(e.message, true);
+    }
     finally { S.loading = false; $refresh.classList.remove('spin'); render(); if (S.detail || S.create) renderSheet(); }
   }
 
@@ -1856,8 +1880,9 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && (S.detail || S.create) && !document.querySelector('.modal')) requestClose(); });
   $scrim.addEventListener('click', requestClose);
   if (BOOT.role && $who) { $who.replaceChildren(ico('user'), h('span', { class: 'who-mail', text: (BOOT.email || '') + ' · ' }), h('span', { text: ROLE_LABEL[BOOT.role] || BOOT.role })); $who.title = BOOT.email || ''; $who.hidden = false; }
-  if (!BOOT.role) $refresh.hidden = true;
+  if (!BOOT.role) { $refresh.hidden = true; dashCacheClear(); }
+  else { const c = dashCacheRead(); if (c) { S.dash = c; S.dashStale = true; } }
   render();
-  loadDash();
+  loadDash(S.dashStale);
 })();
 </script>
