@@ -243,3 +243,4 @@ Checklist 107 YC: nhóm 01, 02, 04, 05, 06, 09 được đáp ứng trực tiế
 | Thiết kế | Xong bản nháp 07/12/2026 | 7 màn trên canvas; chờ phản hồi |
 | 0 | Còn mở | Đã dựng khung, cài đặt xong; a, c đạt (chủ file). Còn: a, b bằng tài khoản 2; d (bản in) tạm gác vì lỗi phía Google, phải xong trước GĐ5; 9 câu hỏi mục 7; sếp duyệt thiết kế. Xem [GD0.md](GD0.md) |
 | 1 | Xong mã + kiểm thử (07/12/2026) | `domain/` (soDo, baoGia, tienDo, congNo), `Db.gs`, vai trò trong `Api.gs`; 114 phép kiểm đạt, Web App @6. Câu hỏi 1, 2, 3, 4, 9 đang chọn tạm, đổi được không cần viết lại. Xem [GD1.md](GD1.md) |
+| 2 | Xong mã + thử trên máy (08/12/2026) | Khung giao diện (máy tính + điện thoại), màn Công trình (bảng tiến độ + danh sách), trang công trình tab Tổng quan, Tạo công trình bằng dán thông tin, sửa/xóa có Hoàn tác và xử lý xung đột; 160 phép kiểm + 23 bước thử trình duyệt đạt, Web App @7. Chờ thử 3 tiêu chí trên Google. Xem [GD2.md](GD2.md) |

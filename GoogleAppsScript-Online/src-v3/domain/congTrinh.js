@@ -1,0 +1,162 @@
+/**
+ * domain/congTrinh.js — thông tin công trình, dòng của màn Công trình (bảng tiến độ + danh sách), bộ lọc.
+ */
+const DomCongTrinh = (function () {
+  'use strict';
+  const C = () => DomChung;
+
+  // Các trường người dùng sửa được (bảng CongTrinh). Thứ tự = thứ tự ô C5:C10 của file mẫu cho phần dán không có nhãn.
+  const TRUONG = [
+    ['tenKhach', 'Khách hàng'], ['diaChi', 'Địa chỉ thi công'], ['loaiKinh', 'Chủng loại kính'], ['loaiSap', 'Loại sập'],
+    ['ngayLap', 'Ngày lắp đặt'], ['luuY', 'Lưu ý'], ['sdt', 'Số điện thoại'], ['mauSonNgoai', 'Màu sơn ngoài'],
+    ['ngayDat', 'Ngày đặt'], ['linkDrive', 'Link thư mục ảnh/video']
+  ];
+  const TEN_TRUONG = {}; TRUONG.forEach(t => { TEN_TRUONG[t[0]] = t[1]; });
+  const THU_TU_DAN = ['tenKhach', 'diaChi', 'loaiKinh', 'loaiSap', 'ngayLap', 'luuY'];
+  // Nhãn (đã bỏ dấu) → trường. Nhãn dài đứng trước để "dia chi thi cong" không bị "dia chi" bắt nhầm phần còn lại.
+  const NHAN = [
+    ['so dien thoai', 'sdt'], ['dien thoai', 'sdt'], ['sdt', 'sdt'], ['dt', 'sdt'],
+    ['khach hang', 'tenKhach'], ['ten khach', 'tenKhach'], ['khach', 'tenKhach'], ['chu nha', 'tenKhach'],
+    ['dia chi thi cong', 'diaChi'], ['dia chi', 'diaChi'], ['cong trinh', 'diaChi'],
+    ['chung loai kinh', 'loaiKinh'], ['loai kinh', 'loaiKinh'], ['kinh', 'loaiKinh'],
+    ['loai sap', 'loaiSap'], ['sap', 'loaiSap'], ['mau son ngoai', 'mauSonNgoai'], ['mau son', 'mauSonNgoai'],
+    ['ngay lap dat', 'ngayLap'], ['ngay lap', 'ngayLap'], ['ngay dat', 'ngayDat'],
+    ['luu y', 'luuY'], ['ghi chu', 'luuY'], ['link', 'linkDrive'], ['drive', 'linkDrive']
+  ];
+  const laSdt = s => /^(\+?84|0)\d{8,10}$/.test(String(s).replace(/[\s.\-()]/g, ''));
+  const chuanSdt = s => { let x = String(s || '').replace(/[\s.\-()]/g, ''); if (/^\+?84/.test(x)) x = '0' + x.replace(/^\+?84/, ''); return x; };
+
+  /**
+   * Đọc chữ dán vào ô "Dán thông tin": 6 dòng của file mẫu (có hoặc không có nhãn "Khách hàng:" …),
+   * chép từ Zalo, hoặc hàng chép từ Sheets ("Khách hàng:<tab><tab>Đồng Hải Phát").
+   * Trả { giaTri: {trường: chữ}, nhan: [trường đọc theo nhãn], canXem: [câu báo] }.
+   */
+  function phanTichThongTin(text) {
+    const K = C(), giaTri = {}, nhan = [], canXem = [], khongNhan = [];
+    String(text || '').replace(/\r/g, '').split('\n').forEach(raw => {
+      const line = raw.replace(/\t+/g, '\t').trim();
+      if (!line) return;
+      if (/^https?:\/\//i.test(line)) { giaTri.linkDrive = line; return; }
+      const m = /^([^:\t]{1,40}?)\s*[:\t]\s*([\s\S]*)$/.exec(line);
+      if (m) {
+        const f = K.fold(m[1]).replace(/[^a-z ]/g, '').trim(), hit = NHAN.find(n => f === n[0] || f.indexOf(n[0] + ' ') === 0 && n[0].length > 3);
+        if (hit) {
+          const v = m[2].replace(/^[\s:\t]+/, '').trim();
+          if (v && !giaTri[hit[1]]) { giaTri[hit[1]] = v; nhan.push(hit[1]); }
+          return;
+        }
+      }
+      if (laSdt(line) && !giaTri.sdt) { giaTri.sdt = line; return; }
+      khongNhan.push(line);
+    });
+    const trong = THU_TU_DAN.filter(k => !giaTri[k]);
+    khongNhan.forEach((v, i) => {
+      if (i < trong.length) giaTri[trong[i]] = v;
+      else giaTri.luuY = (giaTri.luuY ? giaTri.luuY + '\n' : '') + v;
+    });
+    if (giaTri.sdt) giaTri.sdt = chuanSdt(giaTri.sdt);
+    ['ngayLap', 'ngayDat'].forEach(k => {
+      if (!giaTri[k]) return;
+      const iso = K.isoNgay(giaTri[k]);
+      if (iso) giaTri[k] = iso; else { canXem.push(TEN_TRUONG[k] + ' "' + giaTri[k] + '" không phải ngày, đã chuyển vào Lưu ý.'); giaTri.luuY = (giaTri.luuY ? giaTri.luuY + '\n' : '') + TEN_TRUONG[k] + ': ' + giaTri[k]; delete giaTri[k]; }
+    });
+    return { giaTri, nhan, canXem };
+  }
+
+  // Kiểm tra trước khi lưu. Trả { ok, loi: {trường: câu báo}, sach: bản đã chuẩn hóa (chỉ các trường có trong o) }.
+  function kiemTra(o) {
+    const K = C(), loi = {}, sach = {};
+    Object.keys(o || {}).forEach(k => {
+      if (!TEN_TRUONG[k]) return;
+      let v = o[k] === null || o[k] === undefined ? '' : String(o[k]);
+      v = k === 'luuY' ? v.replace(/\r/g, '').trim() : v.replace(/\s+/g, ' ').trim();
+      if (k === 'sdt' && v) { v = chuanSdt(v); if (!/^0\d{8,10}$/.test(v)) loi.sdt = 'Số điện thoại cần 9–11 chữ số, bắt đầu bằng 0.'; }
+      if ((k === 'ngayLap' || k === 'ngayDat') && v) { const iso = K.isoNgay(v); if (iso) v = iso; else loi[k] = 'Ngày không hợp lệ (gõ dạng 07/12/2026).'; }
+      if (k === 'linkDrive' && v && !/^https?:\/\//i.test(v)) loi.linkDrive = 'Link phải bắt đầu bằng http.';
+      if (v.length > 2000) loi[k] = 'Quá dài.';
+      sach[k] = v;
+    });
+    if ('tenKhach' in sach && !sach.tenKhach) loi.tenKhach = 'Cần tên khách hàng.';
+    return { ok: !Object.keys(loi).length, loi, sach };
+  }
+
+  // ---------- Màn Công trình ----------
+  // 5 cột của bảng tiến độ theo mã bước mặc định (KE-HOACH 4.2). Bước lạ (thêm ở GĐ8) xếp theo vị trí.
+  const GIAI_DOAN = [
+    { ten: 'Tiếp nhận & đo', buoc: ['b01', 'b02'] }, { ten: 'Báo giá & cọc', buoc: ['b03'] },
+    { ten: 'Sản xuất & vật tư', buoc: ['b04', 'b05'] }, { ten: 'Giao & thi công', buoc: ['b06', 'b07', 'b08'] },
+    { ten: 'Thu tiền', buoc: ['b09', 'b10', 'b11'] }
+  ];
+  function giaiDoanCuaBuoc(ma, so, n) {
+    const i = GIAI_DOAN.findIndex(g => g.buoc.indexOf(ma) >= 0);
+    return i >= 0 ? i : Math.min(GIAI_DOAN.length - 1, Math.floor((so - 1) / Math.max(n, 1) * GIAI_DOAN.length));
+  }
+  const soNgay = (tu, den) => Math.round((Date.parse(den + 'T00:00:00Z') - Date.parse(tu + 'T00:00:00Z')) / 864e5);
+
+  /**
+   * Một dòng cho màn Công trình. du = { dsBuoc, buocTheoCT: Map(id → [Buoc]), thanhToan: [ThanhToan], homNay }.
+   * cham: trạng thái từng bước để vẽ thanh 11 đoạn: xong | dang | su_co | qua_han | huy | chua.
+   */
+  function dong(ct, du) {
+    const K = C(), buocCT = du.buocTheoCT.get(ct.id) || [];
+    const td = DomTienDo.tomTat(du.dsBuoc, buocCT), tien = DomCongNo.tinh(ct, du.thanhToan, []);
+    let quaHan = 0;
+    const cham = td.dong.map(b => {
+      if (b.khoa === 'chua_lam' && b.ngay && b.ngay < du.homNay) { quaHan = Math.max(quaHan, soNgay(b.ngay, du.homNay)); return 'qua_han'; }
+      return b.khoa === 'da_xong' ? 'xong' : b.khoa === 'su_co' ? 'su_co' : b.khoa === 'da_huy' ? 'huy' : b.khoa === 'chua_lam' ? 'chua' : 'dang';
+    });
+    const bh = td.buocHienTai;
+    const nguoi = [];
+    td.dong.forEach(b => { if (b.khoa !== 'da_xong' && b.khoa !== 'da_huy') DomTienDo.chiaNguoi(b.nguoi).forEach(n => { if (nguoi.indexOf(n) < 0) nguoi.push(n); }); });
+    return {
+      id: ct.id, tenKhach: ct.tenKhach || '', diaChi: ct.diaChi || '', sdt: ct.sdt || '', loaiKinh: ct.loaiKinh || '',
+      trangThai: ct.trangThai || 'dang_lam', version: ct.version, capNhatLuc: ct.capNhatLuc || '',
+      n: td.n, hienTai: td.hienTai, xongHet: td.xongHet, tenBuoc: bh ? bh.ten : 'Đã xong mọi bước', maBuoc: bh ? bh.ma : '',
+      ngayBuoc: bh ? bh.ngay : '', trangThaiBuoc: bh ? bh.trangThai : '', nguoiBuoc: bh ? bh.nguoi : '', nguoi,
+      giaiDoan: td.xongHet ? GIAI_DOAN.length : giaiDoanCuaBuoc(bh.ma, bh.so, td.n),
+      cham, suCo: td.suCo, quaHan, giaTri: tien.giaTri, daThu: tien.daThu, conNo: tien.conNo
+    };
+  }
+
+  // Gom dữ liệu khởi động (khoiDong) thành các dòng. du: { congTrinh, buoc, thanhToan, dsBuoc }.
+  function dsDong(duLieu, homNay) {
+    const buocTheoCT = new Map();
+    (duLieu.buoc || []).forEach(b => { if (!buocTheoCT.has(b.congTrinh)) buocTheoCT.set(b.congTrinh, []); buocTheoCT.get(b.congTrinh).push(b); });
+    const du = { dsBuoc: duLieu.dsBuoc || [], buocTheoCT, thanhToan: duLieu.thanhToan || [], homNay };
+    return (duLieu.congTrinh || []).filter(c => c.trangThai !== 'da_xoa').map(c => dong(c, du));
+  }
+
+  /**
+   * Lọc: chip = tat_ca | cua_toi | con_no | su_co (sự cố hoặc quá hạn) | da_xong | luu_tru; q = chữ tìm (tên, địa chỉ, số điện thoại, mã).
+   * "Tất cả" và các chip khác (trừ da_xong/luu_tru) không hiện công trình đã xong hết bước hay đã lưu trữ.
+   */
+  function khop(d, q) {
+    const K = C(), f = K.fold(q), so = String(q || '').replace(/\D/g, '');
+    if (!f) return true;
+    const hay = K.fold([d.id, d.tenKhach, d.diaChi, d.loaiKinh].join(' '));
+    return f.split(' ').every(w => hay.indexOf(w) >= 0) || (so.length >= 3 && String(d.sdt || '').replace(/\D/g, '').indexOf(so) >= 0);
+  }
+  function loc(ds, chip, q, tenTho) {
+    const K = C();
+    return ds.filter(d => {
+      if (chip === 'luu_tru') { if (d.trangThai !== 'luu_tru') return false; }
+      else if (d.trangThai === 'luu_tru') return false;
+      else if (chip === 'da_xong') { if (!d.xongHet && d.trangThai !== 'xong') return false; }
+      else if (d.xongHet || d.trangThai === 'xong') return false;
+      if (chip === 'cua_toi' && !(tenTho && d.nguoi.some(n => K.fold(n) === K.fold(tenTho)))) return false;
+      if (chip === 'con_no' && !(d.conNo > 0)) return false;
+      if (chip === 'su_co' && !(d.suCo || d.quaHan)) return false;
+      return khop(d, q);
+    });
+  }
+
+  // Tìm nhanh (Ctrl K): xếp khớp mã/tên đầu chữ lên trước.
+  function timNhanh(ds, q, toiDa) {
+    const K = C(), f = K.fold(q);
+    if (!f) return [];
+    const diem = d => { const ten = K.fold(d.tenKhach), id = K.fold(d.id); return id === f ? 0 : id.indexOf(f) >= 0 ? 1 : ten.indexOf(f) === 0 ? 2 : ten.indexOf(f) >= 0 ? 3 : 4; };
+    return ds.filter(d => d.trangThai !== 'da_xoa' && khop(d, q)).sort((a, b) => diem(a) - diem(b) || a.tenKhach.localeCompare(b.tenKhach, 'vi')).slice(0, toiDa || 8);
+  }
+
+  return { TRUONG, TEN_TRUONG, GIAI_DOAN, phanTichThongTin, kiemTra, chuanSdt, giaiDoanCuaBuoc, dong, dsDong, loc, timNhanh };
+})();

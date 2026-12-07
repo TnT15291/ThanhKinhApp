@@ -1,0 +1,208 @@
+<script>
+/** Trang một công trình (?ct=TK-26-031&tab=tong-quan). GĐ2: Tổng quan đọc dữ liệu thật, Sửa thông tin, Chép link, Xóa (có Hoàn tác). */
+(function () {
+  'use strict';
+  const { h, ico, aDi, S, K } = V3;
+  const TAB = [['tong-quan', 'Tổng quan'], ['so-do', 'Số đo', 'GĐ4'], ['bao-gia', 'Báo giá', 'GĐ5'], ['dat-kinh', 'Đặt kính', 'GĐ5'], ['vat-tu', 'Vật tư', 'GĐ7'],
+    ['nghiem-thu', 'Nghiệm thu', 'GĐ5'], ['thu-chi', 'Thu chi', 'GĐ6'], ['ho-so', 'Hồ sơ & lịch sử', 'GĐ8']];
+  // Bản chi tiết mới nhất lấy từ máy chủ (khác bản danh sách: có version mới nhất để sửa).
+  const ct = { id: '', du: null, dangTai: false, loi: '', khongThay: false };
+  let root = null;
+
+  function nguon() {
+    if (ct.du && ct.du.congTrinh.id === ct.id) return ct.du;
+    const c = V3.timCT(ct.id);
+    if (!c) return null;
+    return { congTrinh: c, buoc: (S.du.buoc || []).filter(b => b.congTrinh === ct.id), thanhToan: (S.du.thanhToan || []).filter(t => t.congTrinh === ct.id), soDo: null, tuDanhSach: true };
+  }
+  function tai() {
+    const id = ct.id;
+    ct.dangTai = true; ct.loi = '';
+    V3.goi('chiTiet', { id }).then(r => {
+      if (ct.id !== id) return;
+      if (r.khongThay) { ct.khongThay = true; ct.daXoa = r.daXoa; ct.du = null; }
+      else { ct.du = r; ct.khongThay = false; V3.apCongTrinh(r.congTrinh); V3.apBuoc(r.buoc); }
+    }).catch(e => { if (ct.id === id) ct.loi = e.message; })
+      .finally(() => { if (ct.id !== id) return; ct.dangTai = false; if (root && V3.R.man === 'ct') ve(); });
+  }
+
+  function ve() {
+    const du = nguon();
+    if (!du) {
+      root.replaceChildren(
+        h('div', { class: 'crumb' }, aDi({ man: 'cong-trinh' }, { text: 'Công trình' }), ' / ' + ct.id),
+        ct.khongThay ? h('div', { class: 'card trong' }, h('h2', { text: ct.daXoa ? 'Công trình ' + ct.id + ' đã bị xóa' : 'Không thấy công trình ' + ct.id }),
+          h('p', { text: ct.daXoa ? 'Quản trị có thể khôi phục trong Hồ sơ & lịch sử (GĐ8).' : 'Link có thể sai mã, hoặc công trình chưa được tạo.' }), aDi({ man: 'cong-trinh' }, { class: 'btn' }, 'Về danh sách'))
+          : ct.loi ? h('div', { class: 'loi' }, 'Chưa tải được công trình: ' + ct.loi + ' ', h('button', { type: 'button', class: 'btn nho', onclick: () => { tai(); ve(); } }, 'Thử lại'))
+            : h('div', { class: 'skel', style: 'height:300px' }));
+      return;
+    }
+    const c = du.congTrinh, dsB = V3.dsBuoc();
+    const dongCT = DomCongTrinh.dong(c, { dsBuoc: dsB, buocTheoCT: new Map([[c.id, du.buoc]]), thanhToan: du.thanhToan, homNay: V3.homNay() });
+    const td = DomTienDo.tomTat(dsB, du.buoc), tien = DomCongNo.tinh(c, du.thanhToan, []);
+    const sua = V3.coQuyen('nhan_vien');
+    const meta = [c.diaChi, c.loaiKinh, c.loaiSap, c.luuY ? 'Lưu ý: ' + c.luuY.split('\n')[0] : ''].filter(Boolean);
+
+    const steps = h('ol', { class: 'steps', 'aria-label': 'Tiến độ ' + td.n + ' bước' }, td.dong.map((b, i) =>
+      h('li', { class: dongCT.cham[i] + (i + 1 === td.hienTai ? ' hien' : ''), title: 'B' + b.so + ' · ' + b.ten + (b.trangThai ? ' · ' + b.trangThai : '') },
+        h('i'), h('span', { text: 'B' + b.so + ' ' + b.ten }))));
+
+    const tabs = h('nav', { class: 'tabs', 'aria-label': 'Mục của công trình' }, TAB.map(([k, t, gd]) => gd
+      ? h('span', { 'aria-disabled': 'true', title: 'Làm ở ' + gd }, t, h('small', { text: gd }))
+      : aDi({ man: 'ct', ct: c.id, tab: k }, { 'aria-current': 'page' }, t)));
+
+    const bh = td.buocHienTai;
+    const now = td.xongHet ? h('section', { class: 'now xong' }, h('div', { class: 'k', text: 'Đã xong mọi bước' }), h('div', { class: 't', text: 'Công trình đã hoàn tất ' + td.n + ' bước.' }))
+      : h('section', { class: 'now' + (dongCT.suCo || dongCT.quaHan ? ' do' : '') },
+        h('div', { class: 'k', text: 'Bước hiện tại · ' + td.hienTai + '/' + td.n + (dongCT.suCo ? ' · có sự cố' : dongCT.quaHan ? ' · quá hạn ' + dongCT.quaHan + ' ngày' : '') }),
+        h('div', { class: 't', text: bh.ten }),
+        h('div', { class: 'm', text: [bh.ngay ? 'Ngày ' + K.ngayVN(bh.ngay) : 'Chưa hẹn ngày', bh.nguoi || 'chưa giao người', bh.trangThai || 'Chưa làm'].join(' · ') }));
+
+    const buocList = h('section', { class: 'card' }, h('h2', { text: 'Tiến độ' }),
+      h('ol', { class: 'bl' }, td.dong.map((b, i) => h('li', { class: dongCT.cham[i] + (i + 1 === td.hienTai ? ' hien' : '') },
+        h('span', { class: 'n', text: b.so }),
+        h('div', { style: 'min-width:0' }, h('div', { class: 'tb', text: b.ten }),
+          h('div', { class: 'mb', text: [b.trangThai || 'Chưa làm', b.ngay ? K.ngayVN(b.ngay) : '', b.nguoi, b.ghiChu].filter(Boolean).join(' · ') + (dongCT.cham[i] === 'qua_han' ? ' · quá hạn' : '') }))))),
+      h('p', { class: 'muted', style: 'margin:10px 0 0;font-size:12px', text: 'Sửa ngày, người, trạng thái từng bước: có ở GĐ3.' }));
+
+    const sdtSach = String(c.sdt || '').replace(/[^\d+]/g, '');
+    const khach = h('section', { class: 'card' }, h('h2', { text: 'Khách hàng' }),
+      h('dl', { class: 'tt' }, DomCongTrinh.TRUONG.filter(([k]) => k !== 'linkDrive').map(([k, t]) => [h('dt', { text: t }),
+        h('dd', { text: k === 'ngayLap' || k === 'ngayDat' ? (c[k] ? K.ngayVN(K.isoNgay(c[k])) : '—') : (c[k] || '—') })])),
+      h('div', { class: 'quick' },
+        sdtSach ? h('a', { class: 'btn nho', href: 'tel:' + sdtSach }, ico('phone'), 'Gọi') : null,
+        c.diaChi ? h('a', { class: 'btn nho', target: '_blank', rel: 'noopener', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.diaChi) }, ico('map'), 'Chỉ đường') : null,
+        c.linkDrive ? h('a', { class: 'btn nho', target: '_blank', rel: 'noopener', href: c.linkDrive }, ico('folder'), 'Ảnh / Drive') : null,
+        sua ? h('button', { type: 'button', class: 'btn nho', onclick: () => moSua(du) }, ico('edit'), 'Sửa thông tin') : null));
+
+    const tienCard = h('section', { class: 'card' }, h('h2', { text: 'Tiền' }),
+      h('div', { class: 'tien' },
+        h('div', null, h('span', { text: 'Giá trị (báo giá đã chốt)' }), tien.giaTri === null ? h('span', { class: 'muted', text: 'Chưa chốt' }) : h('b', { text: V3.tien(tien.giaTri) })),
+        h('div', null, h('span', { text: 'Đã thu (' + tien.soPhieu + ' phiếu)' }), h('b', { text: V3.tien(tien.daThu) })),
+        h('div', { class: 'conno' }, h('span', { text: 'Còn nợ' }), tien.conNo === null ? h('span', { class: 'muted', text: 'Chưa xác định' }) : h('b', { text: V3.tien(tien.conNo) }))));
+    const sd = du.soDo;
+    const tiles = h('div', { class: 'tiles' },
+      h('div', { class: 'tile' }, h('small', { text: 'Số đo' }), h('b', { text: sd ? (sd.tongTam ? sd.tongTam + ' tấm' : 'Chưa nhập') : du.tuDanhSach ? '…' : 'Chưa nhập' }),
+        h('small', { text: sd && sd.tongTam ? String(sd.tongM2).replace('.', ',') + ' m² · ' + sd.soTang + ' tầng' : 'Nhập số đo: GĐ4' })),
+      h('div', { class: 'tile' }, h('small', { text: 'Báo giá' }), h('b', { text: tien.giaTri === null ? 'Chưa chốt' : V3.tienGon(tien.giaTri) }), h('small', { text: 'Làm báo giá: GĐ5' })));
+
+    root.replaceChildren(
+      h('div', { class: 'crumb' }, aDi({ man: 'cong-trinh' }, { text: 'Công trình' }), ' / ' + c.id, ct.dangTai ? h('span', { class: 'muted', text: ' · đang lấy bản mới nhất…' }) : null),
+      h('header', { class: 'cthead' },
+        h('div', { style: 'min-width:0' }, h('h1', { class: 'tieude', text: c.tenKhach || '(chưa có tên)' }), h('div', { class: 'meta' }, meta.map(m => h('span', { text: m })))),
+        h('div', { class: 'act' },
+          h('button', { type: 'button', class: 'btn', onclick: chepLink }, ico('link'), 'Chép link'),
+          sua ? h('button', { type: 'button', class: 'btn', onclick: () => moSua(du) }, ico('edit'), 'Sửa thông tin') : null,
+          sua ? h('button', { type: 'button', class: 'btn nguy', onclick: () => xoa(c), 'aria-label': 'Xóa công trình ' + c.id }, ico('trash')) : null)),
+      steps, tabs,
+      h('div', { class: 'ctgrid' }, h('div', null, now, buocList), h('div', null, khach, tienCard, tiles)));
+  }
+
+  function chepLink() {
+    const url = V3.link({ man: 'ct', ct: ct.id, tab: 'tong-quan' });
+    const xong = () => V3.bao('Đã chép link ' + ct.id + '. Dán vào Zalo để gửi cho người khác.');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(xong, () => window.prompt('Chép link này:', url));
+    else window.prompt('Chép link này:', url);
+  }
+
+  // ---------- Sửa thông tin ----------
+  function moSua(du) {
+    const c = du.congTrinh;
+    let goc = {}, version = c.version;
+    DomCongTrinh.TRUONG.forEach(([k]) => { goc[k] = c[k] || ''; });
+    const o = {}, f = {};
+    const loaiKinh = V3.danhMuc('loai_kinh').map(x => x.ten).concat((S.du ? S.du.congTrinh : []).map(x => x.loaiKinh)).filter(Boolean);
+    const dl = h('datalist', { id: 'dl-loai-kinh' }, [...new Set(loaiKinh)].map(t => h('option', { value: t })));
+    const truong = (k, kieu, full) => {
+      const t = DomCongTrinh.TEN_TRUONG[k];
+      const v = k === 'ngayLap' || k === 'ngayDat' ? K.isoNgay(goc[k]) : goc[k];
+      o[k] = kieu === 'area' ? h('textarea', { name: k, rows: 3, text: v }) : h('input', { name: k, type: kieu || 'text', value: v, list: k === 'loaiKinh' ? 'dl-loai-kinh' : null, inputmode: k === 'sdt' ? 'tel' : null });
+      if (kieu === 'area') o[k].value = v;
+      f[k] = h('label', { class: 'fld' + (full ? ' full' : '') }, h('span', null, t, k === 'tenKhach' ? h('em', { text: ' *' }) : null), o[k], h('span', { class: 'err' }));
+      return f[k];
+    };
+    const thongBao = h('div', { class: 'full' });
+    const form = h('form', { class: 'form', novalidate: true, onsubmit: e => { e.preventDefault(); luu(); } },
+      thongBao, truong('tenKhach'), truong('sdt', 'tel'), truong('diaChi', 'text', true), truong('loaiKinh'), truong('loaiSap'), truong('mauSonNgoai'),
+      truong('ngayDat', 'date'), truong('ngayLap', 'date'), truong('luuY', 'area', true), truong('linkDrive', 'url', true), dl);
+    const nut = h('button', { type: 'submit', class: 'btn pri', form: 'f-sua' }, 'Lưu');
+    form.id = 'f-sua';
+    const thayDoi = () => { const td = {}; Object.keys(o).forEach(k => { const v = o[k].value.trim(); if (v !== String(k === 'ngayLap' || k === 'ngayDat' ? K.isoNgay(goc[k]) : goc[k]).trim()) td[k] = v; }); return td; };
+    const d = V3.hop({ tieuDe: 'Sửa thông tin · ' + c.id, than: form,
+      chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.thuDong() }, 'Thôi'), nut),
+      hoiTruocKhiDong: () => !Object.keys(thayDoi()).length || window.confirm('Bỏ các thay đổi chưa lưu?'),
+      khiDong: () => { if (root && V3.R.man === 'ct' && ct.id === c.id) ve(); } });
+    async function luu() {
+      Object.values(f).forEach(x => { x.classList.remove('sai'); x.querySelector('.err').textContent = ''; });
+      thongBao.replaceChildren();
+      const td = thayDoi();
+      if (!Object.keys(td).length) { d.dong(); return; }
+      const kt = DomCongTrinh.kiemTra(td);
+      if (!kt.ok) { Object.keys(kt.loi).forEach(k => { f[k].classList.add('sai'); f[k].querySelector('.err').textContent = kt.loi[k]; }); return; }
+      nut.disabled = true; nut.textContent = 'Đang lưu…';
+      const gocGui = {}; Object.keys(kt.sach).forEach(k => { gocGui[k] = goc[k]; });
+      try {
+        const r = await V3.goi('suaCongTrinh', { id: c.id, thayDoi: kt.sach, version, goc: gocGui });
+        d.dong();
+        apMoi(r.banGhi);
+        const truoc = {}; Object.keys(kt.sach).forEach(k => { truoc[k] = goc[k]; });
+        V3.bao('Đã lưu thông tin ' + c.id + (r.gop ? ' (đã gộp với thay đổi của người khác).' : '.'), { hoanTac: async () => {
+          const u = await V3.goi('suaCongTrinh', { id: c.id, thayDoi: truoc, version: r.banGhi.version, goc: kt.sach });
+          apMoi(u.banGhi);
+        } });
+      } catch (e) {
+        nut.disabled = false; nut.textContent = 'Lưu';
+        if (e.ma === 'XUNG_DOT' && e.banGhi) {
+          // Người khác vừa sửa đúng các ô này: hiện giá trị mới của họ, giữ chữ của bạn; bấm Lưu lần nữa là ghi đè có chủ ý.
+          version = e.banGhi.version;
+          const banSua = thayDoi();
+          DomCongTrinh.TRUONG.forEach(([k]) => {
+            goc[k] = e.banGhi[k] || '';
+            // Ô bạn không sửa: lấy luôn giá trị mới của người kia, để lần Lưu sau không ghi đè ngược lại.
+            if (o[k] && !(k in banSua)) o[k].value = k === 'ngayLap' || k === 'ngayDat' ? K.isoNgay(goc[k]) : goc[k];
+          });
+          (e.chiTiet || []).forEach(x => { if (f[x.truong]) { f[x.truong].classList.add('sai'); f[x.truong].querySelector('.err').textContent = 'Người khác vừa sửa thành: "' + (x.hienTai || '(trống)') + '"'; } });
+          thongBao.replaceChildren(h('div', { class: 'bao', text: e.message.replace(' Tải lại để xem bản mới rồi sửa lại.', '').replace(/(\w+)/g, w => DomCongTrinh.TEN_TRUONG[w] ? '"' + DomCongTrinh.TEN_TRUONG[w] + '"' : w) + ' Xem các ô tô đỏ. Bấm Lưu lần nữa để giữ chữ của bạn, hoặc Thôi để giữ bản của họ.' }));
+          apMoi(e.banGhi, true);
+          thongBao.scrollIntoView({ block: 'nearest' });
+        } else if (e.ma === 'DU_LIEU' && e.chiTiet) {
+          Object.keys(e.chiTiet).forEach(k => { if (f[k]) { f[k].classList.add('sai'); f[k].querySelector('.err').textContent = e.chiTiet[k]; } });
+        } else { thongBao.replaceChildren(h('div', { class: 'loi', text: e.message })); thongBao.scrollIntoView({ block: 'nearest' }); }
+      }
+    }
+  }
+  function apMoi(banGhi, khongVe) {
+    if (ct.du && ct.du.congTrinh.id === banGhi.id) ct.du.congTrinh = Object.assign({}, ct.du.congTrinh, banGhi);
+    V3.apCongTrinh(banGhi);
+    if (!khongVe && root && V3.R.man === 'ct' && ct.id === banGhi.id) ve();
+  }
+
+  // ---------- Xóa (xóa mềm, có Hoàn tác) ----------
+  async function xoa(c) {
+    if (!(await V3.xacNhan('Xóa công trình?', 'Xóa ' + c.id + ' – ' + (c.tenKhach || '') + ' khỏi danh sách. Dữ liệu vẫn được giữ và khôi phục được.', 'Xóa', true))) return;
+    try {
+      const cu = c.trangThai || 'dang_lam';
+      const r = await V3.goi('xoaCongTrinh', { id: c.id, version: (ct.du && ct.du.congTrinh.version) || c.version, trangThaiCu: cu });
+      V3.apCongTrinh(r.banGhi);
+      ct.du = null;
+      V3.di({ man: 'cong-trinh' });
+      V3.bao('Đã xóa ' + c.id + '.', { hoanTac: async () => {
+        const k = await V3.goi('khoiPhucCongTrinh', { id: c.id, version: r.banGhi.version, trangThai: cu });
+        V3.apCongTrinh(k.banGhi);
+        V3.di({ man: 'ct', ct: c.id, tab: 'tong-quan' });
+      } });
+    } catch (e) { V3.bao('Chưa xóa được: ' + e.message, { loi: true }); }
+  }
+
+  V3.MAN.ct = {
+    tieuDe: r => { const c = V3.timCT(r.ct); return (c && c.tenKhach) || r.ct; },
+    ve(el, r) {
+      root = el;
+      if (ct.id !== r.ct) { ct.id = r.ct; ct.du = null; ct.khongThay = false; ct.loi = ''; }
+      tai();
+      ve();
+    },
+    capNhat() { if (!ct.du) ve(); }
+  };
+})();
+</script>

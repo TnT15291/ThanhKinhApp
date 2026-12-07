@@ -7,18 +7,21 @@ function onOpen() {
     .addItem('1. Cài đặt / kiểm tra cấu trúc', 'lenhCaiDatV3')
     .addItem('2. Tạo dữ liệu thử 2.000 dòng (cho phép thử đọc nhanh)', 'lenhTaoDuLieuThu')
     .addSeparator()
+    .addItem('Mở app V3', 'lenhMoApp')
     .addItem('Mở trang Kiểm tra nền tảng', 'lenhMoTrangKiemTra')
     .addToUi();
 }
 
 function lenhCaiDatV3() { v3Menu_('Cài đặt V3', () => caiDatV3Core_(v3Ss_()).join('\n')); }
 function lenhTaoDuLieuThu() { v3Menu_('Tạo dữ liệu thử', () => taoDuLieuThuCore_(v3Ss_())); }
-function lenhMoTrangKiemTra() {
-  const url = ScriptApp.getService().getUrl();
-  const ui = SpreadsheetApp.getUi();
-  if (!url) { ui.alert('Chưa triển khai Web App. Vào Triển khai → Quản lý bản triển khai.'); return; }
-  const html = HtmlService.createHtmlOutput('<p style="font:14px sans-serif">Mở trang: <a target="_blank" href="' + url + '">' + url + '</a></p>').setWidth(520).setHeight(90);
-  ui.showModalDialog(html, 'Trang Kiểm tra nền tảng V3');
+function lenhMoApp() { v3MoLink_('', 'Thành Kính V3'); }
+function lenhMoTrangKiemTra() { v3MoLink_('?trang=kiem-tra', 'Trang Kiểm tra nền tảng V3'); }
+function v3MoLink_(duoi, tieuDe) {
+  const goc = ScriptApp.getService().getUrl(), ui = SpreadsheetApp.getUi();
+  if (!goc) { ui.alert('Chưa triển khai Web App. Vào Triển khai → Quản lý bản triển khai.'); return; }
+  const url = goc + duoi;
+  const html = HtmlService.createHtmlOutput('<p style="font:14px sans-serif">Mở trang: <a target="_blank" href="' + url + '">' + url + '</a></p>').setWidth(560).setHeight(90);
+  ui.showModalDialog(html, tieuDe);
 }
 function v3Menu_(title, fn) {
   const ui = SpreadsheetApp.getUi();

@@ -1,0 +1,116 @@
+<script>
+/** Màn Công trình: Bảng tiến độ (5 cột giai đoạn) và Danh sách. Lọc theo chữ + chip; nhớ kiểu xem trên máy. */
+(function () {
+  'use strict';
+  const { h, ico, aDi, S, K } = V3;
+  const CHIP = [['tat_ca', 'Tất cả'], ['cua_toi', 'Của tôi'], ['con_no', 'Còn nợ'], ['su_co', 'Sự cố / quá hạn'], ['da_xong', 'Đã xong'], ['luu_tru', 'Lưu trữ']];
+  const SAP = [['moi', 'Mới sửa'], ['ten', 'Tên khách'], ['buoc', 'Bước xa nhất'], ['no', 'Nợ nhiều nhất']];
+  const ls = (k, d) => { try { return localStorage.getItem('v3:' + k) || d; } catch (e) { return d; } };
+  const lsGhi = (k, v) => { try { localStorage.setItem('v3:' + k, v); } catch (e) { /* bỏ qua */ } };
+  const st = { kieu: ls('kieuXem', 'bang'), chip: 'tat_ca', q: '', sap: ls('sapXep', 'moi') };
+  const E = {};
+  const tenTho = () => (V3.toi && V3.toi.tenTho) || '';
+
+  function the(d) {
+    const tag = d.suCo ? h('span', { class: 'tag do', text: 'Sự cố' }) : d.quaHan ? h('span', { class: 'tag do', text: 'Quá ' + d.quaHan + ' ngày' })
+      : K.fold(d.trangThaiBuoc) === 'dang cho' ? h('span', { class: 'tag vang', text: 'Đang chờ' }) : null;
+    return aDi({ man: 'ct', ct: d.id, tab: 'tong-quan' }, { class: 'ctcard', 'aria-label': d.tenKhach + ', ' + d.id + ', bước ' + Math.min(d.hienTai, d.n) + ': ' + d.tenBuoc },
+      h('div', { class: 'r1' }, h('b', { text: d.tenKhach || '(chưa có tên)' }), h('span', { class: 'ma', text: d.id })),
+      h('div', { class: 'buoc', text: (d.xongHet ? '' : 'B' + d.hienTai + ' · ') + d.tenBuoc + (d.ngayBuoc ? ' · ' + V3.ngayNgan(d.ngayBuoc) : '') }),
+      h('div', { class: 'dots', 'aria-hidden': 'true' }, d.cham.map(c => h('i', { class: c }))),
+      h('div', { class: 'r3' }, h('span', { text: d.nguoiBuoc || d.nguoi.join(', ') || 'Chưa giao người' }), tag,
+        d.conNo > 0 ? h('span', { class: 'no', text: 'nợ ' + V3.tienGon(d.conNo) }) : null));
+  }
+  const uuTien = d => (d.suCo ? 0 : d.quaHan ? 1 : 2);
+  function sapXep(ds) {
+    const a = ds.slice();
+    if (st.sap === 'ten') a.sort((x, y) => x.tenKhach.localeCompare(y.tenKhach, 'vi'));
+    else if (st.sap === 'buoc') a.sort((x, y) => y.hienTai - x.hienTai || x.tenKhach.localeCompare(y.tenKhach, 'vi'));
+    else if (st.sap === 'no') a.sort((x, y) => (y.conNo || 0) - (x.conNo || 0));
+    else a.sort((x, y) => String(y.capNhatLuc).localeCompare(String(x.capNhatLuc)));
+    return a;
+  }
+
+  function veBang(ds) {
+    const cols = DomCongTrinh.GIAI_DOAN.map((g, i) => {
+      const its = ds.filter(d => d.giaiDoan === i).sort((x, y) => uuTien(x) - uuTien(y) || String(x.ngayBuoc || '9').localeCompare(String(y.ngayBuoc || '9')) || x.tenKhach.localeCompare(y.tenKhach, 'vi'));
+      const so = g.buoc.map(b => Number(b.slice(1)));
+      return h('section', { class: 'col', 'aria-label': g.ten + ', ' + its.length + ' công trình' },
+        h('header', null, h('h2', { text: g.ten }), h('span', { text: its.length })),
+        h('div', { class: 'sub', text: 'B' + so[0] + (so.length > 1 ? '–B' + so[so.length - 1] : '') }),
+        its.length ? its.map(the) : h('div', { class: 'het', text: 'Không có' }));
+    });
+    return h('div', { class: 'board-wrap' }, h('div', { class: 'board' }, cols));
+  }
+  function veDanhSach(ds) {
+    const a = sapXep(ds);
+    const tbl = h('div', { class: 'tbl-wrap' }, h('table', { class: 'ds' },
+      h('thead', null, h('tr', null, h('th', { text: 'Công trình' }), h('th', { text: 'Bước hiện tại' }), h('th', { style: 'width:180px', text: 'Tiến độ' }), h('th', { text: 'Phụ trách' }), h('th', { class: 'so', text: 'Còn nợ' }))),
+      h('tbody', null, a.map(d => h('tr', null,
+        h('td', null, aDi({ man: 'ct', ct: d.id, tab: 'tong-quan' }, { class: 'ten', text: d.tenKhach || '(chưa có tên)' }),
+          h('div', { class: 'ma mono', style: 'font-size:11px;color:var(--text-3)', text: d.id + (d.diaChi ? ' · ' + d.diaChi : '') })),
+        h('td', null, (d.xongHet ? '' : 'B' + d.hienTai + ' · ') + d.tenBuoc, d.ngayBuoc ? h('span', { class: 'muted', text: ' · ' + V3.ngayNgan(d.ngayBuoc) }) : null,
+          d.suCo ? [' ', h('span', { class: 'tag do', text: 'Sự cố' })] : d.quaHan ? [' ', h('span', { class: 'tag do', text: 'Quá ' + d.quaHan + ' ngày' })] : null),
+        h('td', null, h('div', { class: 'dots to', 'aria-label': 'Đã xong ' + d.cham.filter(c => c === 'xong').length + '/' + d.n + ' bước' }, d.cham.map(c => h('i', { class: c })))),
+        h('td', { class: 'muted', text: d.nguoiBuoc || d.nguoi.join(', ') || '—' }),
+        h('td', { class: 'so' }, d.conNo > 0 ? h('span', { class: 'no', style: 'font-size:13px', text: V3.tien(d.conNo) }) : h('span', { class: 'muted', text: d.conNo === null ? 'chưa chốt giá' : '—' })))))));
+    return [tbl, h('div', { class: 'dslist' }, a.map(the))];
+  }
+
+  function veThan() {
+    const body = E.than;
+    if (!body) return;
+    if (!S.du) {
+      body.replaceChildren(S.loiTai
+        ? h('div', { class: 'loi' }, 'Chưa tải được dữ liệu: ' + S.loiTai + ' ', h('button', { type: 'button', class: 'btn nho', onclick: () => V3.taiDuLieu() }, 'Thử lại'))
+        : h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px' }, [1, 2, 3, 4, 5].map(() => h('div', { class: 'skel', style: 'height:220px' }))));
+      return;
+    }
+    const dang = S.dong.filter(d => d.trangThai !== 'luu_tru' && !d.xongHet && d.trangThai !== 'xong');
+    E.dem.textContent = '· ' + dang.length + ' đang làm';
+    E.chips.querySelectorAll('button[data-chip]').forEach(b => {
+      const n = DomCongTrinh.loc(S.dong, b.dataset.chip, '', tenTho()).length;
+      b.querySelector('b').textContent = n;
+      b.setAttribute('aria-pressed', b.dataset.chip === st.chip ? 'true' : 'false');
+    });
+    if (!S.dong.length) {
+      body.replaceChildren(h('div', { class: 'card trong' }, h('h2', { text: 'Chưa có công trình nào' }),
+        h('p', { text: 'Tạo công trình đầu tiên: dán 6 dòng thông tin khách là xong.' }),
+        V3.coQuyen('nhan_vien') ? aDi({ man: 'tao-moi' }, { class: 'btn pri lon' }, ico('plus'), 'Công trình mới') : null));
+      return;
+    }
+    const ds = DomCongTrinh.loc(S.dong, st.chip, st.q, tenTho());
+    const ganBang = st.kieu === 'bang' && st.chip !== 'da_xong' && st.chip !== 'luu_tru';
+    const goiY = st.chip === 'cua_toi' && !tenTho() ? h('div', { class: 'bao', text: 'Tài khoản của bạn chưa gắn tên thợ, nên "Của tôi" chưa lọc được. Nhờ quản trị điền cột tenTho trong bảng Người dùng.' }) : null;
+    const rong = !ds.length ? h('div', { class: 'card trong' }, h('h2', { text: 'Không có công trình nào khớp' }),
+      h('p', { text: st.q ? 'Thử bỏ bớt chữ đang lọc "' + st.q + '".' : 'Thử chọn "Tất cả".' })) : null;
+    body.replaceChildren(...[goiY, rong || (ganBang ? veBang(ds) : veDanhSach(ds))].flat().filter(Boolean));
+  }
+
+  V3.MAN['cong-trinh'] = {
+    tieuDe: () => 'Công trình',
+    ve(root) {
+      const seg = (k, t) => h('button', { type: 'button', 'aria-pressed': st.kieu === k ? 'true' : 'false', onclick: e => {
+        st.kieu = k; lsGhi('kieuXem', k); e.currentTarget.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e.currentTarget ? 'true' : 'false')); veThan();
+      } }, t);
+      E.dem = h('small', { text: '' });
+      const o = h('input', { type: 'search', placeholder: 'Lọc theo tên, địa chỉ, số điện thoại…', 'aria-label': 'Lọc công trình', value: st.q, autocomplete: 'off',
+        oninput: e => { st.q = e.target.value; veThan(); } });
+      E.chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Lọc nhanh' },
+        h('label', { class: 'filter' }, ico('search'), o),
+        CHIP.map(([k, t]) => h('button', { type: 'button', class: 'chip', 'data-chip': k, 'aria-pressed': st.chip === k ? 'true' : 'false', onclick: () => { st.chip = k; veThan(); } }, t, h('b', { text: '' }))),
+        h('label', { class: 'sr', for: 'sap-xep', text: 'Sắp xếp danh sách' }),
+        h('select', { id: 'sap-xep', class: 'chip', style: 'margin-left:auto', onchange: e => { st.sap = e.target.value; lsGhi('sapXep', st.sap); veThan(); } },
+          SAP.map(([k, t]) => h('option', { value: k, selected: st.sap === k, text: 'Sắp xếp: ' + t }))));
+      E.than = h('div', { style: 'display:flex;flex-direction:column;gap:12px' });
+      root.append(
+        h('div', { class: 'hang' }, h('h1', { class: 'tieude' }, 'Công trình ', E.dem),
+          h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px' },
+            h('div', { class: 'seg', role: 'group', 'aria-label': 'Kiểu xem' }, seg('bang', 'Bảng tiến độ'), seg('ds', 'Danh sách')))),
+        E.chips, E.than);
+      veThan();
+    },
+    capNhat() { veThan(); }
+  };
+})();
+</script>

@@ -1,12 +1,31 @@
 /**
- * THÀNH KÍNH V3 — Web App (GĐ0: chỉ có trang Kiểm tra nền tảng).
- * Chạy dưới quyền NGƯỜI TRUY CẬP (appsscript.json). Phân quyền theo bảng NguoiDung (GĐ1): xem V3_API bên dưới.
+ * THÀNH KÍNH V3 — Web App.
+ * Chạy dưới quyền NGƯỜI TRUY CẬP (appsscript.json). Phân quyền theo bảng NguoiDung: xem V3_API bên dưới.
+ * Đường dẫn: ?ct=TK-26-031&tab=tong-quan mở thẳng một công trình; ?trang=kiem-tra mở trang Kiểm tra nền tảng (GĐ0).
  */
-function doGet() {
+function doGet(e) {
+  const q = (e && e.parameter) || {};
+  if (q.trang === 'kiem-tra') return v3TrangKiemTra_();
   const t = HtmlService.createTemplateFromFile('Index');
+  let nd = null, loi = '';
+  try { nd = v3NguoiDung_(v3Ss_()); } catch (x) { loi = v3Loi_(x); }
+  let url = '';
+  try { url = ScriptApp.getService().getUrl(); } catch (x) { url = ''; }
+  const sach = v => String(v || '').replace(/[^\w\-]/g, '').slice(0, 40);
+  t.boot = JSON.stringify({
+    email: v3Email_(), phienBan: V3.phienBan, url, loi,
+    nguoiDung: nd ? { vaiTro: nd.vaiTro, tenVaiTro: V3_TEN_VAI_TRO[nd.vaiTro] || nd.vaiTro, tenTho: nd.tenTho || '' } : null,
+    duongDan: { ct: sach(q.ct), tab: sach(q.tab), man: sach(q.man) }
+  }).replace(/</g, '\u003c');
+  return t.evaluate()
+    .setTitle('Thành Kính V3')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+}
+function v3TrangKiemTra_() {
+  const t = HtmlService.createTemplateFromFile('KiemTra');
   let tenFile = '';
   try { tenFile = SpreadsheetApp.getActiveSpreadsheet().getName(); } catch (e) { tenFile = '(không mở được file Dữ liệu: ' + v3Loi_(e) + ')'; }
-  t.boot = JSON.stringify({ email: v3Email_(), phienBan: V3.phienBan, tenFile }).replace(/</g, '\\u003c');
+  t.boot = JSON.stringify({ email: v3Email_(), phienBan: V3.phienBan, tenFile }).replace(/</g, '\u003c');
   return t.evaluate()
     .setTitle('Thành Kính V3 – Kiểm tra nền tảng')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
@@ -41,6 +60,13 @@ function v3CanQuyen_(nd, can) {
 
 // quyen: null = ai cũng gọi được (phép thử GĐ0 cần chạy bằng tài khoản chưa được cấp quyền), còn lại là bậc tối thiểu.
 const V3_API = {
+  khoiDong: { quyen: 'xem', fn: p => v3KhoiDong_(p) },
+  chiTiet: { quyen: 'xem', fn: p => v3ChiTiet_(p) },
+  taoCongTrinh: { quyen: 'nhan_vien', fn: (p, nd) => v3TaoCongTrinh_(p, nd) },
+  suaCongTrinh: { quyen: 'nhan_vien', fn: p => v3SuaCongTrinh_(p) },
+  xoaCongTrinh: { quyen: 'nhan_vien', fn: p => v3XoaCongTrinh_(p) },
+  khoiPhucCongTrinh: { quyen: 'nhan_vien', fn: p => v3KhoiPhucCongTrinh_(p) },
+  // Phép thử GĐ0 (trang ?trang=kiem-tra)
   toi: { quyen: null, fn: (p, nd) => ({ email: v3Email_(), vaiTro: nd ? nd.vaiTro : null, tenVaiTro: nd ? V3_TEN_VAI_TRO[nd.vaiTro] || nd.vaiTro : null, tenTho: nd ? nd.tenTho : '' }) },
   danhTinh: { quyen: null, fn: () => thuDanhTinh_() },
   baoVe: { quyen: null, fn: () => thuBaoVe_() },

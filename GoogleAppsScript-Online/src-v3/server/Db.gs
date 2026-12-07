@@ -205,3 +205,62 @@ function dbMaCongTrinhK_(ss, ngay) {
 function dbThem_(ss, ten, banGhi, ghiChu) { return dbGiaoDich_(() => dbThemK_(ss, ten, banGhi, ghiChu)); }
 function dbGhi_(ss, ten, id, thayDoi, dk, ghiChu) { return dbGiaoDich_(() => dbGhiK_(ss, ten, id, thayDoi, dk, ghiChu)); }
 function dbXoa_(ss, ten, id, dk, ghiChu) { return dbGiaoDich_(() => dbXoaK_(ss, ten, id, dk, ghiChu)); }
+
+/**
+ * Đọc nhiều bảng trong MỘT lần gọi Sheets API (batchGet; GĐ0 đo: 0,46 giây cho 3 bảng × 2.000 dòng, SpreadsheetApp mất 3,4 giây).
+ * Không có dịch vụ Sheets (giả lập, hoặc bị tắt) thì đọc từng bảng bằng SpreadsheetApp. Trả { tên bảng: [bản ghi] }.
+ */
+function dbDocNhieu_(ss, tenList, opts) {
+  const out = {};
+  if (typeof Sheets === 'undefined' || !Sheets.Spreadsheets || !Sheets.Spreadsheets.Values) {
+    tenList.forEach(t => { out[t] = dbDocBang_(ss, t, opts); });
+    return out;
+  }
+  const res = Sheets.Spreadsheets.Values.batchGet(ss.getId(), { ranges: tenList.map(t => "'" + t + "'!A1:ZZ"), valueRenderOption: 'UNFORMATTED_VALUE' });
+  (res.valueRanges || []).forEach((vr, k) => {
+    const ten = tenList[k], rows = vr.values || [];
+    const cot = (rows[0] || []).map(String), viTri = {};
+    cot.forEach((c, i) => { if (c && viTri[c] === undefined) viTri[c] = i; });
+    const b = { ten, cot, viTri }, ds = [];
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i] || [];
+      if (!r.some(v => v !== '' && v !== null && v !== undefined)) continue;
+      const o = dbTuDong_(b, cot.map((_, j) => (r[j] === undefined ? '' : r[j])));
+      if (!(opts && opts.caDaXoa) && o.trangThai === 'da_xoa') continue;
+      o._hang = i + 1;
+      ds.push(o);
+    }
+    out[ten] = ds;
+  });
+  return out;
+}
+
+// ---------- Bộ đệm chia mảnh (CacheService: mỗi khóa < 100KB) ----------
+const V3_MANH = 90000;
+function dbDemDat_(khoa, obj, giay) {
+  try {
+    const c = CacheService.getScriptCache(), s = JSON.stringify(obj), n = Math.ceil(s.length / V3_MANH) || 1, m = {};
+    for (let i = 0; i < n; i++) m[khoa + ':' + i] = s.slice(i * V3_MANH, (i + 1) * V3_MANH);
+    m[khoa] = String(n);
+    c.putAll(m, giay || 600);
+  } catch (e) { /* đầy bộ đệm thì thôi, lần sau đọc lại từ sheet */ }
+}
+function dbDemLay_(khoa) {
+  try {
+    const c = CacheService.getScriptCache(), n = Number(c.get(khoa));
+    if (!n) return null;
+    const keys = []; for (let i = 0; i < n; i++) keys.push(khoa + ':' + i);
+    const m = c.getAll(keys), parts = keys.map(k => m[k]);
+    if (parts.some(p => p === null || p === undefined)) return null;
+    return JSON.parse(parts.join(''));
+  } catch (e) { return null; }
+}
+// Mã phiên dữ liệu hiện tại: đổi mỗi lần ghi (dbDaGhi_). Trình duyệt gửi lại mã đã có để khỏi tải lại khi không có gì mới.
+function dbPhien_() {
+  try {
+    const c = CacheService.getScriptCache();
+    let p = c.get('v3:phien');
+    if (!p) { p = String(Date.now()); c.put('v3:phien', p, 21600); }
+    return p;
+  } catch (e) { return String(Date.now()); }
+}

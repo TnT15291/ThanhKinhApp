@@ -55,18 +55,34 @@ function moTruong(opts) {
   opts = opts || {};
   const ss = new Spreadsheet('DATA');
   const cache = new Map();
-  const env = { email: 'chu@gmail.com', khoaBan: false, uuid: 0 };
+  const env = { email: 'chu@gmail.com', khoaBan: false, uuid: 0, soBatchGet: 0, sheetsApi: opts.sheetsApi !== false, url: opts.url || 'https://script.google.com/macros/s/GIA_LAP/exec' };
+  const cacheApi = {
+    get: k => (cache.has(k) ? cache.get(k) : null), put: (k, v) => { if (String(v).length > 100000) throw Error('Giá trị bộ đệm quá 100KB'); cache.set(k, String(v)); }, remove: k => { cache.delete(k); },
+    putAll: (m) => { Object.keys(m).forEach(k => cacheApi.put(k, m[k])); }, getAll: keys => { const o = {}; keys.forEach(k => { if (cache.has(k)) o[k] = cache.get(k); }); return o; }
+  };
+  // Sheets API v4 (batchGet): như Google, bỏ ô trống cuối hàng và hàng trống cuối bảng.
+  const Sheets = { Spreadsheets: { Values: { batchGet: (id, req) => {
+    env.soBatchGet++;
+    return { valueRanges: req.ranges.map(r => {
+      const ten = /^'?(.*?)'?!/.exec(r)[1], sh = ss.getSheetByName(ten);
+      if (!sh) throw Error('Unable to parse range: ' + r);
+      const rows = sh.data.slice(0, sh.getLastRow()).map(row => { const a = (row || []).map(x => (x === undefined ? '' : x)); while (a.length && a[a.length - 1] === '') a.pop(); return a; });
+      return { range: r, values: rows };
+    }) };
+  } } } };
   const ctx = {
     console: { log() {}, error() {}, warn() {} },
     Session: { getActiveUser: () => ({ getEmail: () => env.email }), getEffectiveUser: () => ({ getEmail: () => 'chu@gmail.com' }) },
     LockService: { getScriptLock: () => ({ tryLock: () => !env.khoaBan, waitLock() {}, releaseLock() {} }) },
-    CacheService: { getScriptCache: () => ({ get: k => (cache.has(k) ? cache.get(k) : null), put: (k, v) => { cache.set(k, String(v)); }, remove: k => { cache.delete(k); } }) },
+    CacheService: { getScriptCache: () => cacheApi },
+    ScriptApp: { getService: () => ({ getUrl: () => env.url }) },
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() {} },
     Utilities: {
-      getUuid: () => 'uuid-' + String(++env.uuid).padStart(8, '0') + '-0000',
+      getUuid: () => (++env.uuid).toString(16).padStart(8, '0') + '-0000-4000-8000-000000000000',
       formatDate: (d, tz, f) => { if (f !== 'yy') throw Error('formatDate giả lập chỉ hỗ trợ yy'); return String(new Date(d.getTime() + 7 * 3600e3).getUTCFullYear() % 100).padStart(2, '0'); }
     }
   };
+  if (env.sheetsApi) ctx.Sheets = Sheets;
   vm.createContext(ctx);
   const domain = fs.readdirSync(path.join(ROOT, 'domain')).filter(f => f.endsWith('.js'))
     .sort((a, b) => (a === 'chung.js' ? -1 : b === 'chung.js' ? 1 : a.localeCompare(b)));
@@ -82,4 +98,22 @@ function moTruong(opts) {
   return { ss, ctx, env, cache, g };
 }
 
-module.exports = { moTruong, Spreadsheet, Sheet };
+// Dữ liệu mẫu giống bản thiết kế
+function gieoMau(D) {
+  const g = D.g, ss = D.ss;
+  g('v3GieoDanhMuc_')(ss);
+  [['chu@gmail.com', 'quan_tri', 'Tân'], ['nv@gmail.com', 'nhan_vien', 'Tuấn'], ['xem@gmail.com', 'xem', '']].forEach(([email, vaiTro, tenTho]) => g('dbThem_')(ss, 'NguoiDung', { id: email, email, vaiTro, tenTho }));
+  const them = (id, ten, buoc, tt) => {
+    g('dbThem_')(ss, 'CongTrinh', { id, tenKhach: ten, diaChi: 'Hưng Yên', trangThai: 'dang_lam', giaTri: tt ? tt.giaTri : null });
+    buoc.forEach(([b, trangThai, ngay, nguoi]) => g('dbThem_')(ss, 'Buoc', { id: id + ':' + b, congTrinh: id, buoc: b, trangThai, ngay, nguoi }));
+    ((tt && tt.thu) || []).forEach(x => g('dbThem_')(ss, 'ThanhToan', { congTrinh: id, soTien: x, ngay: '2026-12-01' }));
+  };
+  them('TK-26-031', 'Đồng Hải Phát', [['b01', 'Đã xong', '2026-11-20'], ['b02', 'Đã xong', '2026-11-22'], ['b03', 'Đã xong', '2026-11-29'], ['b04', 'Đã xong'], ['b05', 'Đã xong'], ['b06', 'Đang làm', '2026-12-07', 'Tuấn']], { giaTri: 78046340, thu: [30000000] });
+  them('TK-26-028', 'Cô Hằng, Phố Nối', [['b01', 'Đã xong'], ['b02', 'Đã xong'], ['b03', 'Đã xong'], ['b04', 'Chưa làm', '2026-12-04', 'Tuấn']], { giaTri: 20000000, thu: [11800000] });
+  them('TK-26-027', 'Chị Mai, Văn Lâm', [['b01', 'Đã xong'], ['b02', 'Đã xong'], ['b03', 'Đã xong'], ['b04', 'Đã xong'], ['b05', 'Đã xong'], ['b06', 'Đã xong'], ['b07', 'Sự cố', '2026-12-06', 'Hải, Hoàng']]);
+  them('TK-26-033', 'Nhà chị Lan, Văn Giang', [['b01', 'Đã xong'], ['b02', 'Chưa làm', '2026-12-08', 'Phú']]);
+  them('TK-26-020', 'Anh Sơn, Mỹ Hào', Array.from({ length: 11 }, (_, i) => ['b' + String(i + 1).padStart(2, '0'), 'Đã xong']), { giaTri: 9600000, thu: [9600000] });
+  g('v3CauHinhGhi_')(ss, 'soThuTu_26', '33', '');
+}
+
+module.exports = { moTruong, gieoMau, Spreadsheet, Sheet };

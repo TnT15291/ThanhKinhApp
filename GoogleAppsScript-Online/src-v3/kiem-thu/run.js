@@ -12,7 +12,7 @@ function nem(fn) { try { fn(); return null; } catch (e) { return e; } }
 function phan(ten, fn) { nhom = ten; const truoc = soLoi; fn(); console.log((soLoi === truoc ? '✓ ' : '✗ ') + ten); }
 
 const T = moTruong();
-const { DomChung, DomSoDo, DomBaoGia, DomTienDo, DomCongNo } = T.g('({ DomChung, DomSoDo, DomBaoGia, DomTienDo, DomCongNo })');
+const { DomChung, DomSoDo, DomBaoGia, DomTienDo, DomCongNo, DomCongTrinh } = T.g('({ DomChung, DomSoDo, DomBaoGia, DomTienDo, DomCongNo, DomCongTrinh })');
 
 // ---------- Đồng HP: dựng số đo V3 từ Bảng Chốt Báo Giá (74×9) ----------
 const BG = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../src-v2/loi/kiem-thu/du-lieu/bao-gia-dong-hp.json'), 'utf8')).rows;
@@ -291,6 +291,115 @@ phan('Api: vai trò và câu báo lỗi', () => {
   ok(D.cache.has('v3:nd'), 'danh sách người dùng được giữ trong bộ đệm');
   g('dbGhi_')(ss, 'NguoiDung', 'xem@gmail.com', { vaiTro: 'nhan_vien' }, {});
   ok(!D.cache.has('v3:nd'), 'sửa NguoiDung → bỏ bộ đệm');
+});
+
+// ======================= GĐ2 =======================
+phan('GĐ2 · Dán 6 dòng thông tin', () => {
+  const P = DomCongTrinh.phanTichThongTin;
+  const a = J(P('Khách hàng: Đồng Hải Phát\nĐịa chỉ thi công: Số 43, ngõ 548, Nguyễn Văn Cừ\nChủng loại kính: Kính 8.38 trà Thanh Đồng\nLoại Sập : Sập màu ghi bạc (sơn)\nNgày lắp đặt: \nLưu ý: T7 có hộp 40 × 40 sơn 3 đoạn'));
+  ok(a.giaTri.tenKhach === 'Đồng Hải Phát' && a.giaTri.diaChi === 'Số 43, ngõ 548, Nguyễn Văn Cừ' && a.giaTri.loaiKinh === 'Kính 8.38 trà Thanh Đồng' && a.giaTri.loaiSap === 'Sập màu ghi bạc (sơn)' && a.giaTri.luuY === 'T7 có hộp 40 × 40 sơn 3 đoạn' && !a.giaTri.ngayLap, '6 dòng có nhãn của file mẫu', a.giaTri);
+  const b = J(P('Khách hàng:\t\tĐồng Hải Phát\nĐịa chỉ thi công:\t\tSố 43\nNgày lắp đặt:\t\t12/12/2026'));
+  ok(b.giaTri.tenKhach === 'Đồng Hải Phát' && b.giaTri.diaChi === 'Số 43' && b.giaTri.ngayLap === '2026-12-12', 'hàng chép từ Sheets (có tab), ngày đổi sang yyyy-mm-dd', b.giaTri);
+  const c = J(P('Anh Tùng\n0912.345.678\nKiêu Kỵ, Gia Lâm\nCường lực 10 ly\n\nhttps://drive.google.com/drive/folders/abc'));
+  ok(c.giaTri.tenKhach === 'Anh Tùng' && c.giaTri.sdt === '0912345678' && c.giaTri.diaChi === 'Kiêu Kỵ, Gia Lâm' && c.giaTri.loaiKinh === 'Cường lực 10 ly' && /^https/.test(c.giaTri.linkDrive), 'tin Zalo không nhãn: theo thứ tự, nhận số điện thoại và link', c.giaTri);
+  const d = J(P('Khách: Chị Lan\nNgày lắp đặt: cuối tháng'));
+  ok(!d.giaTri.ngayLap && /cuối tháng/.test(d.giaTri.luuY) && d.canXem.length === 1, 'ngày không đọc được → chuyển vào Lưu ý và báo', d);
+  const e = J(P('SĐT: +84 969 595 923\nChị Mai'));
+  ok(e.giaTri.sdt === '0969595923' && e.giaTri.tenKhach === 'Chị Mai', '+84 → 0', e.giaTri);
+  const k = J(DomCongTrinh.kiemTra({ tenKhach: '  ', sdt: '123', ngayLap: '31/02/2026', linkDrive: 'drive.google.com' }));
+  ok(!k.ok && k.loi.tenKhach && k.loi.sdt && k.loi.ngayLap && k.loi.linkDrive, 'kiểm tra: thiếu tên, sđt sai, ngày sai, link sai', k.loi);
+  const k2 = J(DomCongTrinh.kiemTra({ tenKhach: ' Đồng  HP ', sdt: '0969 595 923', ngayDat: '7/12/2026', luuY: ' dòng 1\ndòng 2 ' }));
+  ok(k2.ok && k2.sach.tenKhach === 'Đồng HP' && k2.sach.sdt === '0969595923' && k2.sach.ngayDat === '2026-12-07' && k2.sach.luuY === 'dòng 1\ndòng 2', 'chuẩn hóa khoảng trắng, sđt, ngày; giữ xuống dòng ở Lưu ý', k2.sach);
+});
+
+const gieo = require('./gia-lap').gieoMau;
+
+phan('GĐ2 · Dòng của màn Công trình: giai đoạn, quá hạn, nợ, lọc', () => {
+  const D = moTruong(); gieo(D);
+  D.env.email = 'nv@gmail.com';
+  const kd = J(D.g('api')('khoiDong', '')).data;
+  const ds = J(DomCongTrinh.dsDong({ congTrinh: kd.congTrinh, buoc: kd.buoc, thanhToan: kd.thanhToan, dsBuoc: kd.danhMuc.buoc }, '2026-12-07'));
+  const d = id => ds.find(x => x.id === id);
+  ok(ds.length === 5 && kd.danhMuc.buoc.length === 11 && kd.danhMuc.tho.length === 5, 'khởi động: 5 công trình, 11 bước, 5 thợ');
+  ok(d('TK-26-031').hienTai === 6 && d('TK-26-031').giaiDoan === 3 && d('TK-26-031').conNo === 48046340 && d('TK-26-031').nguoiBuoc === 'Tuấn', 'Đồng HP: B6, cột "Giao & thi công", nợ 48.046.340', d('TK-26-031'));
+  ok(d('TK-26-028').quaHan === 3 && d('TK-26-028').giaiDoan === 2 && d('TK-26-028').cham[3] === 'qua_han', 'Cô Hằng: B4 quá 3 ngày (hẹn 04/12)', d('TK-26-028'));
+  ok(d('TK-26-027').suCo && d('TK-26-027').cham[6] === 'su_co', 'Chị Mai: sự cố ở B7');
+  ok(d('TK-26-033').giaiDoan === 0 && d('TK-26-033').conNo === null && d('TK-26-033').quaHan === 0, 'Chị Lan: chưa chốt giá → nợ null; hẹn mai thì chưa quá hạn');
+  ok(d('TK-26-020').xongHet && d('TK-26-020').giaiDoan === 5 && d('TK-26-020').conNo === 0, 'Anh Sơn: xong hết, đã tất toán');
+  const L = (chip, q, tho) => J(DomCongTrinh.loc(ds, chip, q || '', tho)).map(x => x.id).sort().join();
+  ok(L('tat_ca') === 'TK-26-027,TK-26-028,TK-26-031,TK-26-033', 'Tất cả: không gồm công trình đã xong hết', L('tat_ca'));
+  ok(L('da_xong') === 'TK-26-020', 'Đã xong');
+  ok(L('cua_toi', '', 'Tuấn') === 'TK-26-028,TK-26-031' && L('cua_toi', '', '') === '', 'Của tôi (Tuấn); chưa có tên thợ thì rỗng');
+  ok(L('con_no') === 'TK-26-028,TK-26-031' && L('su_co') === 'TK-26-027,TK-26-028', 'Còn nợ; Sự cố/quá hạn');
+  ok(L('tat_ca', 'hang pho noi') === 'TK-26-028' && L('tat_ca', '031') === 'TK-26-031' && L('tat_ca', 'van') === 'TK-26-027,TK-26-033', 'lọc chữ không dấu, theo mã, nhiều từ');
+  ok(J(DomCongTrinh.timNhanh(ds, 'tk-26-02', 3)).map(x => x.id).join() === 'TK-26-020,TK-26-027,TK-26-028', 'Ctrl K: tìm cả công trình đã xong, khớp mã trước');
+});
+
+phan('GĐ2 · Khởi động: batchGet một lần, bộ đệm theo phiên, đổi khi có ghi', () => {
+  const D = moTruong(); gieo(D);
+  D.env.email = 'nv@gmail.com';
+  const goi = (lenh, p) => J(D.g('api')(lenh, p ? JSON.stringify(p) : ''));
+  D.env.soBatchGet = 0;
+  const a = goi('khoiDong');
+  ok(a.ok && D.env.soBatchGet === 1, 'lần đầu: 1 lần batchGet cho 4 bảng', D.env.soBatchGet);
+  const b = goi('khoiDong');
+  ok(b.data.phien === a.data.phien && D.env.soBatchGet === 1 && b.data.congTrinh.length === 5, 'lần hai: lấy từ bộ đệm, không đọc sheet');
+  ok(goi('khoiDong', { phien: a.data.phien }).data.khongDoi === true, 'trình duyệt đã có phiên này → chỉ trả khongDoi');
+  ok(!('taoBoi' in a.data.congTrinh[0]) && !('_hang' in a.data.congTrinh[0]) && !('taoLuc' in a.data.buoc[0]), 'bớt cột không cần cho danh sách');
+  const t = goi('taoCongTrinh', { thongTin: { tenKhach: 'Anh Tùng, Kiêu Kỵ' } });
+  const c = goi('khoiDong', { phien: a.data.phien });
+  ok(t.ok && !c.data.khongDoi && c.data.phien !== a.data.phien && c.data.congTrinh.length === 6 && D.env.soBatchGet === 2, 'có người tạo công trình → phiên đổi → máy khác tải lại thấy công trình mới', c.data.congTrinh.length);
+  // Bộ đệm lớn: 400 công trình × ghi chú dài vẫn chia mảnh được
+  for (let i = 0; i < 400; i++) D.g('dbThem_')(D.ss, 'CongTrinh', { id: 'TK-25-' + String(i).padStart(3, '0'), tenKhach: 'Khách ' + i, luuY: 'x'.repeat(400), trangThai: 'dang_lam' });
+  const big = goi('khoiDong'), soManh = Number(D.cache.get('v3:ds:' + big.data.phien));
+  ok(big.ok && big.data.congTrinh.length === 406 && soManh >= 2, '406 công trình: bộ đệm chia ' + soManh + ' mảnh < 100KB', soManh);
+  const lai = goi('khoiDong');
+  ok(lai.data.congTrinh.length === 406 && D.env.soBatchGet === 3, 'đọc lại từ các mảnh');
+  const K2 = moTruong({ sheetsApi: false }); gieo(K2); K2.env.email = 'nv@gmail.com';
+  ok(J(K2.g('api')('khoiDong', '')).data.congTrinh.length === 5, 'không có dịch vụ Sheets: đọc bằng SpreadsheetApp, cùng kết quả');
+});
+
+phan('GĐ2 · Tạo, sửa (xung đột), xóa + khôi phục, quyền', () => {
+  const D = moTruong(); gieo(D);
+  const goi = (email, lenh, p) => { D.env.email = email; return J(D.g('api')(lenh, p ? JSON.stringify(p) : '')); };
+  const t = goi('nv@gmail.com', 'taoCongTrinh', { thongTin: { tenKhach: 'Anh Khoa', sdt: '0912 345 678', diaChi: 'Ecopark', ngayDat: '7/12/2026' }, henDo: '2026-12-09', nguoiDo: 'Phú' });
+  ok(t.ok && t.data.id === 'TK-26-034' && t.data.congTrinh.sdt === '0912345678' && t.data.congTrinh.ngayDat === '2026-12-07', 'mã kế tiếp TK-26-034, chuẩn hóa sđt và ngày', t);
+  ok(t.data.buoc.length === 2 && t.data.buoc[0].trangThai === 'Đã xong' && t.data.buoc[0].nguoi === 'Tuấn' && t.data.buoc[1].ngay === '2026-12-09' && t.data.buoc[1].nguoi === 'Phú' && t.data.congTrinh.buocHienTai === 2, 'hẹn đo: B1 xong (người tạo), B2 ghi ngày hẹn + người đo, bước hiện tại 2', t.data.buoc);
+  ok(J(D.g('dbTim_')(D.ss, 'SoDo', 'TK-26-034')).json.tang.length === 0, 'tạo sẵn số đo rỗng');
+  const ct1 = goi('xem@gmail.com', 'chiTiet', { id: 'TK-26-034' });
+  ok(ct1.ok && ct1.data.congTrinh.tenKhach === 'Anh Khoa' && ct1.data.buoc.length === 2 && ct1.data.soDo.tongTam === 0, 'chi tiết: người quyền Xem đọc được');
+  ok(goi('xem@gmail.com', 'chiTiet', { id: 'TK-99-999' }).data.khongThay, 'mã không có → khongThay');
+  ok(/cần quyền Nhân viên/.test(goi('xem@gmail.com', 'taoCongTrinh', { thongTin: { tenKhach: 'X' } }).error), 'quyền Xem không tạo được');
+  ok(/chưa được cấp quyền/.test(goi('la@gmail.com', 'khoiDong').error), 'người lạ không tải được danh sách');
+  const sai = goi('nv@gmail.com', 'taoCongTrinh', { thongTin: { tenKhach: '', sdt: '12' } });
+  ok(!sai.ok && sai.ma === 'DU_LIEU' && sai.chiTiet.tenKhach && sai.chiTiet.sdt, 'dữ liệu sai: trả lỗi từng ô', sai);
+  // Hai người cùng mở bản version 1
+  const v1 = ct1.data.congTrinh;
+  const a = goi('chu@gmail.com', 'suaCongTrinh', { id: v1.id, thayDoi: { diaChi: 'Ecopark, Văn Giang' }, version: v1.version, goc: { diaChi: v1.diaChi } });
+  const b = goi('nv@gmail.com', 'suaCongTrinh', { id: v1.id, thayDoi: { luuY: 'Cầu thang xoắn' }, version: v1.version, goc: { luuY: '' } });
+  ok(a.ok && b.ok && b.data.gop && b.data.banGhi.diaChi === 'Ecopark, Văn Giang' && b.data.banGhi.luuY === 'Cầu thang xoắn', 'sửa khác ô: gộp');
+  const c = goi('nv@gmail.com', 'suaCongTrinh', { id: v1.id, thayDoi: { diaChi: 'Ecopark' }, version: v1.version, goc: { diaChi: v1.diaChi } });
+  ok(!c.ok && c.ma === 'XUNG_DOT' && c.chiTiet[0].truong === 'diaChi' && c.banGhi.diaChi === 'Ecopark, Văn Giang', 'sửa cùng ô: xung đột, trả bản mới');
+  ok(/không phải ngày|Ngày không hợp lệ/.test(goi('nv@gmail.com', 'suaCongTrinh', { id: v1.id, thayDoi: { ngayLap: '40/40/2026' }, version: b.data.banGhi.version }).error), 'sửa ngày sai bị chặn');
+  ok(goi('nv@gmail.com', 'suaCongTrinh', { id: v1.id, thayDoi: { version: 1, trangThai: 'xong' }, version: b.data.banGhi.version }).error === 'Không có gì để lưu.', 'không cho sửa cột ngoài danh sách thông tin qua lệnh này');
+  const x = goi('nv@gmail.com', 'xoaCongTrinh', { id: v1.id, version: b.data.banGhi.version, trangThaiCu: 'dang_lam' });
+  ok(x.ok && goi('nv@gmail.com', 'chiTiet', { id: v1.id }).data.daXoa && !goi('nv@gmail.com', 'khoiDong').data.congTrinh.some(z => z.id === v1.id), 'xóa: ẩn khỏi danh sách, chi tiết báo đã xóa');
+  const k = goi('nv@gmail.com', 'khoiPhucCongTrinh', { id: v1.id, version: x.data.banGhi.version, trangThai: 'dang_lam' });
+  ok(k.ok && goi('nv@gmail.com', 'khoiDong').data.congTrinh.some(z => z.id === v1.id), 'Hoàn tác xóa: hiện lại');
+  const nk = J(D.g('dbDocBang_')(D.ss, 'NhatKy')).filter(r => r.banGhi === v1.id && r.bang === 'CongTrinh').map(r => r.hanhDong + ':' + r.boi);
+  ok(nk.join() === 'them:nv@gmail.com,sua:chu@gmail.com,sua:nv@gmail.com,xoa:nv@gmail.com,sua:nv@gmail.com', 'nhật ký đủ từng thao tác và người làm', nk);
+});
+
+phan('GĐ2 · Trang web: doGet, đường dẫn, chặn người chưa có quyền', () => {
+  const D = moTruong(); gieo(D);
+  let tpl = null;
+  D.ctx.HtmlService = { createTemplateFromFile: n => (tpl = { ten: n, evaluate() { return { setTitle() { return this; }, addMetaTag() { return this; } }; } }), createHtmlOutputFromFile: () => ({ getContent: () => '' }) };
+  const boot = (email, q) => { D.env.email = email; D.g('doGet')({ parameter: q || {} }); return { ten: tpl.ten, boot: JSON.parse(tpl.boot) }; };
+  const a = boot('nv@gmail.com', { ct: 'TK-26-031', tab: 'tong-quan' });
+  ok(a.ten === 'Index' && a.boot.nguoiDung.vaiTro === 'nhan_vien' && a.boot.nguoiDung.tenTho === 'Tuấn' && a.boot.duongDan.ct === 'TK-26-031' && /GIA_LAP/.test(a.boot.url), '?ct= đi vào boot', a.boot);
+  ok(boot('la@gmail.com').boot.nguoiDung === null, 'người lạ: nguoiDung null → trang báo chưa có quyền');
+  ok(boot('nv@gmail.com', { ct: '<script>x' }).boot.duongDan.ct === 'scriptx', 'tham số bị lọc ký tự lạ');
+  ok(boot('nv@gmail.com', { trang: 'kiem-tra' }).ten === 'KiemTra', '?trang=kiem-tra mở trang Kiểm tra nền tảng');
 });
 
 console.log('\n' + (soLoi ? '✗ ' + soLoi + ' lỗi, ' : '✓ 0 lỗi, ') + soDat + ' phép kiểm đạt.');
