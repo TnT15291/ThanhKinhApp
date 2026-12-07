@@ -8,9 +8,9 @@ Cách tách và các ID của V2: xem [TACH-BAN-V2.md](TACH-BAN-V2.md).
 
 | Thư mục | Là gì | Đưa lên Google thế nào |
 |---|---|---|
-| [bang-tong-hop/](bang-tong-hop/) | Script của **Bảng Tổng Hợp V2** + Web App V2 (có mục **Số đo kính** gọi TKLoi: `WebSoDo.gs`) | `clasp push` **trong thư mục này** (Script ID `1P_KhSR…`) |
-| [loi/](loi/) | **Thư viện TKLoi** (Cách A, 06-12): lõi thêm/xóa hàng 5 sheet, lệnh menu, lệnh điện thoại. Dùng chung cho mọi file khách và Web App V2 | `clasp push` trong thư mục này (Script ID `1wbu390…`, xem `.clasp.json.example`). Sửa xong chạy kiểm thử so sánh trước khi push |
-| [file-mau/](file-mau/) | Script của **File Mẫu** (mỗi file khách sao từ nó): `Mã` + `DieuKhienDienThoai_BoSung` = **vỏ mỏng gọi TKLoi**; `NangCapCongThuc`, `VatTu` chạy trong file | `clasp push` trong thư mục này ("File Mẫu TEST – V2", Script ID `1wPTrDs…`, xem `.clasp.json.example`) |
+| [bang-tong-hop/](bang-tong-hop/) | Script của **Bảng Tổng Hợp V2** + Web App V2 (có mục **Số đo kính** `WebSoDo.gs` và **Vật tư** `WebVatTu.gs`, đều gọi TKLoi) | `clasp push` **trong thư mục này** (Script ID `1P_KhSR…`) |
+| [loi/](loi/) | **Thư viện TKLoi** (Cách A, 06-12; bản 07-12): lõi thêm/xóa hàng 5 sheet, lệnh menu, lệnh điện thoại, bộ tính vật tư `VatTu.gs` (từ 07-12). Dùng chung cho mọi file khách và Web App V2 | `clasp push` trong thư mục này (Script ID `1wbu390…`, xem `.clasp.json.example`). Sửa xong chạy kiểm thử so sánh trước khi push |
+| [file-mau/](file-mau/) | Script của **File Mẫu** (mỗi file khách sao từ nó): `Mã` + `DieuKhienDienThoai_BoSung` + `VatTu` = **vỏ mỏng gọi TKLoi** (`VatTu` chỉ còn lệnh menu gọi `TKLoi.tinhVatTu`, từ 07-12); `NangCapCongThuc` chạy trong file | `clasp push` trong thư mục này ("File Mẫu TEST – V2", Script ID `1wPTrDs…`, xem `.clasp.json.example`) |
 | [tai-lieu/1-yeu-cau/](tai-lieu/1-yeu-cau/) | Yêu cầu của chủ: `docs.txt` (checklist 28 mục), `Checklist_NghiemThu…xlsx` (107 YC, kịch bản E2E), phụ lục nghiệm thu | Không đưa lên |
 | [tai-lieu/2-vat-tu/](tai-lieu/2-vat-tu/) | Tính vật tư / cắt sập: đặc tả MS-1.1, bản bàn giao kỹ thuật, code MS-1.1 gốc (ChatGPT), file V3 xlsx | Không đưa lên |
 | [tai-lieu/3-file-mau-xlsx/](tai-lieu/3-file-mau-xlsx/) | File Mẫu mới nhất (Bản chuẩn 06-12, BOT Bản gốc: hàng 8 đã tách ô) và công trình thật Đồng HP để đối chiếu | Không đưa lên |
@@ -25,7 +25,7 @@ Dùng chung với bản thật (để nguyên chỗ cũ):
 1. **Mỗi dự án Apps Script là một thư mục riêng.** `clasp push` đẩy tất cả file `.gs/.html` trong thư mục lên dự án. Chạy ở `src-v2/` (thư mục cha) hay để lẫn code File Mẫu vào `bang-tong-hop/` sẽ đẩy nhầm `onOpen`/menu của File Mẫu lên Bảng Tổng Hợp.
 2. **Tên file giữ đúng tên trên Apps Script** (`Mã.gs`, `4QuanLyKhachHangMoRong.gs`), để `clasp push` không đổi tên hay xóa file trên mạng.
 3. **Trước khi push:** `clasp clone` V2 vào thư mục tạm rồi so với thư mục này. Có thể có người sửa thẳng trên trình chỉnh sửa Apps Script.
-4. **Tài liệu không chứa code chạy.** Code MS-1.1 gốc trong `tai-lieu/2-vat-tu/` chỉ để tham khảo; bản dùng là `file-mau/VatTu.gs`.
+4. **Tài liệu không chứa code chạy.** Code MS-1.1 gốc trong `tai-lieu/2-vat-tu/` chỉ để tham khảo; bản dùng là `loi/VatTu.gs` (thư viện TKLoi, dùng chung cho menu, điện thoại và Web).
 5. Chức năng thử trên V2 đạt → chép sang `../src/` (bản thật), ghi vào nhật ký trong TACH-BAN-V2.md.
 
 ## Thư viện TKLoi (Cách A)
@@ -60,3 +60,11 @@ Trong trang chi tiết khách (Web App V2), mục **Số đo kính** → *Mở b
 - Mỗi lần sửa ghi vào nhật ký web (tên file + nội dung), rồi đồng bộ lại dòng của khách trên Bảng Tổng Hợp.
 - File khách **chưa có vỏ TKLoi** (tạo trước Cách A, vd TEST01–07): xem và sửa số đo bình thường. Thêm hàng lấy công thức từ hàng cùng nhóm nên vẫn đúng; riêng nhóm đang trống thì web không đọc được bộ nhớ mẫu cũ (nằm ở Document Properties của file). Script cũ trong file đó không dùng khóa theo file, nên đừng vừa bấm menu trong file vừa thêm/xóa trên web. **Nên thử trên file tạo từ File Mẫu TEST – V2 sau Cách A.**
 - Tài khoản chạy Web App phải có **quyền Sửa thư viện TKLoi** (chế độ phát triển).
+
+## Vật tư trên Web App V2 (07-12)
+
+Trang chi tiết khách → mục **Vật tư** (`WebVatTu.gs`). Nút *Tính vật tư* chạy đúng bộ tính của menu Sheet và tab điện thoại (`TKLoi.tinhVatTu`, ở `loi/VatTu.gs`).
+
+- Bộ tính chỉ **đọc** "Bảng Chốt Báo Giá Khách Hàng" và ghi 3 sheet: Kiểm Tra Vật Tư, Đơn Đặt Vật Tư, Cắt Sập. Không đụng 5 sheet đồng bộ.
+- **Xem** (mọi vai trò): kết quả lần tính gần nhất lưu trong file khách (`TKLoi.docVatTu`), không tính lại.
+- **Tính / lưu xác nhận** (Nhân viên trở lên): chạy trong khóa của file khách (`TKLoi.khoaFile`). Lựa chọn trên web ghi vào cột Xác nhận của sheet Kiểm Tra Vật Tư như điền tay; giá trị lúc mở lệch với sheet thì báo *xung đột*, không ghi.
