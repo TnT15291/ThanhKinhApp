@@ -1,0 +1,127 @@
+# Thành Kính V3 – Cấu trúc dữ liệu trung tâm
+
+File "Thành Kính – Dữ liệu V3" có 11 sheet, mỗi sheet là một bảng. Xem lý do chọn cách lưu này ở [KE-HOACH.md](KE-HOACH.md) mục 3.
+
+Quy ước:
+- Hàng 1 là tên cột, viết không dấu. App tìm cột theo tên, không theo vị trí, nên chèn thêm cột không làm hỏng gì.
+- Mọi bảng có `id`, `version` (tăng 1 mỗi lần ghi), `taoLuc`, `taoBoi`, `capNhatLuc`, `capNhatBoi` (email).
+- Ngày lưu dạng `yyyy-mm-dd`, giờ dạng ISO. Tiền là số nguyên đồng. Ô trống nghĩa là "chưa xác định", khác với 0 (YC-073).
+- Không xóa dòng. Bản ghi bị xóa có `trangThai = "da_xoa"` và khôi phục được.
+
+## CongTrinh – một dòng mỗi công trình
+
+| Cột | Ví dụ | Ghi chú |
+|---|---|---|
+| `id` | `TK-26-031` | Năm + số thứ tự, cấp dưới khóa. Cùng một khách có thể có nhiều công trình (YC-001) |
+| `tenKhach`, `sdt` | Đồng Hải Phát, 09… | `sdt` lưu dạng chữ để giữ số 0 đầu |
+| `diaChi` | Số 43, ngõ 548, Nguyễn Văn Cừ | |
+| `loaiKinh` | Kính 8.38 trà Thanh Đồng | Gợi ý lấy từ DanhMuc, gõ tự do được |
+| `loaiSap`, `mauSonNgoai` | Màu ghi / Trắng / … | Thay cho ô C8/D8/G8 |
+| `ngayDat`, `ngayLap` | | YC-003 |
+| `luuY` | T7 có hộp 40×40 sơn 3 đoạn | Nhiều dòng |
+| `linkDrive` | | Thư mục ảnh/video (cũ là N11) |
+| `thuMucHoSo` | Drive folder id | Do app tạo, chứa file xuất |
+| `trangThai` | `dang_lam` / `xong` / `luu_tru` / `da_xoa` | |
+| `giaTri` | 78046340 | Lấy từ báo giá **đã chốt** mới nhất; trống nếu chưa chốt |
+| `suCo` | TRUE/FALSE | Tính lại mỗi lần ghi Buoc, để lọc nhanh |
+| `buocHienTai` | 6 | Tính lại mỗi lần ghi Buoc |
+| `nguon`, `fileCuId` | `v23` + id file khách cũ | Chỉ có ở công trình được chuyển sang (GĐ9) |
+
+## SoDo – một dòng mỗi công trình
+
+| Cột | Ghi chú |
+|---|---|
+| `id` | = id công trình |
+| `json` (+ `json2` nếu dài) | Xem cấu trúc bên dưới |
+| `tongTam`, `tongM2`, `soTang` | Tính sẵn để danh sách hiện nhanh |
+
+```json
+{
+  "tang": [
+    { "id": "t1", "ten": "T1", "kieuLap": "lot_khung", "truRong": 15, "truCao": 15, "loaiKinh": null,
+      "tam": [
+        { "id": "a7k2", "kyHieu": "T1", "rong": 1284, "cao": 1823, "sl": 1, "ghiChuNM": "",
+          "truRong": null, "truCao": null }
+      ] },
+    { "id": "pb", "ten": "Phủ bì", "kieuLap": "phu_bi", "truRong": 0, "truCao": 0, "tam": [ … ] }
+  ],
+  "phuKien": [ { "id": "p1", "ten": "V inox cây 3m", "donVi": "cây", "sl": 14 } ],
+  "nghiemThu": { "a7k2": { "rong": 1284, "cao": 1823, "sl": 1 } }
+}
+```
+
+- Thứ tự in theo thứ tự mảng; `id` của tầng và tấm không đổi khi sắp xếp (YC-026).
+- `truRong`/`truCao` của tấm để `null` thì lấy theo tầng; tầng để `null` thì lấy mặc định trong Cài đặt (15/15).
+- Kích thước nhà máy = `rong − trừ`, `cao − trừ`, chỉ tính khi đủ hai chiều > 0 (YC-019). Đơn giá **không** nằm ở đây mà ở chứng từ báo giá, để sửa báo giá không đụng số đo (YC-017, 045).
+
+## Buoc – một dòng mỗi (công trình, bước)
+
+| Cột | Ghi chú |
+|---|---|
+| `id` | `TK-26-031:b06` |
+| `congTrinh`, `buoc` | `buoc` là id trong DanhMuc (`b01`…). Thêm bước mới không phải dời cột như Sheets |
+| `ngay`, `nguoi`, `trangThai`, `ghiChu` | 4 trong 5 trường cũ. Trường thứ năm, "Tiền liên quan", chuyển sang ThanhToan |
+
+## ThanhToan – phiếu thu
+
+`id`, `congTrinh`, `ngay`, `soTien`, `buoc` (không bắt buộc), `hinhThuc` (tiền mặt/chuyển khoản), `nguoiThu`, `ghiChu`.
+
+Đã thu = tổng `soTien`. Còn nợ = `giaTri − đã thu`. Chưa có `giaTri` thì còn nợ là "Chưa xác định".
+
+## ChiPhi – giá vốn
+
+`id`, `congTrinh`, `loai` (`kinh_nhap` / `vat_tu` / `nhan_cong` / `khac`), `ngay`, `soTien`, `nhaCungCap`, `ghiChu`, `tuDong`.
+
+Khi `tuDong = TRUE`, dòng này do đơn Đặt kính hoặc Vật tư sinh ra và tự cập nhật theo đơn.
+
+## ChungTu – báo giá, đặt kính, bảng kê, biên bản đã chốt
+
+| Cột | Ghi chú |
+|---|---|
+| `id` | `TK-26-031:bao_gia:v2` |
+| `congTrinh`, `loai`, `phienBan` | |
+| `dieuChinh` (JSON) | Đơn giá, ghi đè theo tầng/tấm, giá phụ kiện, chiết khấu, VAT, chữ thêm trên bản in (YC-050). Bản nháp cũng lưu ở đây với `phienBan = 0` |
+| `anhChup` (JSON) | Toàn bộ số liệu lúc chốt, để in lại y nguyên (YC-056) và so khác biệt |
+| `tong`, `pdfId`, `chotLuc`, `chotBoi`, `daGui` | |
+
+## VatTu – kết quả bộ tính vật tư
+
+`id` (= công trình), `ketQua` (JSON tóm tắt như `TKVT_KET_QUA` hiện tại), `xacNhan` (JSON), `donVatTu` (JSON: các dòng đã sửa tay, giữ lại khi tính lại), `tinhLuc`.
+
+## DanhMuc
+
+`loai` (`buoc` / `loai_kinh` / `loai_sap` / `mau_son` / `phu_kien` / `nha_cung_cap` / `tho`), `ma`, `ten`, `thuTu`, `giaMacDinh`, `thuTien` (bước thu tiền), `an`.
+
+Ví dụ bước: `b01` … `b11`, đúng 11 bước của file mẫu: Nhận đơn từ KH, hẹn ngày đi đo · Đi đo và lấy số liệu · Làm báo giá và nhận cọc · Đặt kính nhà máy, hẹn ngày giao, báo thợ TC · Đặt vật tư, báo thợ xuống hàng · Nhận giao hàng, thanh toán/ứng lần 2 · Thi công và báo sự cố · Hoàn thiện và làm biên bản bàn giao · Nhận thanh toán (hẹn ngày tất toán) · Nhắc khách ngày tất toán · Nhận tiền tất toán.
+
+Trạng thái bước giữ nguyên danh sách: Chưa làm, Đang làm, Đang chờ, Đã xong, Sự cố, Đã hủy.
+
+## NguoiDung
+
+`email` (viết thường), `vaiTro` (`xem` / `nhan_vien` / `quan_tri` / `tho`), `tenTho` (thay `TH_WEB_USER_WORKER`), `an`.
+
+## NhatKy
+
+`luc`, `boi`, `bang`, `banGhi`, `hanhDong`, `truoc` (JSON), `sau` (JSON), `ghiChu`. Mỗi lần ghi tạo đúng 1 dòng.
+
+Dùng cho Hồ sơ & lịch sử, khôi phục phiên bản, và mục "Vừa thay đổi" trên Hôm nay. Mỗi năm chuyển nhật ký cũ sang file lưu trữ.
+
+## CauHinh
+
+Khóa–giá trị:
+- `soThuTu_26`: bộ đếm mã công trình.
+- `congTy`: tên, địa chỉ, điện thoại trên bản in.
+- `telegram`: như `TH_WEB_TELEGRAM`, token che khi gửi xuống trình duyệt.
+- `mauInId`, `thuMucHoSoId`, `thuMucSaoLuuId`.
+- `truMacDinh`: `{rong:15, cao:15}`.
+
+## Ước lượng dung lượng
+
+200 công trình/năm:
+- CongTrinh 200 dòng.
+- Buoc 2.200 dòng.
+- ThanhToan khoảng 600 dòng.
+- NhatKy khoảng 20.000 dòng.
+- SoDo 200 ô JSON, mỗi ô khoảng 5–10 KB.
+
+Tổng còn rất xa giới hạn 10 triệu ô của Google Sheets. Màn danh sách chỉ đọc khoảng 3.000 dòng.

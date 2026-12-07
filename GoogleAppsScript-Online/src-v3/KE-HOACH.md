@@ -1,0 +1,244 @@
+# Thành Kính V3 – Kế hoạch (hướng A: dữ liệu trung tâm trên Google)
+
+Ngày lập: 07/12/2026. Bản thiết kế giao diện (bấm thử được): https://claude.ai/artifact/FAi22DfAWZhf8Evv39TDhE
+Cấu trúc dữ liệu: [DU-LIEU.md](DU-LIEU.md).
+
+## 1. Một câu tóm tắt
+
+Vẫn chạy trên Google (Sheets + Apps Script), nhưng **dữ liệu nằm ở một file trung tâm** chứ không rải ở ~170 file khách.
+File khách và 5 biểu mẫu trở thành **bản in xuất ra một chiều**, tính từ dữ liệu.
+Giao diện được làm lại từ đầu, lấy **việc cần làm** và **từng công trình** làm trung tâm.
+
+Hướng B (app riêng, Firebase) để sau. V3 cố ý chọn cấu trúc dữ liệu (công trình → tầng → tấm, bước, phiếu thu) giống B, để sau này chuyển chỉ là đổi chỗ lưu.
+
+## 2. So với bản hiện tại (V2.3 + Web V2)
+
+| | Bản hiện tại | V3 |
+|---|---|---|
+| Dữ liệu gốc | Mỗi khách 1 file Sheets (Bảng Số Liệu Gốc + 5 sheet) | 1 file "Thành Kính – Dữ liệu V3", mỗi loại dữ liệu 1 bảng |
+| Bảng Tổng Hợp | Chép từ file khách sang bằng Quét/Đồng bộ, trigger 5 phút | **Bỏ.** App đọc thẳng dữ liệu trung tâm, không cần đồng bộ |
+| 5 biểu mẫu | 5 sheet liên kết bằng công thức, thêm/xóa hàng phải đồng bộ 5 sheet | Tính từ số đo khi in. Không còn "đồng bộ 5 sheet" |
+| Trừ hao | Theo vị trí hàng (vùng T1–T7 trừ 15, Tr không trừ) | Theo **kiểu lắp của tầng**, sửa được từng tấm |
+| Phụ kiện | Gõ chữ vào cột Rộng, dễ lỗi `#VALUE!`, cộng nhầm SL | Danh sách riêng, không bao giờ cộng vào số tấm/m² |
+| Sửa báo giá độc lập | Sửa tay trên sheet, dễ lệch | Lớp điều chỉnh riêng + **phiên bản chốt** + báo khác biệt |
+| Tiền | "Tiền liên quan" ghi vào ô của bước | **Phiếu thu** (ngày, số tiền, gắn bước), chi phí, giá vốn |
+| Script | 2 dự án + 1 bản script trong mỗi file khách + thư viện TKLoi | **1 dự án** duy nhất |
+| Giới hạn | ~170 khách (danh sách 9KB) | Hàng chục nghìn dòng; lưu trữ theo năm |
+| Giao diện | Tab Tổng quan (số liệu), danh sách, tấm trượt chi tiết | Hôm nay (việc) · Công trình (bảng tiến độ) · trang công trình có tab · Lịch · Thu chi · Cài đặt |
+| Điện thoại | Tab "Thao tác điện thoại" tích ô B6 + web | Web điện thoại có màn riêng cho hiện trường: việc, xong/dời/sự cố, nhập số đo, ghi thu |
+
+**Bỏ hẳn trong V3:** Quét khách mới, Đồng bộ toàn bộ, trigger 5 phút, điều khiển điện thoại, Note File ID, registry, thêm/bớt cột bước, bộ thêm/xóa hàng 5 sheet (TKLoi), NangCapCongThuc, script trong file khách.
+
+**Mang sang V3 (viết lại cho dữ liệu mới, giữ cách làm đã kiểm chứng):**
+- Phân quyền viewer/staff/admin, nhật ký, kiểm tra xung đột từng ô.
+- Gửi Telegram (XuatFileServer: nhóm, nhóm mặc định theo biểu mẫu, PDF, ảnh từng trang bằng pdf.js).
+- Bộ tính vật tư và cắt sập (`loi/VatTu.gs`).
+- Bộ lọc công việc: Đã/Đang/Sắp thực hiện, quá hạn, "Việc của tôi".
+- Bộ dữ liệu thử Đồng HP.
+
+## 3. Kiến trúc
+
+```
+Thành Kính – Dữ liệu V3 (Google Sheets)        Thành Kính – Mẫu in V3 (Google Sheets)
+  bảng CongTrinh, SoDo, Buoc, ThanhToan,          sheet BaoGia, NhaMay, BangKe, BienBan,
+  ChiPhi, ChungTu, VatTu, DanhMuc,                VatTu, CatSap (định dạng như file mẫu cũ)
+  NguoiDung, NhatKy, CauHinh                               │ chép → điền số → xuất PDF/Excel
+        ▲  ▲                                                ▼
+        │  └─ Apps Script "Thành Kính V3" (gắn vào file Dữ liệu) ── Thư mục "Hồ sơ V3/<mã CT>/"
+        │       Db · Domain · Api · InAn · VatTu · Telegram · SaoLuu       (PDF, xlsx, bản Sheets)
+        │
+   Web App V3 (HtmlService) ── máy tính + điện thoại
+```
+
+### 3.1 Lưu dữ liệu
+- **Một bảng = một sheet.** Hàng 1 là tên cột (tiếng Việt không dấu). Mỗi bản ghi có `id`, `version`, `capNhatLuc`, `capNhatBoi`.
+- **Số đo của một công trình nằm trong một ô JSON** của bảng `SoDo`, gồm tầng, tấm và phụ kiện. Một lần lưu chỉ ghi 1 dòng, không xé lẻ. Một ô chứa được 50.000 ký tự, đủ cho khoảng 600 tấm. Quá 45.000 ký tự thì chia sang cột `json2`.
+- Bảng nhỏ, đọc nhiều (`CongTrinh`, `Buoc`, `ThanhToan`) để dạng hàng/cột đọc được bằng mắt. Mở file Dữ liệu vẫn xem, lọc, xuất được.
+- Mã công trình: `TK-26-031` (năm + số thứ tự, cấp dưới khóa). Mỗi tấm có `id` ngắn, cố định, không đổi khi sắp xếp (YC-026).
+
+### 3.2 Đọc nhanh
+- Màn Hôm nay và Công trình chỉ cần `CongTrinh` + `Buoc` + `ThanhToan`. Server đọc 3 bảng trong **1 lần gọi** `Sheets.Spreadsheets.Values.batchGet`.
+- Kết quả được giữ trong `CacheService`: chia nhiều khóa, mỗi khóa dưới 100KB, bỏ ngay khi có lần ghi.
+- Trình duyệt giữ bản gần nhất trong `localStorage` (cách đang làm ở V2) nên mở app là có dữ liệu ngay.
+- Số đo, báo giá, chứng từ chỉ tải khi mở một công trình.
+- Mục tiêu: mở app dưới 1 giây khi đã có bản lưu, dưới 3 giây khi chưa có; lưu một thay đổi dưới 1,5 giây.
+
+### 3.3 Ghi an toàn
+- Mọi lần ghi đi qua `Db.ghi_(bang, id, thayDoi, versionCu)`:
+  1. Giữ `LockService.getScriptLock()`. Lần ghi ngắn nên chỉ giữ vài trăm ms.
+  2. Đọc lại dòng, so `version`. Nếu khác thì so **từng trường đã sửa** như V2: trùng trường thì báo xung đột, khác trường thì gộp.
+  3. Ghi, tăng `version`, thêm 1 dòng `NhatKy` (trước/sau).
+- Không còn khóa theo file khách hay khóa Bảng Tổng Hợp. Hai người sửa hai công trình không chờ nhau quá vài trăm ms.
+
+### 3.4 Quyền và tài khoản (cần thử ở GĐ0)
+- Web App chạy **dưới quyền người truy cập** (giống bây giờ). Chạy dưới quyền chủ file thì với tài khoản Gmail thường, `Session.getActiveUser()` trả về rỗng, nên app không biết ai đang dùng.
+- Hệ quả: nhân viên cần quyền **Sửa** file Dữ liệu. Cách giảm rủi ro người dùng sửa tay:
+  - Sheet dữ liệu bị ẩn và bảo vệ chế độ "chỉ cảnh báo".
+  - Mỗi dòng có `version` và nhật ký.
+  - Sao lưu tự động mỗi ngày (mục 3.6).
+  - Mẫu in và thư mục hồ sơ chỉ chia sẻ quyền Xem.
+- Vai trò trong app: Xem / Nhân viên / Quản trị, cộng thêm "Thợ" (chỉ thấy việc và công trình được giao, YC-091), sau GĐ8.
+
+### 3.5 Bản in (thay 5 sheet liên kết)
+- File "Mẫu in V3" giữ đúng bố cục và định dạng các sheet đang dùng: đầu trang công ty, 6 dòng thông tin, bảng, TỔNG, bằng chữ, chữ ký.
+- Khi in, server làm lần lượt:
+  1. Chép sheet mẫu sang một file tạm.
+  2. Ghi toàn bộ giá trị bằng 1 lần `setValues`, chỉ giá trị, không công thức. Nhờ vậy hết lỗi dấu `,`/`;` theo ngôn ngữ file.
+  3. Xuất PDF hoặc xlsx bằng đường xuất đang dùng ở `xfExport_`.
+  4. Lưu vào thư mục hồ sơ công trình.
+- **"Mở bản Google Sheets":** giữ lại file tạm cho người quen Sheet chỉnh tay. Bản này chỉ xuất ra một chiều, sửa trên đó không quay về dữ liệu.
+- **Chốt chứng từ** (YC-056): lưu ảnh chụp JSON vào bảng `ChungTu` cùng PDF. Chứng từ đã chốt luôn in lại đúng như lúc chốt.
+
+### 3.6 Sao lưu và khôi phục (YC-027, 039, 098, E2E-10)
+- Trigger mỗi ngày 23:00, chạy dưới tài khoản quản trị: chép file Dữ liệu vào thư mục "Sao lưu V3". Giữ 30 bản ngày và 12 bản tháng.
+- Lịch sử từng công trình lấy từ `NhatKy`. Màn "Hồ sơ & lịch sử" cho xem và **khôi phục một công trình về một phiên bản**. Khôi phục cũng ghi nhật ký, nên hoàn tác được.
+- Xóa công trình chỉ là chuyển `trangThai` sang "Đã xóa", ẩn khỏi danh sách và khôi phục được.
+
+### 3.7 Mã nguồn
+
+```
+src-v3/
+  domain/          hàm thuần, dùng chung server + trình duyệt, có test Node
+    soDo.js        tầng/tấm: m², nhà máy (trừ hao), kiểm tra số, dọn tấm trống, phân tích chuỗi dán
+    baoGia.js      đơn giá, phụ kiện, chiết khấu, VAT, làm tròn, bằng chữ, so khác biệt với bản chốt
+    tienDo.js      bước hiện tại, quá hạn, Hôm nay, lọc việc (chuyển từ App.html V2)
+    congNo.js      đã thu, còn nợ, tất toán, giá vốn, lợi nhuận
+  server/          Apps Script: Db.gs, Api.gs (phân quyền, nhật ký), InAn.gs, VatTu.gs, Telegram.gs, SaoLuu.gs, ChuyenDuLieu.gs
+  client/          Index.html, Styles.html (token màu/chữ), App.html (router, store, cache), Views-*.html
+  kiem-thu/        test Node domain + Db giả lập; Playwright giao diện trên server mock
+  build.js         ghép domain/*.js thành Domain.gs và DomainJs.html, rồi đưa vào thư mục clasp
+  app/             thư mục clasp (sinh ra từ build, không sửa tay)
+```
+
+- Lõi tính toán **chỉ viết một lần** (`domain/`), dùng cho cả server (lưu, in) và trình duyệt (tính ngay khi gõ). Đây là cách giữ "nhập một lần" mà không còn công thức Sheets.
+- Giao diện viết JavaScript thuần như hiện tại, chia nhiều file theo màn hình. (Câu hỏi 8: có thể dùng Preact + htm qua CDN cho gọn.)
+
+## 4. Thiết kế giao diện và trải nghiệm
+
+Bản thiết kế có 7 màn bấm thử được (link ở đầu). Nguyên tắc:
+
+1. **Mở vào việc, không mở vào số liệu.** Màn đầu là "Hôm nay": quá hạn, hôm nay, 7 ngày tới, cần thu tiền. Mỗi việc có nút làm ngay (Xong, Dời ngày, Báo sự cố, Ghi phiếu thu), không phải mở form.
+2. **Một công trình = một trang** có địa chỉ riêng (`?ct=TK-26-031&tab=so-do`), gửi link cho nhau được. Các tab: Tổng quan · Số đo · Báo giá · Đặt kính · Vật tư · Nghiệm thu · Thu chi · Hồ sơ & lịch sử. Thanh tiến độ 11 bước luôn ở đầu trang.
+3. **Nhập một lần.** Số đo chỉ nhập ở tab Số đo. Các tab khác hiện kết quả tính từ số đo và chỉ cho sửa phần của riêng tab đó (giá, ghi chú nhà máy, số nghiệm thu thực tế).
+4. **Chốt và phiên bản** thay cho "đừng sửa sheet này". Sửa số đo sau khi chốt thì app báo khác biệt và đề nghị chốt bản mới.
+5. **Máy tính cho văn phòng, điện thoại cho hiện trường.**
+   - Máy tính: bảng nhập dạng lưới (Enter xuống dòng, Tab sang ô, dán nhiều dòng từ Excel/Zalo), bảng tiến độ, xem trước A4.
+   - Điện thoại: thẻ việc to, nhập số đo từng tấm với ô số lớn, "Lặp tấm trước", nhập được khi mất sóng.
+6. **Lưu tự động, hoàn tác thay cho hỏi lại.**
+   - Sửa một ô thì lưu sau khoảng 1 giây và hiện "Đã lưu".
+   - Thao tác đảo ngược được (Xong, Dời ngày, xóa tấm) có nút Hoàn tác trong 8 giây.
+   - Chỉ hỏi xác nhận khi xóa công trình, khôi phục phiên bản, hoặc gửi ra ngoài (Telegram).
+7. **Trạng thái có chữ, không chỉ màu.** Xanh kính = Đã xong, hổ phách = Đang làm/Đang chờ, đỏ = Sự cố/Quá hạn, xám = Chưa làm. Chữ đạt tương phản 4.5:1; vùng bấm từ 44px.
+
+### 4.1 Điều hướng
+- Máy tính: thanh trái màu xanh kính đậm gồm Hôm nay · Công trình · Lịch thi công · Thu chi · Cài đặt. Ô tìm kiếm chung (Ctrl K) tìm theo tên, địa chỉ, số điện thoại, mã. Nút "Tạo mới".
+- Điện thoại: thanh dưới gồm Hôm nay · Công trình · [+] · Lịch · Thêm. Nút [+] mở: Công trình mới, Nhập số đo, Ghi phiếu thu, Báo sự cố.
+
+### 4.2 Danh sách màn hình
+| Màn | Nội dung chính | Thay cho |
+|---|---|---|
+| Hôm nay | Đếm quá hạn/hôm nay/7 ngày/cần thu; danh sách việc theo nhóm, nút làm ngay; lịch tuần; cần thu tiền; vừa thay đổi. Chọn "Việc của tôi / Cả đội" | Tổng quan + Công việc |
+| Công trình | 2 kiểu xem: **Bảng tiến độ** (5 cột giai đoạn: Tiếp nhận & đo · Báo giá & cọc · Sản xuất & vật tư · Giao & thi công · Thu tiền) và **Danh sách** (bảng, sắp xếp). Lọc: Của tôi, Còn nợ, Sự cố/quá hạn, đã xong, lưu trữ | Khách hàng + Bảng TH |
+| CT · Tổng quan | Thông tin khách (gọi, chỉ đường), bước hiện tại, tiến độ 11 bước (5 trường mỗi bước), tóm tắt tiền, các bản in, việc tiếp theo | Chi tiết khách |
+| CT · Số đo | Tầng là thẻ: tên, kiểu lắp (Lọt khung −15 / Phủ bì / tùy chỉnh rộng–cao), lưới tấm (ký hiệu, rộng, cao, SL, m², → kích thước nhà máy). Phụ kiện riêng. Ô tổng; "Cần xem lại" (thiếu chiều, số lạ, tấm 1×1, trùng); Dán từ Excel/Zalo; Dọn tấm trống | Bảng Số Liệu Gốc + menu thêm/xóa hàng |
+| CT · Báo giá | Đơn giá theo loại kính (ghi đè theo tầng hoặc theo tấm), phụ kiện, chiết khấu, VAT; xem trước A4; Chốt vN; khác biệt; PDF/Excel/Telegram/bản Sheets | Bảng Chốt Báo Giá |
+| CT · Đặt kính | Kích thước nhà máy tự tính, ghi chú từng tấm, giá nhập/m² → tiền hàng nhập; trạng thái đơn (nháp/đã gửi/đã nhận); "Cảnh báo trước khi đặt" (YC-057) | Bảng Đặt Hàng Nhà Máy |
+| CT · Vật tư | Bộ tính vật tư: mục cần xác nhận, đơn vật tư (sửa SL/giá/nhà cung cấp, giữ khi tính lại), sơ đồ cắt cho thợ | 3 sheet vật tư |
+| CT · Nghiệm thu | Bảng kê (lấy từ báo giá đã chốt); Biên bản: nhập kích thước/SL thực tế từng tấm, chênh lệch tự tính, ô chữ ký | In Bảng Kê + Biên Bản |
+| CT · Thu chi | Phiếu thu (gắn bước), công nợ; chi phí: kính nhập (từ Đặt kính), vật tư (từ Vật tư), nhân công, chi phí khác → lợi nhuận gộp | Tài chính + "Tiền liên quan" |
+| CT · Hồ sơ & lịch sử | Link Drive ảnh/video, các file đã xuất, chứng từ đã chốt, nhật ký, khôi phục phiên bản | Nhật ký Web App |
+| Lịch thi công | Tháng/tuần: đo, giao kính, lắp, hẹn thu tiền; lọc theo thợ | (mới) |
+| Thu chi | Theo kỳ: đã thu, phải thu, nợ quá hạn, giá vốn, lãi gộp; danh sách nợ; theo tháng (YC-071, 075) | Tổng quan tiền |
+| Cài đặt | Danh mục (loại kính + đơn giá mặc định, loại sập, màu sơn, phụ kiện thường dùng + giá, nhà cung cấp); Quy trình (thêm/sửa/sắp xếp bước, đánh dấu bước thu tiền); Đội thợ; Người dùng & vai trò; Telegram; Thông tin công ty trên bản in; Sao lưu; Nhật ký | Hệ thống (Lệnh + Cài đặt) |
+
+### 4.3 Hệ thống thiết kế
+- **Màu:** nền `#F3F5F4`, bề mặt `#FFFFFF`, viền `#DDE3E1`, chữ `#13201F` / `#4A5856`. Thanh điều hướng `#0E2A2B`. Màu chính xanh kính `#0F766E`. Tiền và chờ dùng hổ phách `#8A3C04` trên nền `#FDF1E3`. Sự cố dùng `#B42318` trên nền `#FDECEA`. Có chế độ tối, làm ở GĐ8.
+- **Chữ:** Inter (nội dung), Space Grotesk (tiêu đề, số lớn), JetBrains Mono (số đo, tiền, mã), đều có tiếng Việt.
+- **Thành phần:** nút (chính/phụ/nguy hiểm), nhóm chọn (segmented), chip lọc, thẻ việc, thẻ tầng + lưới số, thanh tiến độ 11 đoạn, khung xem trước A4, hộp "cần xem lại", thông báo có Hoàn tác, ô ngày (giữ lịch tự viết của V2).
+
+## 5. Lộ trình
+
+Mỗi giai đoạn làm ra phần dùng được từ dữ liệu tới màn hình, có tiêu chí "xong" kiểm chứng được. Làm trên **bản test V3 riêng**, không đụng `src/` (bản thật) hay `src-v2/`.
+Cỡ việc: S ≈ 1–2 buổi, M ≈ 3–5 buổi, L ≈ 6–10 buổi.
+
+| GĐ | Việc | Xong khi | Cỡ |
+|---|---|---|---|
+| **0. Chuẩn bị & thử nhanh** | Chốt các câu hỏi ở mục 7 với sếp. Tạo file Dữ liệu V3 test, file Mẫu in V3, dự án Apps Script V3, thư mục Hồ sơ/Sao lưu, `src-v3/` + clasp. Thử nhanh: (a) `getActiveUser` khi chạy dưới quyền người truy cập với 2 tài khoản Gmail; (b) bảo vệ "chỉ cảnh báo" không chặn script; (c) `batchGet` 3 bảng × 2.000 dòng; (d) chép Mẫu in + ghi + xuất PDF mất bao lâu | Có số đo thời gian thật cho (c) và (d), (a) và (b) có kết quả; sếp duyệt bản thiết kế | S |
+| **1. Lõi dữ liệu** | `domain/` (soDo, baoGia, tienDo, congNo) + `Db.gs` (đọc bảng, ghi có version, xung đột từng trường, nhật ký, khóa) + `Api.gs` (vai trò) | Test Node qua: Đồng HP ra **57 tấm, 108,671188 m², 78.046.340 đ**; nhà máy T1 1284×1823 → 1269×1808; phủ bì giữ nguyên; phụ kiện không vào SL; thiếu chiều không ra m² âm; hai lần ghi cùng trường → xung đột, khác trường → gộp | M |
+| **2. Khung giao diện** | Index/Styles/App mới: token, thanh trái + thanh dưới, router `?ct=&tab=`, store + bộ đệm, tìm kiếm Ctrl K, thông báo Hoàn tác. Màn **Công trình** (bảng tiến độ + danh sách) đọc dữ liệu thật; **Tạo công trình** (dán 6 dòng thông tin một lần) | Tạo công trình trên điện thoại thì máy tính thấy sau khi tải lại; link `?ct=` mở đúng trang; người chưa có quyền bị chặn | M |
+| **3. Tiến độ & Hôm nay** | Tab Tổng quan của công trình; sửa 5 trường của bước; nút Xong/Dời/Sự cố có Hoàn tác; màn **Hôm nay** (máy tính + điện thoại); Việc của tôi; quá hạn | E2E-07 đạt (trừ phần tiền); 2 người sửa cùng ô → báo xung đột | M |
+| **4. Số đo** | Lưới số đo theo tầng (máy tính), nhập từng tấm (điện thoại), dán nhiều dòng (`1284x1823x2`, cột tab từ Excel), kiểu lắp + mức trừ theo tầng/tấm, phụ kiện, "Cần xem lại", dọn tấm trống, lưu tự động, hàng đợi khi mất mạng | E2E-01 (phần nhập), 02, 03, 04, 05, 09 đạt trên dữ liệu V3; nhập 60 tấm bằng bàn phím không cần chuột | L |
+| **5. Bản in & chứng từ** | Mẫu in V3 (6 sheet); `InAn.gs`; Báo giá (giá, ghi đè, phụ kiện, chiết khấu, VAT, bằng chữ, chốt vN, khác biệt); Đặt kính (giá nhập, ghi chú, cảnh báo); Bảng kê; Biên bản (thực tế + chênh lệch); PDF/Excel/bản Sheets; Telegram dùng lại XuatFileServer | E2E-01, 06 đạt; báo giá Đồng HP in ra đúng từng số như file cũ; sửa số đo sau chốt → báo khác biệt; chứng từ đã chốt in lại không đổi | L |
+| **6. Thu chi** | Phiếu thu (gắn bước), công nợ, chi phí, giá vốn, lợi nhuận; màn Thu chi theo kỳ | E2E-07 đủ phần tiền; tổng đã thu/còn nợ của 10 công trình thử khớp tính tay; số 0 khác "chưa xác định" (YC-073) | M |
+| **7. Vật tư & cắt sập** | Tách `loi/VatTu.gs` thành phần đọc số đo V3 + phần tính (giữ nguyên quy tắc); xác nhận trên web; đơn vật tư; sơ đồ cắt; chi phí vật tư vào Thu chi | Đồng HP ra đúng như bộ test hiện có: **44 cây, 22 chai keo, V inox 14** (`run-vattu.js` chạy lại trên dữ liệu V3) | M |
+| **8. Lịch, Cài đặt, sao lưu** | Lịch thi công; Cài đặt (danh mục, quy trình bước, đội thợ, người dùng, Telegram, thông tin công ty); trigger sao lưu; khôi phục phiên bản; chế độ tối; vai trò Thợ | E2E-10 đạt; thêm 1 bước quy trình không làm lệch dữ liệu cũ; thợ chỉ thấy việc của mình | M |
+| **9. Chuyển dữ liệu cũ** | `ChuyenDuLieu.gs` đọc file khách V2.3/V2.4 (chỉ đọc, không sửa file cũ): thông tin C5:C10/D8/G8, 11 bước N5:X9, link N11, số đo từ Gốc, đơn giá từ Báo giá, phụ kiện, số nghiệm thu. Kiểu lắp suy ra bằng cách so cột Rộng/Cao của Nhà Máy với Gốc (−15 hay bằng nhau). Màn "Duyệt trước khi nhập" cho từng khách | E2E-08 đạt: nhập 50 file thử; tổng giá trị/đã thu/còn nợ khớp Tổng Hợp Tháng; Đồng HP qua V3 in ra khớp file cũ | L |
+| **10. Chạy song song & chuyển hẳn** | Từ ngày X: công trình mới chỉ tạo trên V3. Khách cũ chưa tới B4 thì nhập sang V3, khách đã qua B4 làm nốt trên V2.3. Hướng dẫn sử dụng; nghiệm thu theo Checklist 107 (bảng ánh xạ mục 6) | Dùng thật 2–3 tuần không mất dữ liệu; sếp ký nghiệm thu; V2.3 chuyển sang chỉ đọc | M |
+
+Thứ tự trên cũng là thứ tự giá trị: hết GĐ3 nhân viên đã dùng được để theo dõi việc; hết GĐ5 bỏ được 5 sheet liên kết.
+
+## 6. Đối chiếu yêu cầu của sếp
+
+Checklist 28 mục trong `docs.txt`:
+
+| Mục | V3 đáp ứng bằng | GĐ |
+|---|---|---|
+| 1 Nhập thông tin khách | Form Tạo công trình, dán 6 dòng một lần; 5 bản in tự lấy | 2 |
+| 2 Nhập kích thước | Tab Số đo, dán theo tầng hoặc cả bảng | 4 |
+| 3 Đồng bộ 5 bảng | Không cần nữa: 5 bản in tính từ một số đo, quy tắc riêng từng bản nằm trong `domain/` | 4–5 |
+| 4–6 Thêm / xóa / xóa hàng thừa | Thêm/xóa tấm, chọn nhiều; "Dọn tấm trống" giữ tấm có một chiều | 4 |
+| 7 Quản lý tầng | Tầng là đối tượng: thêm/xóa/đổi tên/sắp xếp, giữ loại kính | 4 |
+| 8–9 Lọt khung / phủ bì / mức trừ | Kiểu lắp theo tầng, mức trừ rộng–cao riêng, ghi đè từng tấm, mặc định trong Cài đặt | 4 |
+| 10–11 Diện tích, số lượng | `domain/soDo.js`, có test; phụ kiện và tấm thiếu chiều không vào tổng | 1 |
+| 12 Báo giá | Tab Báo giá | 5 |
+| 13 Đặt nhà máy + giá nhập, giá vốn | Tab Đặt kính → Thu chi | 5–6 |
+| 14–15 Bảng kê, Biên bản | Tab Nghiệm thu | 5 |
+| 16 Chỉnh sửa độc lập | Lớp điều chỉnh từng bản in + chứng từ chốt | 5 |
+| 17 Xuất PDF/Excel | Bản in + Telegram | 5 |
+| 18–20 Hồ sơ, tiến độ, phân công | Trang công trình, Hôm nay, Bảng tiến độ | 2–3 |
+| 26 Ảnh và tài liệu | Link Drive (GĐ3); tải ảnh lên thư mục công trình (sau GĐ10, YC-090) | 3+ |
+| 27 Sao lưu, khôi phục | Sao lưu ngày + phiên bản từng công trình | 8 |
+| 28 Dữ liệu cũ | Chuyển dữ liệu có bước duyệt | 9 |
+
+Checklist 107 YC: nhóm 01, 02, 04, 05, 06, 09 được đáp ứng trực tiếp.
+
+**Nhóm 03 (thêm/xóa hàng 5 sheet) và nhóm 07 (registry, quét, đồng bộ):** V3 không còn các cơ chế này nên cần sếp đồng ý nghiệm thu **theo kết quả**. Ví dụ YC-032 "giữ công thức đúng vùng khi chèn" trở thành "thêm tấm vào giữa tầng, cả 5 bản in đúng". Ghi việc này vào phụ lục trước GĐ4.
+
+**Ngoài phạm vi V3 đợt này:** YC-021/022 (nhập số đo từ ảnh/AI), YC-093 (chữ ký điện tử), YC-106 (API). Ghi rõ để không bị tính là bỏ sót (YC-105).
+
+## 7. Câu hỏi cần chốt trước GĐ1
+
+1. **Làm tròn tiền:** làm tròn từng dòng hay chỉ làm tròn tổng? File Đồng HP tổng là 78.046.340,02 đ. Nếu làm tròn từng nhóm tầng thì ra 78.046.342 đ.
+2. **Đơn giá:** một giá cho cả công trình rồi ghi đè theo tầng (thiết kế đang đề xuất), hay mỗi tầng tự có giá?
+3. **"Tiền liên quan" theo bước đổi thành phiếu thu** (vẫn gắn được vào bước): sếp đồng ý không?
+4. **Mã công trình** dạng `TK-26-031`: được không, hay muốn dạng khác?
+5. **Bản in** giữ y hệt 5 sheet hiện tại, hay được làm gọn lại (ví dụ báo giá gộp theo tầng, chi tiết từng tấm ở trang 2 như bản thiết kế)?
+6. **Nhân viên có quyền Sửa file Dữ liệu** (bắt buộc với cách đăng nhập Gmail, xem 3.4): chấp nhận cùng các biện pháp giảm rủi ro không?
+7. **Khách cũ:** chuyển những khách nào (đề xuất: khách chưa tới B4), từ ngày nào?
+8. **Thư viện giao diện:** giữ JavaScript thuần như V2, hay dùng Preact + htm (CDN, không cần build) cho dễ bảo trì?
+9. **Dòng không có ký hiệu tầng** (Đồng HP tấm 50–57, 466×2300 nằm sau nhóm Phủ bì): thuộc nhóm nào? Bộ chuyển sẽ xếp theo vùng hàng của file mẫu, nhưng cần sếp xác nhận một ví dụ.
+
+## 8. Rủi ro và cách giảm
+
+| Rủi ro | Cách giảm |
+|---|---|
+| Apps Script chậm khi dữ liệu lớn | Đọc gộp `batchGet`, bộ đệm hai tầng, chỉ tải số đo khi mở công trình; lưu trữ công trình xong quá 1 năm sang file năm |
+| Người dùng sửa tay file Dữ liệu | Ẩn + bảo vệ cảnh báo, `version`, nhật ký, sao lưu ngày, lệnh "Kiểm tra dữ liệu" trong Cài đặt |
+| Bản in khác file cũ, sếp không nhận | GĐ5 so từng số với Đồng HP và 2 công trình khác; giữ bố cục mẫu in cũ |
+| Tranh chấp nghiệm thu vì bỏ cơ chế 5 sheet | Chốt nghiệm thu theo kết quả (mục 6) trước GĐ4 |
+| Hai hệ chạy song song gây nhầm | Quy tắc rõ: công trình nào ở hệ nào; V3 hiện mã + nguồn; V2.3 chỉ đọc sau khi chuyển |
+| Nhiều phiên làm việc deploy chồng nhau (đã xảy ra ở V2) | V3 có thư mục, dự án và deployment riêng; chỉ deploy từ `src-v3/app` sau build + test |
+| Ô JSON vượt 50.000 ký tự | Cảnh báo ở 40.000; tự chia `json2` |
+
+## 9. Cách làm việc
+
+1. Lõi tính toán sửa trong `domain/`, chạy `node kiem-thu/run.js` trước mỗi lần build.
+2. `node build.js`, rồi `clasp push` trong `src-v3/app/`. Trước khi push, `clasp clone` ra thư mục tạm và so sánh, giống quy tắc V2.
+3. Cuối mỗi giai đoạn: commit, cập nhật bảng trạng thái dưới đây, ghi số phiên bản deploy.
+
+## 10. Trạng thái
+
+| GĐ | Trạng thái | Ghi chú |
+|---|---|---|
+| Thiết kế | Xong bản nháp 07/12/2026 | 7 màn trên canvas; chờ phản hồi |
+| 0 | Chưa bắt đầu | Chờ chốt câu hỏi mục 7 |
