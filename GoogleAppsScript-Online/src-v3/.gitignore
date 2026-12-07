@@ -1,0 +1,2 @@
+# app/ do build.js sinh ra (thư mục clasp). .clasp.json chứa Script ID, không đưa lên git.
+app/

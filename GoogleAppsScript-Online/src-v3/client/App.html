@@ -1,0 +1,99 @@
+<script>
+(function () {
+  'use strict';
+  const B = window.BOOT || {};
+  const $ = id => document.getElementById(id);
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    Object.entries(props || {}).forEach(([k, v]) => {
+      if (v == null || v === false) return;
+      if (k === 'text') el.textContent = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : v);
+    });
+    kids.flat().forEach(c => { if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c))); });
+    return el;
+  }
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 4000); }
+  function call(action) {
+    return new Promise((ok, no) => google.script.run
+      .withSuccessHandler(r => r && r.ok ? ok(r.data) : no(Error(r ? r.error : 'Không có phản hồi')))
+      .withFailureHandler(e => no(e instanceof Error ? e : Error(String(e && e.message || e))))
+      .api(action));
+  }
+  const ms = n => (Math.round(n / 100) / 10).toLocaleString('vi-VN') + ' giây';
+
+  // Mỗi phép thử: ý nghĩa, cách chấm đạt/không đạt (ngưỡng theo mục tiêu ở KE-HOACH.md 3.2).
+  const TESTS = [
+    { id: 'a', title: 'a. Danh tính người dùng', acts: [['danhTinh', 'Chạy']],
+      why: 'Web App chạy dưới quyền người truy cập. Cần đọc được email để phân quyền. Chạy bằng 2 tài khoản Gmail khác nhau.',
+      judge: r => r.dat ? ['ok', 'Đọc được email' + (r.laChuFile ? ' (chủ file)' : ' (không phải chủ file)')] : ['bad', 'Không đọc được email'] },
+    { id: 'b', title: 'b. Bảo vệ "chỉ cảnh báo"', acts: [['baoVe', 'Chạy']],
+      why: 'Sheet dữ liệu bị bảo vệ để nhắc người sửa tay. Script của app vẫn phải ghi được. Chỉ có ý nghĩa khi chạy bằng tài khoản KHÔNG phải chủ file (đã được chia sẻ quyền Sửa).',
+      judge: r => !r.ghiDuoc ? ['bad', 'Script bị chặn: ' + (r.loi || '')] : r.laChuFile ? ['warn', 'Ghi được, nhưng bạn là chủ file. Chạy lại bằng tài khoản thứ hai.'] : ['ok', 'Ghi được bằng tài khoản không phải chủ file'] },
+    { id: 'c', title: 'c. Đọc nhanh 3 bảng × 2.000 dòng', acts: [['docNhanh', 'Chạy']],
+      why: 'Màn Hôm nay và Công trình đọc 3 bảng trong 1 lần gọi. Mục tiêu: đọc dưới 1,5 giây; bộ đệm lấy lại dưới 0,3 giây. Cần chạy menu "2. Tạo dữ liệu thử" trước.',
+      judge: r => { const b = r.trungVi.batchGetMs; return [b <= 1500 ? 'ok' : b <= 3000 ? 'warn' : 'bad', 'batchGet ' + ms(b) + ' · SpreadsheetApp ' + ms(r.trungVi.spreadsheetAppMs) + ' · bộ đệm ' + ms(r.trungVi.cacheGetMs)]; } },
+    { id: 'd', title: 'd. Xuất bản in PDF', acts: [['inChepSheet', 'Cách 1: chép sheet'], ['inChepFile', 'Cách 2: chép cả file']],
+      why: 'Ghi báo giá Đồng HP vào Mẫu in rồi xuất PDF A4. So 2 cách để chọn cách cho GĐ5. Mục tiêu: dưới 8 giây. File PDF nằm trong Hồ sơ V3 → _Thử GĐ0.',
+      judge: r => [r.tongMs <= 8000 ? 'ok' : r.tongMs <= 15000 ? 'warn' : 'bad', (r.cach === 'file' ? 'Chép file: ' : 'Chép sheet: ') + ms(r.tongMs) + ' · PDF ' + r.pdfKb + ' KB'] }
+  ];
+  const LABEL = { ok: 'Đạt', warn: 'Cần xem', bad: 'Không đạt' };
+
+  function kv(obj) {
+    const dl = h('dl', { class: 'kv' });
+    Object.entries(obj).forEach(([k, v]) => {
+      if (k === 'vong') return;
+      let val;
+      if (k === 'pdfUrl') val = h('a', { href: v, target: '_blank', rel: 'noopener', text: 'Mở PDF' });
+      else if (v && typeof v === 'object') val = Object.entries(v).map(([a, b]) => a + ': ' + b).join(' · ');
+      else val = String(v);
+      dl.append(h('dt', { text: k }), h('dd', null, val));
+    });
+    return dl;
+  }
+
+  function card(t) {
+    const out = h('div', { class: 'out', 'aria-live': 'polite' });
+    const verdict = h('span', { class: 'tag', text: 'Chưa chạy' });
+    const btns = t.acts.map(([action, label], i) => {
+      const b = h('button', { type: 'button', class: 'btn' + (i === 0 ? ' primary' : ''), text: label });
+      b.addEventListener('click', async () => {
+        btns.forEach(x => { x.disabled = true; });
+        const old = b.textContent; b.textContent = 'Đang chạy…';
+        out.replaceChildren();
+        try {
+          const r = await call(action);
+          const [cls, text] = t.judge(r);
+          verdict.className = 'tag ' + cls; verdict.textContent = LABEL[cls];
+          out.replaceChildren(h('p', { style: 'margin:0;font-weight:600', text }), kv(r));
+          loadHist();
+        } catch (e) {
+          verdict.className = 'tag bad'; verdict.textContent = 'Lỗi';
+          out.replaceChildren(h('p', { class: 'err', text: e.message }));
+        } finally { btns.forEach(x => { x.disabled = false; }); b.textContent = old; }
+      });
+      return b;
+    });
+    return h('section', { class: 'card', 'aria-labelledby': 'h-' + t.id },
+      h('div', { class: 'row' }, h('h2', { id: 'h-' + t.id, text: t.title }), verdict),
+      h('p', { class: 'why', text: t.why }),
+      h('div', { class: 'row', style: 'justify-content:flex-start' }, btns),
+      out);
+  }
+
+  async function loadHist() {
+    const tb = $('hist').querySelector('tbody');
+    try {
+      const rows = await call('lichSu');
+      tb.replaceChildren(...(rows.length ? rows.map(r => h('tr', null, h('td', { text: r.luc }), h('td', { text: r.email }), h('td', { text: r.phepThu }), h('td', { class: 'json', text: r.ketQua })))
+        : [h('tr', null, h('td', { colspan: '4', class: 'muted', text: 'Chưa có kết quả nào.' }))]));
+    } catch (e) { tb.replaceChildren(h('tr', null, h('td', { colspan: '4', class: 'err', text: e.message }))); }
+  }
+
+  $('who').textContent = 'Đang dùng: ' + (B.email || '(không đọc được email)') + ' · File: ' + (B.tenFile || '?') + ' · ' + (B.phienBan || '');
+  $('tests').replaceChildren(...TESTS.map(card));
+  $('reload').addEventListener('click', () => { loadHist(); toast('Đã tải lại'); });
+  loadHist();
+})();
+</script>

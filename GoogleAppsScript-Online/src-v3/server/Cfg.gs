@@ -1,0 +1,72 @@
+/**
+ * THÀNH KÍNH V3 — cấu hình chung (GĐ0).
+ * Cấu trúc bảng: xem src-v3/DU-LIEU.md. App tìm cột theo TÊN, không theo vị trí:
+ * thêm cột mới vào cuối mảng là an toàn; KHÔNG đổi tên hay xóa cột đã có dữ liệu.
+ */
+const V3 = Object.freeze({
+  phienBan: 'V3 GĐ0',
+  tenFileDuLieu: 'Thành Kính – Dữ liệu V3 (TEST)',
+  tenFileMauIn: 'Thành Kính – Mẫu in V3 (TEST)',
+  // Thư mục "Thành Kính V3 (TEST)" trong thư mục TEST. Bản thật sẽ có thư mục riêng (GĐ10).
+  thuMucV3Id: '1d2L6brmiJIjkNpjOx-eeHtrChYXsoOCj',
+  // Nguồn để dựng Mẫu in lần đầu: "File Mẫu TEST – V2" (chỉ đọc, không sửa file này).
+  fileMauNguonId: '10XPeHmhslq61TX3LyBtTEsOPOcTz9uBQ2Sx1bmt41bo',
+  tenThuMucHoSo: 'Hồ sơ V3',
+  tenThuMucSaoLuu: 'Sao lưu V3',
+  // Các sheet của File Mẫu được giữ làm Mẫu in (đổi công thức thành giá trị, bỏ các sheet khác).
+  sheetIn: ['Bảng Đặt Hàng Nhà Máy', 'Bảng Chốt Báo Giá Khách Hàng', 'In Bảng Kê', 'Biên Bản', 'Tài chính'],
+  ghiChuBaoVe: 'Thành Kính V3: chỉ sửa qua app. Sửa tay ở đây có thể làm lệch dữ liệu.'
+});
+
+const V3_META = ['id', 'version', 'taoLuc', 'taoBoi', 'capNhatLuc', 'capNhatBoi'];
+
+// Tên sheet → danh sách cột. Bảng có META thì 6 cột META đứng sau các cột riêng (trừ id đứng đầu).
+const V3_BANG = Object.freeze({
+  CongTrinh: ['id', 'tenKhach', 'sdt', 'diaChi', 'loaiKinh', 'loaiSap', 'mauSonNgoai', 'ngayDat', 'ngayLap', 'luuY',
+    'linkDrive', 'thuMucHoSo', 'trangThai', 'giaTri', 'suCo', 'buocHienTai', 'nguon', 'fileCuId'],
+  SoDo: ['id', 'json', 'json2', 'tongTam', 'tongM2', 'soTang'],
+  Buoc: ['id', 'congTrinh', 'buoc', 'ngay', 'nguoi', 'trangThai', 'ghiChu'],
+  ThanhToan: ['id', 'congTrinh', 'ngay', 'soTien', 'buoc', 'hinhThuc', 'nguoiThu', 'ghiChu', 'trangThai'],
+  ChiPhi: ['id', 'congTrinh', 'loai', 'ngay', 'soTien', 'nhaCungCap', 'ghiChu', 'tuDong', 'trangThai'],
+  ChungTu: ['id', 'congTrinh', 'loai', 'phienBan', 'dieuChinh', 'anhChup', 'tong', 'pdfId', 'chotLuc', 'chotBoi', 'daGui'],
+  VatTu: ['id', 'ketQua', 'xacNhan', 'donVatTu', 'tinhLuc'],
+  DanhMuc: ['id', 'loai', 'ma', 'ten', 'thuTu', 'giaMacDinh', 'thuTien', 'an'],
+  NguoiDung: ['id', 'email', 'vaiTro', 'tenTho', 'an'],
+  NhatKy: ['luc', 'boi', 'bang', 'banGhi', 'hanhDong', 'truoc', 'sau', 'ghiChu'],
+  CauHinh: ['khoa', 'giaTri', 'ghiChu']
+});
+const V3_KHONG_META = ['NhatKy', 'CauHinh'];
+
+function v3Cot_(ten) {
+  const cot = V3_BANG[ten];
+  if (!cot) throw Error('Không có bảng ' + ten);
+  if (V3_KHONG_META.indexOf(ten) >= 0) return cot.slice();
+  return cot.concat(V3_META.filter(c => cot.indexOf(c) < 0));
+}
+
+// 11 bước của File Mẫu (DU-LIEU.md, DanhMuc). thuTien = bước có thu tiền.
+const V3_BUOC_MAC_DINH = [
+  ['b01', 'Nhận đơn từ KH, hẹn ngày đi đo', false],
+  ['b02', 'Đi đo và lấy số liệu', false],
+  ['b03', 'Làm báo giá và nhận cọc', true],
+  ['b04', 'Đặt kính nhà máy, hẹn ngày giao, báo thợ TC', false],
+  ['b05', 'Đặt vật tư, báo thợ xuống hàng', false],
+  ['b06', 'Nhận giao hàng, thanh toán/ứng lần 2', true],
+  ['b07', 'Thi công và báo sự cố', false],
+  ['b08', 'Hoàn thiện và làm biên bản bàn giao', false],
+  ['b09', 'Nhận thanh toán (hẹn ngày tất toán)', true],
+  ['b10', 'Nhắc khách ngày tất toán', false],
+  ['b11', 'Nhận tiền tất toán', true]
+];
+const V3_TRANG_THAI = ['Chưa làm', 'Đang làm', 'Đang chờ', 'Đã xong', 'Sự cố', 'Đã hủy'];
+const V3_THO = ['Tuấn', 'Phú', 'Tuyền', 'Hải', 'Hoàng'];
+
+function v3Email_() {
+  try { return String(Session.getActiveUser().getEmail() || '').trim().toLowerCase(); } catch (e) { return ''; }
+}
+function v3Loi_(e) { return e && e.message ? e.message : String(e); }
+function v3Ss_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw Error('Không mở được file Dữ liệu V3 (script phải gắn vào file này).');
+  return ss;
+}

@@ -1,0 +1,48 @@
+<style>
+/* Token V3 (KE-HOACH.md mục 4.3). Dùng lại cho toàn bộ giao diện từ GĐ2. */
+:root {
+  --bg: #F3F5F4; --surface: #FFFFFF; --line: #DDE3E1; --line-2: #CBD5D2;
+  --text: #13201F; --text-2: #4A5856; --text-3: #5F6D6B;
+  --rail: #0E2A2B; --rail-2: #134240; --rail-text: #CFE3E1; --glass: #5EEAD4;
+  --brand: #0F766E; --brand-ink: #0B5A54; --brand-soft: #E3F2EF;
+  --amber: #8A3C04; --amber-soft: #FDF1E3; --red: #B42318; --red-soft: #FDECEA;
+  --r: 12px; --font: Inter, system-ui, sans-serif; --head: "Space Grotesk", Inter, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+button { font: inherit; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+code { font-family: var(--mono); font-size: 13px; background: var(--brand-soft); padding: 1px 5px; border-radius: 5px; }
+.top { display: flex; align-items: center; gap: 12px; padding: 14px 20px; background: var(--rail); color: #fff; }
+.top b { display: block; font: 700 17px var(--head); }
+.top span { display: block; font-size: 12px; color: var(--rail-text); }
+.logo { width: 36px; height: 36px; border-radius: 9px; background: var(--glass); display: grid; place-items: center; flex: none; }
+.logo svg { width: 22px; height: 22px; }
+main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 48px; display: flex; flex-direction: column; gap: 16px; }
+h1 { margin: 0; font: 600 28px var(--head); }
+h2 { margin: 0; font: 600 17px var(--head); }
+.muted { color: var(--text-2); }
+.intro p { margin: 6px 0 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.tag { font: 600 12px var(--font); border-radius: 6px; padding: 2px 8px; background: #E6ECEA; color: var(--text); }
+.tag.ok { background: var(--brand-soft); color: var(--brand-ink); }
+.tag.bad { background: var(--red-soft); color: var(--red); }
+.tag.warn { background: var(--amber-soft); color: var(--amber); }
+.why { font-size: 13px; color: var(--text-2); margin: 0; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text); font-weight: 600; font-size: 14px; cursor: pointer; }
+.btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn[disabled] { opacity: .55; cursor: wait; }
+dl.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+dl.kv dt { color: var(--text-2); }
+dl.kv dd { margin: 0; font-family: var(--mono); word-break: break-all; }
+.err { color: var(--red); font-size: 14px; margin: 0; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px; }
+th { text-align: left; font-weight: 500; color: var(--text-2); padding: 8px; border-bottom: 1px solid var(--line); }
+td { padding: 8px; border-bottom: 1px solid #EEF2F1; vertical-align: top; }
+td.json { font-family: var(--mono); font-size: 12px; word-break: break-all; max-width: 520px; }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--rail); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: calc(100% - 32px); }
+</style>

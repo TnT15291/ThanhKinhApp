@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+/**
+ * Ghép nguồn V3 vào thư mục clasp `app/` (KE-HOACH.md mục 3.7). Không sửa tay trong app/.
+ *   server/*.gs  → app/*.gs
+ *   client/*.html → app/*.html
+ *   domain/*.js  → app/Domain.gs (server) + app/DomainJs.html (trình duyệt)   [từ GĐ1]
+ *   dữ liệu thử Đồng HP → app/ThuDuLieu.gs (hằng THU_BAO_GIA, cho phép thử d)
+ *   appsscript.json → app/appsscript.json
+ * Chạy: node build.js   (rồi `clasp push` trong app/)
+ */
+'use strict';
+const fs = require('fs'), path = require('path');
+const ROOT = __dirname, APP = path.join(ROOT, 'app');
+const GIU = new Set(['.clasp.json']); // file trong app/ không bị xóa
+
+fs.mkdirSync(APP, { recursive: true });
+for (const f of fs.readdirSync(APP)) if (!GIU.has(f) && fs.statSync(path.join(APP, f)).isFile()) fs.unlinkSync(path.join(APP, f));
+
+const list = (dir, ext) => fs.existsSync(path.join(ROOT, dir)) ? fs.readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith(ext)).sort() : [];
+const copy = (from, to) => fs.copyFileSync(path.join(ROOT, from), path.join(APP, to));
+const out = [];
+
+for (const f of list('server', '.gs')) { copy('server/' + f, f); out.push(f); }
+for (const f of list('client', '.html')) { copy('client/' + f, f); out.push(f); }
+copy('appsscript.json', 'appsscript.json'); out.push('appsscript.json');
+
+const domain = list('domain', '.js');
+if (domain.length) {
+  const src = domain.map(f => '// ===== domain/' + f + ' =====\n' + fs.readFileSync(path.join(ROOT, 'domain', f), 'utf8')).join('\n');
+  fs.writeFileSync(path.join(APP, 'Domain.gs'), '// SINH TỰ ĐỘNG từ src-v3/domain bởi build.js. Không sửa tay.\n' + src);
+  fs.writeFileSync(path.join(APP, 'DomainJs.html'), '<script>\n// SINH TỰ ĐỘNG từ src-v3/domain bởi build.js.\n' + src + '\n</script>\n');
+  out.push('Domain.gs', 'DomainJs.html');
+}
+
+const thu = path.join(ROOT, '..', 'src-v2', 'loi', 'kiem-thu', 'du-lieu', 'bao-gia-dong-hp.json');
+const data = JSON.parse(fs.readFileSync(thu, 'utf8'));
+if (!Array.isArray(data.rows) || !data.rows.length) throw Error('bao-gia-dong-hp.json không có rows');
+const w = Math.max(...data.rows.map(r => r.length));
+const rows = data.rows.map(r => r.concat(Array(w - r.length).fill('')));
+fs.writeFileSync(path.join(APP, 'ThuDuLieu.gs'),
+  '// SINH TỰ ĐỘNG bởi build.js từ src-v2/loi/kiem-thu/du-lieu/bao-gia-dong-hp.json (Báo giá Đồng HP).\n' +
+  'const THU_BAO_GIA = ' + JSON.stringify({ rows }) + ';\n');
+out.push('ThuDuLieu.gs (' + rows.length + '×' + w + ')');
+
+console.log('build → app/: ' + out.join(', '));

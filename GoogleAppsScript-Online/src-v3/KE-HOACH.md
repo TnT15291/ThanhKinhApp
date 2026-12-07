@@ -241,4 +241,4 @@ Checklist 107 YC: nhóm 01, 02, 04, 05, 06, 09 được đáp ứng trực tiế
 | GĐ | Trạng thái | Ghi chú |
 |---|---|---|
 | Thiết kế | Xong bản nháp 07/12/2026 | 7 màn trên canvas; chờ phản hồi |
-| 0 | Chưa bắt đầu | Chờ chốt câu hỏi mục 7 |
+| 0 | Đang làm (07/12/2026) | Đã dựng thư mục, file Dữ liệu, dự án Apps Script, Web App @1 và trang Kiểm tra nền tảng. Chờ chạy 4 phép thử và chốt câu hỏi mục 7. Xem [GD0.md](GD0.md) |

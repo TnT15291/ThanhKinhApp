@@ -8,7 +8,7 @@ Web App V1 chạy trên nền V2.3. Đây là bản **đang dùng thật**, ch�
 |---|---|
 | `src/` | **Bản nguồn** script của **Bảng Tổng Hợp** (kèm Web App), đẩy lên Apps Script. Chạy `clasp` trong thư mục này. |
 | `src-v2/` | **Bản phát triển V2**: `bang-tong-hop/` (Bảng Tổng Hợp V2 + Web App V2, clasp), `file-mau/` (script File Mẫu bản tối ưu 05-12 + `VatTu`, dán tay, xem [mục riêng](#script-file-mẫu-đặt-hàng)), `tai-lieu/` (yêu cầu, vật tư, xlsx mẫu mới). Xem [src-v2/README.md](src-v2/README.md). |
-| `src-v3/` | **Kế hoạch V3 (hướng A, 07-12-2026)**: dữ liệu trung tâm trong 1 file Sheets, file khách thành bản in xuất ra, giao diện mới. Chưa có code. Xem [src-v3/KE-HOACH.md](src-v3/KE-HOACH.md), [src-v3/DU-LIEU.md](src-v3/DU-LIEU.md). |
+| `src-v3/` | **Kế hoạch V3 (hướng A, 07-12-2026)**: dữ liệu trung tâm trong 1 file Sheets, file khách thành bản in xuất ra, giao diện mới. Đang làm GĐ0 (dự án Apps Script V3 riêng, `node build.js` rồi `clasp push` trong `src-v3/app/`), xem [src-v3/GD0.md](src-v3/GD0.md). Xem thêm [src-v3/KE-HOACH.md](src-v3/KE-HOACH.md), [src-v3/DU-LIEU.md](src-v3/DU-LIEU.md). |
 | `ban-goc-truoc-web/Bảng tổng hợp/` | `Code.txt`, `4QuanLyKhachHangMoRong.txt`: script Bảng Tổng Hợp V2.3 trước khi có web. Giữ nguyên để đối chiếu. |
 | `ban-goc-truoc-web/Mẫu đặt hàng/` | `Mã.gs.txt`, `DieuKhienDienThoai_BoSung.txt`: script File Mẫu bản 18-11-2026, trước khi tối ưu. Giữ nguyên để đối chiếu. |
 | `mau-excel/` | Bản xuất Excel của Bảng Tổng Hợp và File Mẫu V2.3 ngày 28-11 (file Excel không chứa script). Bản mẫu mới hơn ở `src-v2/tai-lieu/3-file-mau-xlsx/`. |
