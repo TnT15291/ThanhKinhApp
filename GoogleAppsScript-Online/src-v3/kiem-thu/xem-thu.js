@@ -8,13 +8,23 @@
  */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
-const { moTruong, gieoMau, gieoDongHP } = require('./gia-lap');
+const { moTruong, gieoMau, gieoDongHP, giaLapFileCu } = require('./gia-lap');
 const ROOT = path.resolve(__dirname, '..'), CONG = Number(process.argv.slice(2).find(x => /^\d+$/.test(x))) || 8765;
 
 const D = moTruong({ url: 'http://localhost:' + CONG + '/' });
 gieoMau(D);
 // GĐ5: có sẵn số đo Đồng HP để thử Báo giá / Đặt kính / Nghiệm thu. Thêm --trong để giữ TK-26-031 trống (kịch bản GĐ4).
 if (process.argv.indexOf('--trong') < 0) gieoDongHP(D, 'TK-26-031');
+// GĐ9 · Cài đặt → Dữ liệu cũ: dán link thư mục https://drive.google.com/drive/folders/CUxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+// (hoặc mã từng file CU111…, CU222…, CU333…). 1 = Đồng HP thật (khớp), 2 = bản sửa (lệch tổng giá trị, có tiến độ + tiền), 3 = không phải file khách.
+(function () {
+  const HP = require('./du-lieu/dong-hp-v2.json'), hp2 = JSON.parse(JSON.stringify(HP));
+  hp2.ten = 'Anh Bình, Văn Lâm (thử lệch)'; hp2.goc[4][2] = 'Anh Bình 0912 345 678';
+  [[13, '2026-11-02', '', 'Tân', 'Đã xong'], [14, '2026-11-04', '', 'Tuấn', 'Đã xong'], [15, '2026-11-06', 20000000, 'Tân', 'Đã xong'], [16, '2026-12-10', '', 'Tuấn', 'Đang làm']]
+    .forEach(([c, ngay, tien, nguoi, tt]) => { hp2.goc[4][c] = ngay; hp2.goc[5][c] = tien; hp2.goc[6][c] = nguoi; hp2.goc[7][c] = tt; });
+  hp2.goc[5][25] = 80000000; hp2.goc[5][26] = 20000000; hp2.goc[5][27] = 60000000;
+  giaLapFileCu(D, { ['CU' + '1'.repeat(28)]: HP, ['CU' + '2'.repeat(28)]: hp2, ['CU' + '3'.repeat(28)]: { ten: 'Bảng chấm công tháng 11', goc: [['Họ tên'], [], [], [], ['Nguyễn Văn A']] } });
+})();
 // GĐ8 · Hồ sơ: coi như dữ liệu mẫu được sửa lần cuối 2 giờ trước → lần sửa đầu tiên khi xem thử tạo một phiên bản để thử khôi phục.
 (function () {
   const truoc = new Date(Date.now() - 2 * 3600e3).toISOString();

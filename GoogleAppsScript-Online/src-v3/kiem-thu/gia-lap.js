@@ -134,4 +134,26 @@ function gieoDongHP(D, id) {
   D.g('v3CauHinhGhi_')(D.ss, 'congTy', { ten: 'Công ty TNHH Kính Thành Tín PV', diaChi: 'Đại Hạnh - Yên Mỹ - Hưng Yên', dienThoai: '0969595923' }, '');
 }
 
-module.exports = { moTruong, gieoMau, gieoDongHP, Spreadsheet, Sheet };
+
+// GĐ9 · File khách cũ (V2) giả lập: files = { id: raw } (raw như DomChuyen.doc nhận: ten, goc, bg, nm, bb, tc).
+// SpreadsheetApp.openById → các sheet có dữ liệu; DriveApp.getFolderById(x) → các file có id cùng 2 ký tự đầu với x.
+function giaLapFileCu(D, files) {
+  const tep = files instanceof Map ? files : new Map(Object.entries(files || {}));
+  const S = { goc: 'Bảng Số Liệu Gốc', bg: 'Bảng Chốt Báo Giá Khách Hàng', nm: 'Bảng Đặt Hàng Nhà Máy', bb: 'Biên Bản', tc: 'Tài chính' };
+  const sheet = (ten, m) => ({ getName: () => ten, getLastRow: () => m.length, getLastColumn: () => m.reduce((a, r) => Math.max(a, r.length), 0),
+    getRange: (r, c, nr, nc) => ({ getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const v = (m[r - 1 + i] || [])[c - 1 + j]; return v === undefined ? '' : v; })) }) });
+  D.ctx.SpreadsheetApp.openById = id => {
+    const raw = tep.get(id); if (!raw) throw Error('Không tìm thấy file ' + id);
+    const ds = Object.keys(S).filter(k => raw[k] && raw[k].length).map(k => sheet(S[k], raw[k]));
+    return { getName: () => raw.ten, getSheets: () => ds, getSheetByName: n => ds.find(s => s.getName() === n) || null };
+  };
+  const lap = a => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
+  D.ctx.DriveApp = {
+    getFileById: id => { if (!tep.has(id)) throw Error('Không tìm thấy'); return { getName: () => tep.get(id).ten }; },
+    getFolderById: id => ({ getFilesByType: () => lap([...tep.keys()].filter(k => k.startsWith(id.slice(0, 2))).map(k => ({ getId: () => k, getName: () => tep.get(k).ten }))) })
+  };
+  D.ctx.MimeType = { GOOGLE_SHEETS: 'application/vnd.google-apps.spreadsheet' };
+  return tep;
+}
+
+module.exports = { moTruong, gieoMau, gieoDongHP, giaLapFileCu, Spreadsheet, Sheet };

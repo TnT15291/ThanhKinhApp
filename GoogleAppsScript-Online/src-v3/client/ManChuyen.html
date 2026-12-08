@@ -1,0 +1,201 @@
+<style>
+/* ---------- GĐ9 · Chuyển dữ liệu cũ (Cài đặt → Dữ liệu cũ) ---------- */
+.cv-o { width: 100%; }
+.cv-thanh { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 8px; }
+.cv-thanh .muted { font-size: 13px; }
+table.tc.cv-bang td { vertical-align: middle; }
+table.tc.cv-bang td.ten { max-width: 280px; }
+table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-duyet { display: flex; flex-direction: column; gap: 14px; font-size: 14px; }
+.cv-duyet h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.cv-duyet table.tc { margin: 0; }
+.cv-tt { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+.cv-tt dt { color: var(--text-2); }
+.cv-tt dd { margin: 0; white-space: pre-line; }
+.cv-cb { margin: 0; padding-left: 18px; font-size: 13px; color: var(--amber); max-height: 200px; overflow: auto; }
+.cv-cb li + li { margin-top: 2px; }
+.cv-khop { font-weight: 600; }
+.cv-khop.ok { color: var(--ok-ink); }
+.cv-khop.sai { color: var(--red); }
+@media (max-width: 720px) { .cv-tt { grid-template-columns: 1fr; } .cv-tt dt { margin-top: 6px; } }
+</style>
+<script>
+/**
+ * GĐ9 · Chuyển dữ liệu file khách cũ (V2.3/V2.4) — phần "Dữ liệu cũ" của màn Cài đặt (chỉ Quản trị).
+ * Dán link file / thư mục → danh sách → đọc từng file (lệnh ngắn, lần lượt) → "Duyệt trước khi nhập" → nhập.
+ * Máy chủ: server/ChuyenDuLieu.gs. Cách đọc ô: domain/chuyenDuLieu.js. App chỉ đọc file cũ, không sửa.
+ */
+(function () {
+  'use strict';
+  const { h, ico } = V3;
+  const st = { links: '', ds: [], conLai: 0, dangLay: false, dangChay: '', loi: '' };
+  let ve = () => {};
+  const KIEU = { lot_khung: 'Lọt khung', phu_bi: 'Phủ bì', tuy_chinh: 'Tùy chỉnh' };
+  const so = (n, dv) => (n === null || n === undefined || n === '' ? '—' : (dv === 'đ' ? Math.round(n) : n).toLocaleString('vi-VN') + (dv ? ' ' + dv : ''));
+  const ngay = iso => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '');
+  const tenBuoc = ma => { const b = V3.dsBuoc().find(x => x.ma === ma); return b ? b.ten : ma; };
+  const soBuoc = ma => { const i = V3.dsBuoc().findIndex(x => x.ma === ma); return i >= 0 ? 'B' + (i + 1) : ma; };
+
+  function trangThai(f) {
+    if (f.dang) return h('span', { class: 'tag', text: f.dang });
+    if (f.daChuyen) return h('span', { class: 'tag xanh', text: 'Đã chuyển' });
+    if (f.loi && !f.kq) return h('span', { class: 'tag do', text: 'Lỗi' });
+    if (!f.kq) return h('span', { class: 'tag', text: 'Chưa đọc' });
+    if (!f.kq.ok) return h('span', { class: 'tag do', text: 'Lỗi' });
+    return f.kq.khop ? h('span', { class: 'tag xanh', text: 'Khớp' }) : h('span', { class: 'tag vang', text: 'Lệch – xem lại' });
+  }
+  const dem = () => ({
+    chuaDoc: st.ds.filter(f => !f.kq && !f.loi && !f.daChuyen).length,
+    khop: st.ds.filter(f => f.kq && f.kq.ok && f.kq.khop && !f.daChuyen).length,
+    lech: st.ds.filter(f => f.kq && f.kq.ok && !f.kq.khop && !f.daChuyen).length,
+    loi: st.ds.filter(f => (f.loi && !f.kq) || (f.kq && !f.kq.ok)).length,
+    da: st.ds.filter(f => f.daChuyen).length
+  });
+
+  async function layDanhSach(links) {
+    st.dangLay = true; st.loi = ''; ve();
+    try {
+      const r = await V3.goi('chuyenDanhSach', { links });
+      const cu = new Map(st.ds.map(f => [f.id, f]));
+      st.ds = r.file.map(f => Object.assign(cu.get(f.id) || {}, f));
+      st.conLai = r.conLai;
+    } catch (e) { st.loi = e.message; }
+    st.dangLay = false; ve();
+  }
+  async function doc(f) {
+    f.dang = 'Đang đọc…'; ve();
+    try {
+      const kq = await V3.goi('chuyenDoc', { id: f.id });
+      f.kq = kq; f.daChuyen = kq.daChuyen || f.daChuyen; f.loi = kq.ok ? '' : kq.loi;
+      if (kq.ok && f.chot === undefined) f.chot = !!kq.goiYChot;
+    } catch (e) { f.loi = e.message; }
+    f.dang = ''; ve();
+  }
+  async function nhap(f) {
+    f.dang = 'Đang nhập…'; ve();
+    try {
+      const r = await V3.goi('chuyenNhap', { id: f.id, dau: f.kq.dau, chotBaoGia: !!f.chot });
+      f.daChuyen = r.id; f.loiNhap = r.loiChot ? 'Đã nhập, nhưng chưa chốt được báo giá: ' + r.loiChot : '';
+      f.dang = ''; ve();
+      return r;
+    } catch (e) {
+      f.dang = ''; f.loiNhap = e.message;
+      if (e.ma === 'DA_DOI') { f.kq = null; f.loi = ''; }
+      ve();
+      throw e;
+    }
+  }
+  async function chay(ten, ds, fn) {
+    if (st.dangChay) return;
+    st.dangChay = ten; ve();
+    let xong = 0, loi = 0;
+    for (const f of ds) {
+      try { await fn(f); xong++; } catch (e) { loi++; }
+      st.dangChay = ten + ' ' + (xong + loi) + '/' + ds.length; ve();
+    }
+    st.dangChay = ''; ve();
+    return { xong, loi };
+  }
+  async function docHet() { await chay('Đang đọc', st.ds.filter(f => !f.kq && !f.daChuyen), doc); }
+  async function nhapKhop() {
+    const ds = st.ds.filter(f => f.kq && f.kq.ok && f.kq.khop && !f.daChuyen);
+    if (!ds.length) return;
+    if (!await V3.xacNhan('Nhập ' + ds.length + ' file khớp', 'Tạo ' + ds.length + ' công trình mới trên V3 từ các file đã khớp số với file cũ (file cũ không bị sửa). File lệch cần mở "Duyệt" từng file.', 'Nhập ' + ds.length + ' file')) return;
+    const r = await chay('Đang nhập', ds, nhap);
+    V3.bao('Đã nhập ' + r.xong + ' file' + (r.loi ? ', ' + r.loi + ' file lỗi (xem cột Trạng thái)' : '') + '.', { loi: !!r.loi });
+    V3.taiDuLieu();
+  }
+
+  // ---------- Duyệt trước khi nhập ----------
+  function duyet(f) {
+    const k = f.kq;
+    if (!k || !k.ok) return;
+    const ct = k.congTrinh;
+    const dong = (nhan, v) => (v ? [h('dt', { text: nhan }), h('dd', { text: v })] : null);
+    const bang = (dau, rows) => h('div', { class: 'tc-cuon' }, h('table', { class: 'tc cd-bang' },
+      h('thead', null, h('tr', null, dau.map(x => h('th', { class: x[1] || '', text: x[0] })))), h('tbody', null, rows)));
+    const chot = h('input', { type: 'checkbox', checked: !!f.chot, disabled: !k.dieuChinh, onchange: e => { f.chot = e.target.checked; } });
+    const nut = h('button', { type: 'button', class: 'btn pri', disabled: !!f.daChuyen }, f.daChuyen ? 'Đã chuyển sang ' + f.daChuyen : 'Nhập vào V3');
+    const dc = k.dieuChinh;
+    const than = h('div', { class: 'cv-duyet' },
+      h('section', null, h('h3', { text: 'Thông tin khách' }), h('dl', { class: 'cv-tt' },
+        dong('Khách hàng', ct.tenKhach), dong('Điện thoại', ct.sdt), dong('Địa chỉ', ct.diaChi), dong('Loại kính', ct.loaiKinh), dong('Loại sập', ct.loaiSap),
+        dong('Sơn ngoài', ct.mauSonNgoai), dong('Ngày đặt', ngay(ct.ngayDat)), dong('Ngày lắp', ngay(ct.ngayLap)), dong('Lưu ý', ct.luuY), dong('Link Drive', ct.linkDrive),
+        dong('Tiến độ', k.tienDo.xongHet ? 'Đã xong ' + k.tienDo.n + ' bước' : 'Bước hiện tại B' + k.tienDo.hienTai + (k.tienDo.suCo ? ' · có sự cố' : '')))),
+      h('section', null, h('h3', { text: 'Đối chiếu với số của file cũ' }), bang([['Mục'], ['File cũ', 'so'], ['V3', 'so'], ['']],
+        k.doiChieu.map(d => h('tr', null, h('td', { text: d.ten }), h('td', { class: 'so', text: so(d.cu, d.donVi) }), h('td', { class: 'so', text: so(d.moi, d.donVi) }),
+          h('td', null, d.khop === null ? h('span', { class: 'muted', text: 'không so' }) : h('span', { class: 'cv-khop ' + (d.khop ? 'ok' : 'sai'), text: d.khop ? '✓ khớp' : '✗ lệch' })))))),
+      k.canhBao.length ? h('section', null, h('h3', { text: 'Cần biết (' + k.canhBao.length + ')' }), h('ul', { class: 'cv-cb' }, k.canhBao.map(c => h('li', { text: c })))) : null,
+      h('section', null, h('h3', { text: 'Số đo: ' + so(k.tomTat.tongTam) + ' tấm · ' + so(k.tomTat.tongM2) + ' m²' + (k.tomTat.canXem ? ' · ' + k.tomTat.canXem + ' tấm cần xem lại' : '') }),
+        bang([['Tầng'], ['Kiểu lắp'], ['Tấm', 'so'], ['m²', 'so']], k.tang.map(t => h('tr', null, h('td', { text: t.ten }),
+          h('td', { text: KIEU[t.kieuLap] + (t.kieuLap === 'tuy_chinh' ? ' (trừ ' + t.truRong + '/' + t.truCao + ')' : '') }), h('td', { class: 'so', text: so(t.soTam) }), h('td', { class: 'so', text: so(t.m2) })))),
+        k.soDo.phuKien.length ? h('p', { class: 'muted', style: 'margin:6px 0 0;font-size:13px', text: 'Phụ kiện: ' + k.soDo.phuKien.map(p => p.ten + ' × ' + so(p.sl)).join(' · ') }) : null,
+        k.tomTat.soNghiemThu ? h('p', { class: 'muted', style: 'margin:4px 0 0;font-size:13px', text: k.tomTat.soNghiemThu + ' tấm có số nghiệm thu thực tế (từ Biên Bản).' }) : null),
+      h('section', null, h('h3', { text: 'Báo giá' }), dc
+        ? h('p', { style: 'margin:0', text: 'Đơn giá chung ' + so(dc.donGia, 'đ') + (dc.giaTang ? ' · ' + Object.keys(dc.giaTang).length + ' tầng giá riêng' : '') + (dc.giaTam ? ' · ' + Object.keys(dc.giaTam).length + ' tấm giá riêng' : '') + (dc.giaPhuKien ? ' · ' + Object.keys(dc.giaPhuKien).length + ' phụ kiện có giá' : '') + '. Tổng V3: ' + so(k.tomTat.giaTri, 'đ') + '.' })
+        : h('p', { class: 'muted', style: 'margin:0', text: 'File cũ chưa có đơn giá: V3 tạo công trình chưa có báo giá.' }),
+        h('label', { class: 'cd-tich', style: 'margin-top:8px' }, chot, 'Chốt báo giá v1 ngay khi nhập (giá trị công trình lấy theo bản chốt; in lại được y nguyên)')),
+      k.buoc.length ? h('section', null, h('h3', { text: 'Tiến độ (' + k.buoc.length + ' bước có dữ liệu)' }), bang([['Bước'], ['Ngày'], ['Người'], ['Trạng thái'], ['Ghi chú']],
+        k.buoc.map(b => h('tr', null, h('td', { title: tenBuoc(b.buoc), text: soBuoc(b.buoc) + ' ' + tenBuoc(b.buoc) }), h('td', { text: ngay(b.ngay) }), h('td', { text: b.nguoi }), h('td', { text: b.trangThai }), h('td', { style: 'white-space:pre-line', text: b.ghiChu })))))
+        : h('p', { class: 'muted', style: 'margin:0', text: 'File cũ chưa có dữ liệu bước.' }),
+      k.phieuThu.length || k.chiPhi.length ? h('section', null, h('h3', { text: 'Tiền' }), bang([['Loại'], ['Ngày'], ['Số tiền', 'so'], ['Ghi chú']],
+        k.phieuThu.map(p => h('tr', null, h('td', { text: 'Phiếu thu ' + soBuoc(p.buoc) }), h('td', { text: ngay(p.ngay) }), h('td', { class: 'so', text: so(p.soTien, 'đ') }), h('td', { text: p.ghiChu })))
+          .concat(k.chiPhi.map(c => h('tr', null, h('td', { text: c.loai === 'kinh_nhap' ? 'Chi phí kính nhập' : 'Chi phí khác' }), h('td', { text: '' }), h('td', { class: 'so', text: so(c.soTien, 'đ') }), h('td', { text: c.ghiChu })))))) : null,
+      f.loiNhap ? h('div', { class: 'loi', text: f.loiNhap }) : null);
+    const d = V3.hop({ tieuDe: 'Duyệt trước khi nhập: ' + (f.ten || ct.tenKhach), than,
+      chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Đóng'), nut) });
+    nut.addEventListener('click', async () => {
+      nut.disabled = true; nut.textContent = 'Đang nhập…';
+      try {
+        const r = await nhap(f);
+        d.dong();
+        V3.bao('Đã chuyển "' + r.tenKhach + '" sang ' + r.id + (r.chot ? ', đã chốt báo giá v1' : '') + '.' + (f.loiNhap ? ' ' + f.loiNhap : ''), { loi: !!f.loiNhap });
+        V3.taiDuLieu();
+      } catch (e) { nut.disabled = false; nut.textContent = 'Nhập vào V3'; V3.bao(e.message, { loi: true }); if (e.ma === 'DA_DOI') d.dong(); }
+    });
+  }
+
+  // ---------- Vẽ ----------
+  function veChuyen(lai) {
+    ve = lai;
+    const o = h('textarea', { class: 'cv-o', rows: 4, placeholder: 'https://drive.google.com/drive/folders/… (thư mục chứa các file khách)\nhttps://docs.google.com/spreadsheets/d/… (mỗi dòng một file)', oninput: e => { st.links = e.target.value; } });
+    o.value = st.links;
+    const n = dem(), ban = !!st.dangChay || st.ds.some(f => f.dang);
+    const nutLay = h('button', { type: 'button', class: 'btn' + (st.ds.length ? '' : ' pri'), disabled: st.dangLay || ban, onclick: () => layDanhSach(o.value) }, st.dangLay ? 'Đang lấy…' : st.ds.length ? 'Lấy lại danh sách' : 'Lấy danh sách file');
+    const rows = st.ds.map(f => {
+      const k = f.kq && f.kq.ok ? f.kq : null;
+      return h('tr', null,
+        h('td', { class: 'ten' }, h('b', { text: k ? k.congTrinh.tenKhach : f.ten || f.id }), k && f.ten && f.ten !== k.congTrinh.tenKhach ? h('small', { text: f.ten }) : null),
+        h('td', { class: 'so', text: k ? so(k.tomTat.tongTam) + ' tấm · ' + so(k.tomTat.tongM2) + ' m²' : '' }),
+        h('td', { class: 'so', text: k ? so(k.tomTat.giaTri !== null ? k.tomTat.giaTri : k.doiChieu[2].cu, 'đ') : '' }),
+        h('td', null, trangThai(f), f.loi || f.loiNhap ? h('small', { class: 'muted', style: 'display:block;max-width:260px', text: f.loiNhap || f.loi }) : null,
+          k && k.canhBao.length && !f.daChuyen ? h('small', { class: 'muted', style: 'display:block', text: k.canhBao.length + ' điều cần biết' }) : null),
+        h('td', { class: 'nut' },
+          f.daChuyen ? V3.aDi({ man: 'ct', ct: f.daChuyen }, { class: 'btn' }, 'Mở ' + f.daChuyen)
+            : !k ? h('button', { type: 'button', class: 'btn', disabled: ban || (!!f.loi && !f.kq && /Không mở được/.test(f.loi)), onclick: () => doc(f) }, f.kq ? 'Đọc lại' : 'Đọc')
+              : [h('button', { type: 'button', class: 'btn', disabled: ban, onclick: () => doc(f), title: 'Đọc lại file' }, ico('refresh')), h('button', { type: 'button', class: 'btn', disabled: ban, onclick: () => duyet(f) }, 'Duyệt')]));
+    });
+    return [
+      h('section', { class: 'card' }, h('h2', { text: 'Chuyển dữ liệu file khách cũ' }),
+        h('p', { class: 'muted cd-ghi', text: 'Dán link thư mục chứa các file khách V2 (hoặc link từng file, mỗi dòng một link). App chỉ ĐỌC file cũ, không sửa. Mỗi file được đọc riêng, so với số của file cũ (số tấm, m², tổng giá trị, đã thu, còn nợ), rồi bạn duyệt và nhập. Một file chỉ nhập một lần; muốn nhập lại thì xóa công trình đã chuyển.' }),
+        o, h('div', { class: 'cv-thanh' }, nutLay,
+          st.ds.length ? h('button', { type: 'button', class: 'btn pri', disabled: ban || !n.chuaDoc, onclick: docHet }, ico('refresh'), 'Đọc tất cả (' + n.chuaDoc + ')') : null,
+          st.ds.length ? h('button', { type: 'button', class: 'btn' + (n.khop ? ' pri' : ''), disabled: ban || !n.khop, onclick: nhapKhop }, ico('check'), 'Nhập các file khớp (' + n.khop + ')') : null,
+          st.dangChay ? h('span', { class: 'muted', text: st.dangChay + '…' }) : null),
+        st.loi ? h('div', { class: 'loi', text: st.loi }) : null,
+        st.ds.length ? h('p', { class: 'muted', style: 'font-size:13px;margin:0 0 8px', text: st.ds.length + ' file · ' + n.da + ' đã chuyển · ' + n.khop + ' khớp · ' + n.lech + ' lệch · ' + n.loi + ' lỗi · ' + n.chuaDoc + ' chưa đọc' + (st.conLai ? ' · còn ' + st.conLai + ' file chưa lấy (tối đa 200 mỗi lần)' : '') }) : null,
+        st.ds.length ? h('div', { class: 'tc-cuon' }, h('table', { class: 'tc cd-bang cv-bang' },
+          h('thead', null, h('tr', null, h('th', { text: 'Khách / file' }), h('th', { class: 'so', text: 'Số đo' }), h('th', { class: 'so', text: 'Giá trị' }), h('th', { text: 'Trạng thái' }), h('th', { class: 'nut', text: '' }))),
+          h('tbody', null, rows))) : null),
+      h('section', { class: 'card' }, h('h2', { text: 'Cách chuyển' }),
+        h('ul', { class: 'cd-hd' },
+          h('li', { text: 'Thông tin khách (C5:C10, hàng 8 Sập/Sơn), ngày đặt (H4), link Drive (N11); 11 bước N5:X9; "Tiền liên quan" thành phiếu thu gắn bước.' }),
+          h('li', { text: 'Số đo lấy ở Bảng Số Liệu Gốc theo nhóm cột B. Ký hiệu, đơn giá và phụ kiện gõ riêng lấy ở Bảng Chốt Báo Giá cùng hàng. Kiểu lắp suy ra từ Bảng Đặt Hàng Nhà Máy (trừ 15 = Lọt khung, không trừ = Phủ bì, khác = Tùy chỉnh).' }),
+          h('li', { text: 'Ghi chú nhà máy, số nghiệm thu thực tế (Biên Bản), chi phí ở sheet Tài chính cũng được chuyển.' }),
+          h('li', { text: 'File "Lệch": mở Duyệt để xem số nào khác và vì sao; vẫn nhập được nếu chấp nhận. Công trình chuyển sang có nguồn V2 và giữ link file cũ.' })))
+    ];
+  }
+
+  V3.CHUYEN = { ve: veChuyen };
+})();
+</script>

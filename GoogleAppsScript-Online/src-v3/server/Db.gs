@@ -205,6 +205,35 @@ function dbMaCongTrinhK_(ss, ngay) {
   return DomChung.maCongTrinh(yy, n);
 }
 
+/**
+ * Thêm nhiều bản ghi vào MỘT bảng bằng một lần ghi (GĐ9 chuyển dữ liệu cũ: một khách có tới vài chục dòng Buoc/ThanhToan).
+ * Như dbThemK_ từng dòng: kiểm tên cột, cấp id, không trùng id, mỗi bản ghi một dòng NhatKy (ghi gộp một lần). Gọi trong khóa.
+ */
+function dbThemNhieuK_(ss, ten, ds, ghiChu) {
+  if (!ds || !ds.length) return [];
+  const b = dbBang_(ss, ten), now = dbBay_(), by = v3Email_(), n = b.sh.getLastRow();
+  const daCo = new Set(n >= 2 ? b.sh.getRange(2, b.viTri.id + 1, n - 1, 1).getValues().map(r => String(r[0])) : []);
+  const out = ds.map(banGhi => {
+    const o = Object.assign({}, banGhi);
+    Object.keys(o).forEach(k => { if (b.viTri[k] === undefined && k !== '_hang') throw Error('Bảng ' + ten + ' không có cột ' + k + '.'); });
+    if (!o.id) o.id = ten.slice(0, 2).toUpperCase() + '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 10);
+    if (daCo.has(String(o.id))) throw Error(ten + ' đã có mã ' + o.id + '.');
+    daCo.add(String(o.id));
+    Object.assign(o, { version: 1, taoLuc: now, taoBoi: by, capNhatLuc: now, capNhatBoi: by });
+    delete o._hang;
+    return o;
+  });
+  const hang = n + 1;
+  b.sh.getRange(hang, 1, out.length, b.cot.length).setValues(out.map(o => dbThanhDong_(b, o)));
+  const nk = ss.getSheetByName('NhatKy');
+  if (!nk) throw Error('Thiếu bảng NhatKy.');
+  const cat = v => JSON.stringify(v).slice(0, V3_O_TOI_DA);
+  nk.getRange(nk.getLastRow() + 1, 1, out.length, 8).setValues(out.map(o => [now, by, ten, String(o.id), 'them', '', cat(o), ghiChu || '']));
+  dbDaGhi_(ten);
+  out.forEach((o, i) => { o._hang = hang + i; });
+  return out;
+}
+
 // Bản tự lấy khóa, dùng khi chỉ có một thao tác.
 function dbThem_(ss, ten, banGhi, ghiChu) { return dbGiaoDich_(() => dbThemK_(ss, ten, banGhi, ghiChu)); }
 function dbGhi_(ss, ten, id, thayDoi, dk, ghiChu) { return dbGiaoDich_(() => dbGhiK_(ss, ten, id, thayDoi, dk, ghiChu)); }

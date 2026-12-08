@@ -97,6 +97,10 @@ const V3_API = {
   macDinhTG: { quyen: 'quan_tri', fn: p => v3MacDinhTG_(p) },
   thuTG: { quyen: 'quan_tri', fn: p => v3ThuTG_(p) },
   nhapFileCu: { quyen: 'quan_tri', fn: p => v3NhapFileCu_(p) },
+  // GĐ9 · Chuyển dữ liệu file khách cũ (ChuyenDuLieu.gs): chỉ Quản trị
+  chuyenDanhSach: { quyen: 'quan_tri', fn: p => v3ChuyenDanhSach_(p) },
+  chuyenDoc: { quyen: 'quan_tri', fn: p => v3ChuyenDoc_(p) },
+  chuyenNhap: { quyen: 'quan_tri', fn: p => v3ChuyenNhap_(p) },
   saoLuuNgay: { quyen: 'quan_tri', fn: () => v3SaoLuuNgay_() },
   datSaoLuuTuDong: { quyen: 'quan_tri', fn: p => v3DatSaoLuuTuDong_(p) },
   // Phép thử GĐ0 (trang ?trang=kiem-tra)

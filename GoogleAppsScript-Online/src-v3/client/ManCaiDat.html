@@ -54,14 +54,15 @@ table.tc.cd-bang .tag { margin-left: 4px; }
 /**
  * Màn Cài đặt (GĐ8, KE-HOACH 4.2 + 7.1) — chỉ Quản trị. 6 phần:
  *   Người dùng (Gmail, tên, vai trò; lưu xong tự chia sẻ file đúng quyền) · Danh mục (giá mặc định, dán nhiều dòng, nhập từ file khách cũ)
- *   · Quy trình (thêm/đổi tên/thu tiền/nhóm lịch/ẩn/sắp xếp bước) · Công ty & bản in (+ mức trừ mặc định) · Telegram · Sao lưu.
+ *   · Quy trình (thêm/đổi tên/thu tiền/nhóm lịch/ẩn/sắp xếp bước) · Công ty & bản in (+ mức trừ mặc định) · Telegram · Sao lưu
+ *   · Dữ liệu cũ (GĐ9, client/ManChuyen.html: chuyển file khách V2 sang V3).
  * Máy chủ: server/CaiDatApp.gs, server/SaoLuu.gs. Quy tắc kiểm tra: domain/caiDat.js (dùng chung để báo lỗi ngay khi gõ).
  */
 (function () {
   'use strict';
   const { h, ico, K } = V3;
   const CD = DomCaiDat;
-  const PHAN = [['nguoi', 'Người dùng'], ['danh-muc', 'Danh mục'], ['quy-trinh', 'Quy trình'], ['cong-ty', 'Công ty & bản in'], ['telegram', 'Telegram'], ['sao-luu', 'Sao lưu']];
+  const PHAN = [['nguoi', 'Người dùng'], ['danh-muc', 'Danh mục'], ['quy-trinh', 'Quy trình'], ['cong-ty', 'Công ty & bản in'], ['telegram', 'Telegram'], ['sao-luu', 'Sao lưu'], ['du-lieu-cu', 'Dữ liệu cũ']];
   const st = { phan: 'nguoi', du: null, loi: '', dangTai: false, loaiDm: 'loai_kinh' };
   let manEl = null;
   const lai = () => { if (manEl && manEl.isConnected && V3.R.man === 'cai-dat') ve(manEl); };
@@ -473,7 +474,7 @@ table.tc.cd-bang .tag { margin-left: 4px; }
       h('div', { class: 'act' }, h('button', { type: 'button', class: 'btn', 'aria-label': 'Tải lại Cài đặt', title: 'Tải lại', onclick: tai }, ico('refresh'))));
     let than;
     if (!st.du) than = st.loi ? [h('div', { class: 'loi' }, 'Chưa tải được Cài đặt: ' + st.loi + ' ', h('button', { type: 'button', class: 'btn nho', onclick: tai }, 'Thử lại'))] : [h('div', { class: 'skel', style: 'height:360px' })];
-    else than = { nguoi: veNguoi, 'danh-muc': veDanhMuc, 'quy-trinh': veQuyTrinh, 'cong-ty': veCongTy, telegram: veTelegram, 'sao-luu': veSaoLuu }[st.phan]();
+    else than = { nguoi: veNguoi, 'danh-muc': veDanhMuc, 'quy-trinh': veQuyTrinh, 'cong-ty': veCongTy, telegram: veTelegram, 'sao-luu': veSaoLuu, 'du-lieu-cu': () => V3.CHUYEN.ve(lai) }[st.phan]();
     el.replaceChildren(dau, tabs, h('div', { class: 'cd-than' }, than));
   }
 

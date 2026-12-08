@@ -5,12 +5,21 @@
  * Bản sao chỉ người bật sao lưu sở hữu, không chia sẻ cho nhân viên.
  * Khôi phục cả file: mở bản sao lưu, đối chiếu, chép lại bảng cần lấy (làm tay, có hướng dẫn ở Cài đặt → Sao lưu).
  * Khôi phục một công trình về phiên bản cũ: tab Hồ sơ & lịch sử (đọc NhatKy), không cần bản sao lưu.
+ * Bản chép mang theo script gắn với file. onOpen/v3Menu_ nhận ra bản sao lưu qua tên (v3LaBanSaoLuu_)
+ * và không cho chạy lệnh V3 trên đó. Nếu không chặn, lỡ chạy "Cài đặt" trên bản sao lưu thì nó sẽ bị đổi tên thành file Dữ liệu và chuyển vào thư mục V3.
  */
 const V3_SAO_LUU_TEN = 'Thành Kính V3 – sao lưu ';
 const V3_SAO_LUU_HAM = 'saoLuuV3';
 
 // Hàm trigger gọi (không có dấu _ cuối để Apps Script cho chọn làm trigger).
 function saoLuuV3() { return v3SaoLuuCore_(v3Ss_(), 'tự động'); }
+
+function v3LaBanSaoLuu_(tenFile) { return String(tenFile || '').indexOf(V3_SAO_LUU_TEN) === 0; }
+function lenhBanSaoLuuChiXem() {
+  const ui = SpreadsheetApp.getUi();
+  ui.alert('Bản sao lưu', 'Đây là bản sao lưu của file Dữ liệu V3, chỉ để xem hoặc chép lại dữ liệu cần lấy.\n' +
+    'App không đọc file này. Không chạy lệnh V3 ở đây.', ui.ButtonSet.OK);
+}
 
 function v3ThuMucSaoLuu_(ss) {
   const id = v3CauHinhDoc_(ss).thuMucSaoLuuId;
@@ -36,9 +45,9 @@ function v3DsBanSaoLuu_(thuMuc) {
 /** Sao lưu ngay. cach = 'tự động' | 'bấm tay'. Trả { ten, id, url, giu, daXoa }. */
 function v3SaoLuuCore_(ss, cach) {
   const thuMuc = v3ThuMucSaoLuu_(ss), now = new Date();
-  SpreadsheetApp.flush();
   const ten = V3_SAO_LUU_TEN + v3LucVN_(now).replace(':', 'h');
-  const ban = DriveApp.getFileById(ss.getId()).makeCopy(ten, thuMuc);
+  // Giữ khóa lúc chép: không lần ghi nào của app chen vào giữa, bản chép luôn trọn vẹn (vd. có CongTrinh mà thiếu Buoc).
+  const ban = v3Khoa_(() => { SpreadsheetApp.flush(); return DriveApp.getFileById(ss.getId()).makeCopy(ten, thuMuc); }, 120000);
   const ds = v3DsBanSaoLuu_(thuMuc);
   const kq = DomCaiDat.chonXoaSaoLuu(ds, DomChung.isoTuNgay(now));
   kq.xoa.forEach(id => { const x = ds.find(y => y.id === id); if (x && x.id !== ban.getId()) x.file.setTrashed(true); });

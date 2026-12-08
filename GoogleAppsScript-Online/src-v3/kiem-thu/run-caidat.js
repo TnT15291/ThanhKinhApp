@@ -330,6 +330,27 @@ phan('Sao lưu (E2E-10 phần sao lưu): sao lưu ngay, giữ 30 ngày + 12 thá
   ok(tg.cach === 'tự động' && tg.boi === 'chu@gmail.com', 'hàm trigger chạy được (không có người dùng: ghi tài khoản chạy)');
   const t = goi('chu@gmail.com', 'datSaoLuuTuDong', { bat: false });
   ok(t.ok && G.trig.length === 0 && t.data.saoLuu.tuDong.bat === false, 'tắt tự động');
+  // Chép trong khóa: đang có thao tác khác giữ khóa thì không chép dở.
+  const soCopy = () => G.log.filter(l => l[0] === 'copy').length, truoc = soCopy();
+  D.env.khoaBan = true;
+  let loiKhoa = ''; try { D.g('saoLuuV3')(); } catch (e) { loiKhoa = e.message; }
+  ok(/thao tác khác/.test(loiKhoa) && soCopy() === truoc, 'khóa bận → không chép');
+  D.env.khoaBan = false;
+  // Bản sao lưu mang theo script: menu chỉ xem, lệnh V3 bị chặn.
+  const menu = [], baoLoi = [];
+  const ui = { createMenu: ten => { const m = { ten, muc: [], addItem: (a, f) => (m.muc.push(f), m), addSeparator: () => m, addSubMenu: () => m, addToUi: () => { menu.push(m); } }; return m; },
+    alert: (a, b) => { baoLoi.push(String(b)); }, ButtonSet: { OK: 'OK' } };
+  const goc = D.ss.getName, chayCaiDat = [];
+  D.ctx.SpreadsheetApp.getUi = () => ui;
+  D.ss.getName = () => tg.ten;
+  ok(D.g('v3LaBanSaoLuu_')(tg.ten) && !D.g('v3LaBanSaoLuu_')('Thành Kính – Dữ liệu V3 (TEST)'), 'nhận ra bản sao lưu theo tên');
+  D.g('onOpen')();
+  ok(menu.length === 1 && menu[0].ten === 'BẢN SAO LƯU V3' && menu[0].muc.join() === 'lenhBanSaoLuuChiXem', 'bản sao lưu: chỉ có menu chỉ xem', menu.map(m => m.ten));
+  D.g('v3Menu_')('Cài đặt V3', () => { chayCaiDat.push(1); return 'xong'; });
+  ok(!chayCaiDat.length && /bản sao lưu/.test(baoLoi.pop()), 'lệnh V3 trên bản sao lưu bị chặn');
+  D.ss.getName = goc; menu.length = 0;
+  D.g('onOpen')();
+  ok(menu.length === 1 && menu[0].ten === 'THÀNH KÍNH V3' && menu[0].muc.includes('lenhCaiDatV3'), 'file Dữ liệu chính: menu đầy đủ');
   // Chuyển đội thợ cũ sang Người dùng (lệnh cài đặt)
   const cau = D.g('v3ChuyenThoSangNguoi_')(D.ss);
   const nd = J(D.g('dbDocBang_')(D.ss, 'NguoiDung'));

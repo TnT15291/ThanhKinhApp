@@ -25,7 +25,7 @@ Quy ước:
 | `giaTri` | 78046340 | Lấy từ báo giá **đã chốt** mới nhất; trống nếu chưa chốt |
 | `suCo` | TRUE/FALSE | Tính lại mỗi lần ghi Buoc, để lọc nhanh |
 | `buocHienTai` | 6 | Tính lại mỗi lần ghi Buoc |
-| `nguon`, `fileCuId` | `v23` + id file khách cũ | Chỉ có ở công trình được chuyển sang (GĐ9) |
+| `nguon`, `fileCuId` | `v2` + id file khách cũ | Chỉ có ở công trình được chuyển sang (GĐ9, Cài đặt → Dữ liệu cũ). Một file cũ chỉ chuyển một lần (trừ khi công trình đã xóa) |
 
 ## SoDo – một dòng mỗi công trình
 

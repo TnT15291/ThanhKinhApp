@@ -3,7 +3,12 @@
  * Lệnh cài đặt chạy lại bao nhiêu lần cũng được: chỉ tạo phần còn thiếu, không xóa dữ liệu.
  */
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('THÀNH KÍNH V3')
+  const ui = SpreadsheetApp.getUi();
+  if (v3LaBanSaoLuu_(SpreadsheetApp.getActiveSpreadsheet().getName())) {
+    ui.createMenu('BẢN SAO LƯU V3').addItem('Đây là bản sao lưu – chỉ xem', 'lenhBanSaoLuuChiXem').addToUi();
+    return;
+  }
+  ui.createMenu('THÀNH KÍNH V3')
     .addItem('1. Cài đặt / kiểm tra cấu trúc', 'lenhCaiDatV3')
     .addItem('2. Tạo dữ liệu thử 2.000 dòng (cho phép thử đọc nhanh)', 'lenhTaoDuLieuThu')
     .addItem('3. Sao lưu ngay', 'lenhSaoLuuNgay')
@@ -29,6 +34,9 @@ function v3MoLink_(duoi, tieuDe) {
 }
 function v3Menu_(title, fn) {
   const ui = SpreadsheetApp.getUi();
+  // Bản sao lưu mang theo script này (SaoLuu.gs). Chỉ kiểm tra ở menu, không kiểm tra trong v3Ss_: mỗi lần gọi từ web sẽ tốn thêm một lần đọc tên file.
+  const ten = SpreadsheetApp.getActiveSpreadsheet().getName();
+  if (v3LaBanSaoLuu_(ten)) { ui.alert(title, 'Đây là bản sao lưu "' + ten + '". Lệnh V3 chỉ chạy trên file Dữ liệu chính.', ui.ButtonSet.OK); return; }
   try { ui.alert(title, fn(), ui.ButtonSet.OK); }
   catch (e) { ui.alert(title + ' – lỗi', v3Loi_(e), ui.ButtonSet.OK); }
 }
