@@ -62,10 +62,18 @@ Kịch bản GĐ4 chạy lại vẫn đạt (`xem-thu.js --trong` giữ TK-26-03
 
 ## Để sau
 
+- **Đã làm không cần phép thử d (08/12/2026, Web App @15) — Báo giá:** nút **PDF**, **Excel**, **Telegram** (thanh trên tab Báo giá + hộp bản đã chốt).
+  - Tệp tạo trên trình duyệt từ ảnh chụp chứng từ (`client/XuatFile.html`, V3.XUAT): PDF + ảnh trang bằng html2canvas/jsPDF (cắt trang ở ranh giới dòng, lặp tiêu đề bảng), Excel bằng ExcelJS (ghi số, không công thức). Thư viện nạp từ jsDelivr khi bấm.
+  - `server/Telegram.gs`: `dsNhomTG`, `guiTG` (nhân viên trở lên; kiểm tra loại tệp theo byte đầu; tài liệu trước, ảnh album ≤ 10; gửi bản chốt → `daGui`; nhật ký `gui_tg`), `logoCongTy` (logo dạng data URL).
+  - Bản nháp khớp bản chốt mới nhất → xuất/gửi chính bản chốt. Gửi bản nháp có cảnh báo.
+  - Test: `kiem-thu/run-telegram.js` (35). Cần thử thật: tải tệp trong khung Apps Script, gửi vào nhóm thật, logo.
+- **Bảng kê, Đặt kính, Biên bản (08/12/2026, Web App @16):** cùng 3 nút ở tab Đặt kính và Nghiệm thu (cả Biên bản lẫn Bảng kê) và hộp bản đã chốt.
+  - Excel theo bố cục bản in từng loại (`MAU` trong XuatFile.html): đặt kính 8 cột (không có giá nhập, như bản in), biên bản 12 cột (chênh lệch có dấu, 0 để trống), bảng kê như báo giá + chữ ký 2 bên.
+  - `V3.CTU.banXuat(id, loai)`: dùng bản chốt mới nhất khi khớp cả dòng lẫn phần đầu/chân bản in (khách, lưu ý, nhà cung cấp, ngày hẹn giao, tổng); khác → bản nháp.
+  - Chú thích Telegram theo loại (khung màu như V2); đặt kính không ghi tiền hàng nhập.
 - **Chờ phép thử d:**
   - File Mẫu in V3 (Google Sheets) và `InAn.gs`: chép mẫu, ghi số, xuất PDF/xlsx vào thư mục Hồ sơ của công trình.
   - "Mở bản Google Sheets".
   - Cột `pdfId`.
-  - Gửi Telegram dùng lại XuatFileServer, cột `daGui`.
 - **Chờ câu 5:** so bố cục bản in với sếp trên 2 công trình khác ngoài Đồng HP.
 - Danh mục nhà cung cấp (ô gợi ý ở Đặt kính) làm ở GĐ8 Cài đặt.

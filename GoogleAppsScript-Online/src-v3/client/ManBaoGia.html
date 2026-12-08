@@ -33,7 +33,7 @@
       onclick: () => C.chot(id, L, (a, v) => 'Báo giá v' + v + ': ' + a.bg.tongTam + ' tấm, ' + m2(a.bg.tongM2) + ' m², tổng ' + V3.tien(a.tong) + '. Giá trị công trình (công nợ) sẽ theo số này. Bản chốt được giữ nguyên để in lại.') },
     ico('lock'), 'Chốt báo giá v' + n) : null;
     const thanh = h('div', { class: 'sd-thanh' }, C.trangThai(id, L), h('span', { class: 'gian' }),
-      h('button', { type: 'button', class: 'btn', onclick: () => V3.IN.inRa(anh) }, ico('print'), 'In / Lưu PDF'), nutChot);
+      h('button', { type: 'button', class: 'btn', onclick: () => V3.IN.inRa(anh) }, ico('print'), 'In'), coDong ? V3.XUAT.nut(() => C.banXuat(id, L)) : null, nutChot);
 
     const thongBao = [];
     if (!coDong) thongBao.push(h('div', { class: 'bao' }, 'Chưa có số đo. ', V3.aDi({ man: 'ct', ct: id, tab: 'so-do' }, { text: 'Nhập số đo' }), ' trước, báo giá tự tính theo số đo.'));

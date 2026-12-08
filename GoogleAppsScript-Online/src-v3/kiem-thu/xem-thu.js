@@ -34,6 +34,23 @@ if (process.argv.indexOf('--trong') < 0) gieoDongHP(D, 'TK-26-031');
   });
 })();
 
+// Xuất / gửi Telegram: 2 nhóm giả, Telegram giả (in ra console, luôn OK), base64 như Google (byte có dấu).
+(function () {
+  const props = { V3_TELEGRAM: JSON.stringify({ nhom: [{ id: 'tg1', ten: 'Nhóm thợ (giả)', chatId: '-1001234567890', token: '123456789:' + 'A'.repeat(35) },
+    { id: 'tg2', ten: 'Báo giá khách (giả)', chatId: '-1009999999999', token: '123456789:' + 'B'.repeat(35) }], macDinh: 'tg1' }) };
+  if (!D.ctx.PropertiesService) D.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) };
+  D.ctx.UrlFetchApp = { fetch: (url, o) => {
+    const p = (o && o.payload) || {}, tep = Object.keys(p).filter(k => p[k] && p[k].getBytes).map(k => p[k].getName() + ' (' + p[k].getBytes().length + ' B)');
+    console.log('[Telegram giả] ' + url.replace(/bot[^/]+/, 'bot…') + ' · chat ' + p.chat_id + ' · ' + tep.join(', ') + (p.caption ? ' · chú thích ' + String(p.caption).length + ' ký tự' : ''));
+    return { getResponseCode: () => 200, getContentText: () => '{"ok":true,"result":{}}' };
+  } };
+  Object.assign(D.ctx.Utilities, {
+    base64Decode: s => [...Buffer.from(String(s), 'base64')].map(b => (b > 127 ? b - 256 : b)),
+    base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'),
+    newBlob: (b, mime, ten) => ({ getBytes: () => b, getContentType: () => mime, getName: () => ten })
+  });
+})();
+
 function domainJs() {
   const ds = fs.readdirSync(path.join(ROOT, 'domain')).filter(f => f.endsWith('.js')).sort((a, b) => (a === 'chung.js' ? -1 : b === 'chung.js' ? 1 : a.localeCompare(b)));
   return '<script>\n' + ds.map(f => fs.readFileSync(path.join(ROOT, 'domain', f), 'utf8')).join('\n') + '\n</script>\n';

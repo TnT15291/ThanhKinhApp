@@ -1,0 +1,429 @@
+<script>
+/**
+ * Xuất chứng từ (Báo giá, Bảng kê, Đặt kính nhà máy, Biên bản nghiệm thu): Tải PDF, Tải Excel, Gửi Telegram.
+ * Mọi tệp tạo ngay trên trình duyệt từ "ảnh chụp" của chứng từ (cùng dữ liệu V3.IN.ve vẽ bản in), nên khớp từng số với bản in
+ * và không cần Mẫu in / Google Sheets (không chờ phép thử d).
+ *  - PDF + ảnh các trang: html2canvas chụp bản in A4, cắt trang ở ranh giới dòng (trang sau lặp lại hàng tiêu đề bảng), jsPDF ghép.
+ *  - Excel: ExcelJS dựng bảng giống bản in (gộp ô, kẻ khung, định dạng tiền, khổ A4, lặp tiêu đề khi in). Ghi SỐ, không ghi công thức,
+ *    để khớp đúng cách làm tròn của báo giá.
+ *  - Telegram: máy chủ (Telegram.gs) chuyển tiếp từng phần: tài liệu trước, ảnh sau (album ≤ 10 ảnh).
+ * Thư viện nạp khi bấm lần đầu từ jsDelivr.
+ */
+(function () {
+  'use strict';
+  const { h, ico, K } = V3;
+  const CDN = 'https://cdn.jsdelivr.net/npm/';
+  const TV = {
+    html2canvas: { src: CDN + 'html2canvas@1.4.1/dist/html2canvas.min.js', co: () => window.html2canvas },
+    jspdf: { src: CDN + 'jspdf@2.5.1/dist/jspdf.umd.min.js', co: () => window.jspdf && window.jspdf.jsPDF },
+    exceljs: { src: CDN + 'exceljs@4.4.0/dist/exceljs.min.js', co: () => window.ExcelJS }
+  };
+  const henTV = {};
+  function napTV(ten) {
+    const t = TV[ten];
+    if (t.co()) return Promise.resolve(t.co());
+    return henTV[ten] || (henTV[ten] = new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = t.src; s.async = true;
+      s.onload = () => { if (t.co()) ok(t.co()); else { delete henTV[ten]; no(Error('Không nạp được thư viện ' + ten + '.')); } };
+      s.onerror = () => { delete henTV[ten]; s.remove(); no(Error('Không tải được thư viện ' + ten + ' (kiểm tra mạng rồi thử lại).')); };
+      document.head.append(s);
+    }));
+  }
+  const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const MM = 96 / 25.4, TL = 2; // px mỗi mm; độ nét ảnh (2 = ~192 dpi)
+
+  // ---------- Chuẩn bị ----------
+  // Logo: ảnh ở trang khác không cho trình duyệt đọc điểm ảnh → lấy qua máy chủ dạng data URL (một lần mỗi phiên).
+  let henLogo = null;
+  const logo = () => henLogo || (henLogo = V3.goi('logoCongTy').then(r => r.dataUrl || '').catch(() => ''));
+  async function chuanBi(a) {
+    const ct = a.congTy || {};
+    if (!ct.logo || /^data:/.test(ct.logo)) return a;
+    return Object.assign({}, a, { congTy: Object.assign({}, ct, { logo: await logo() }) });
+  }
+  const phienBan = (a, meta) => Number((meta && meta.phienBan) || a.phienBan || 0);
+  function tenTep(a, meta) {
+    const v = phienBan(a, meta);
+    return [DomChungTu.LOAI[a.loai] || a.tieuDe, a.thongTin && a.thongTin.tenKhach, a.thongTin && a.thongTin.id, v ? 'v' + v : 'nháp']
+      .filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\r\n\t]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120);
+  }
+  function taiVe(blob, ten) {
+    const url = URL.createObjectURL(blob), a = h('a', { href: url, download: ten, target: '_self', style: 'display:none' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => no(r.error || Error('Không đọc được tệp.')); r.readAsDataURL(blob); });
+
+  // ---------- Ảnh các trang (cho PDF và Telegram) ----------
+  async function anhTrang(a, meta) {
+    const h2c = await napTV('html2canvas');
+    const a2 = await chuanBi(a);
+    const W = Math.round(210 * MM), PH = Math.round(297 * MM), TREN = 12 * MM, DUOI = 10 * MM;
+    const trang = V3.IN.ve(a2, meta);
+    trang.style.cssText = 'zoom:1;width:' + W + 'px;min-height:0;margin:0;box-shadow:none';
+    const host = h('div', { 'aria-hidden': 'true', style: 'position:fixed;left:-20000px;top:0;width:' + W + 'px;background:#fff;pointer-events:none' }, trang);
+    document.body.append(host);
+    try {
+      await Promise.all([...trang.querySelectorAll('img')].map(i => (i.complete ? null : new Promise(r => { i.onload = i.onerror = r; }))));
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      const cv = await h2c(trang, { scale: TL, backgroundColor: '#ffffff', logging: false, useCORS: true, windowWidth: W });
+      const goc = trang.getBoundingClientRect().top, tong = trang.getBoundingClientRect().height;
+      const y = el => { const r = el.getBoundingClientRect(); return [r.top - goc, r.bottom - goc]; };
+      // Chỗ cắt trang được: đáy từng dòng bảng và từng khối của bản in (không cắt ngang chữ).
+      const diem = [...new Set([...trang.children].concat([...trang.querySelectorAll('tr')]).map(el => y(el)[1]))].sort((p, q) => p - q);
+      const bang = trang.querySelector('table.a4-bang'), thead = bang && bang.tHead;
+      const [, bDay] = bang ? y(bang) : [0, 0], [hDau, hDay] = thead ? y(thead) : [0, 0];
+      const ds = [];
+      let dau = 0;
+      while (dau < tong - 1) {
+        if (ds.length >= 60) throw Error('Bản in quá dài (trên 60 trang).');
+        const tren = ds.length ? TREN : 0;
+        const lapTieuDe = ds.length > 0 && thead && dau >= hDay - 1 && dau < bDay - 1; // trang tiếp của bảng: in lại hàng tiêu đề
+        const caoTD = lapTieuDe ? hDay - hDau : 0;
+        let cuoi = dau + (PH - tren - DUOI - caoTD);
+        if (cuoi < tong) { const tot = diem.filter(p => p > dau + 40 && p <= cuoi).pop(); if (tot) cuoi = tot; } else cuoi = tong;
+        const pc = document.createElement('canvas');
+        pc.width = Math.round(W * TL); pc.height = Math.round(PH * TL);
+        const x = pc.getContext('2d');
+        x.fillStyle = '#fff'; x.fillRect(0, 0, pc.width, pc.height);
+        let yy = tren;
+        if (lapTieuDe) { x.drawImage(cv, 0, hDau * TL, cv.width, caoTD * TL, 0, yy * TL, pc.width, caoTD * TL); yy += caoTD; }
+        x.drawImage(cv, 0, dau * TL, cv.width, (cuoi - dau) * TL, 0, yy * TL, pc.width, (cuoi - dau) * TL);
+        ds.push(pc);
+        dau = cuoi;
+      }
+      if (ds.length > 1) ds.forEach((pc, i) => {
+        const x = pc.getContext('2d');
+        x.fillStyle = '#666'; x.font = (9 * TL) + 'px Arial, sans-serif'; x.textAlign = 'right';
+        x.fillText('Trang ' + (i + 1) + '/' + ds.length, (W - 12 * MM) * TL, (PH - 4 * MM) * TL);
+      });
+      return ds;
+    } finally { host.remove(); }
+  }
+  async function taoPdf(a, meta, trangs) {
+    const JsPDF = await napTV('jspdf');
+    const ds = trangs || await anhTrang(a, meta);
+    const pdf = new JsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    pdf.setProperties({ title: tenTep(a, meta), creator: 'Thành Kính V3' });
+    ds.forEach((c, i) => { if (i) pdf.addPage('a4', 'portrait'); pdf.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 210, 297, undefined, 'FAST'); });
+    return pdf.output('blob');
+  }
+
+  // ---------- Excel ----------
+  const FMT = { tien: '#,##0', tienAm: '#,##0;-#,##0', m2: '#,##0.0#####', so: '#,##0.###', kt: '#,##0.##',
+    chenhSo: '+#,##0.###;-#,##0.###;""', chenhM2: '+#,##0.0#####;-#,##0.0#####;""' }; // chênh lệch: có dấu, 0 để trống như bản in
+  const soHoa = v => { if (v === null || v === undefined || v === '') return null; const x = Number(v); return isNaN(x) ? String(v) : x; };
+  const kichThuocAnh = src => new Promise(ok => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => ok(null); i.src = src; });
+  // Ước số dòng chữ khi xuống dòng trong ô gộp rộng `rong` ký tự.
+  const soDongChu = (s, rong) => String(s || '').split('\n').reduce((n, x) => n + Math.max(1, Math.ceil(x.length / rong)), 0);
+  const benB = ct => (ct.nguoiDaiDien ? ct.nguoiDaiDien + (ct.chucVu ? ' – ' + ct.chucVu : '') : '');
+  const ngayLap = a => (a.thongTin.ngayLap ? K.ngayVN(a.thongTin.ngayLap) : '');
+  const GIUA = { horizontal: 'center', vertical: 'middle' }, PHAI = { horizontal: 'right', vertical: 'middle' }, TRAI = { vertical: 'middle' };
+  const TD = { font: { bold: true, size: 9 }, vien: true, nen: 'FFEDEDED', al: { horizontal: 'center', vertical: 'middle', wrapText: true } };
+  const DAM = { font: { bold: true } };
+
+  // Bố cục từng loại, theo đúng bản in (ChungTu.html → ve): độ rộng cột, dòng thông tin thêm, bảng, chữ ký.
+  const KY_BK = ct => [['Đại diện bên A', '(Ký, ghi rõ họ tên)'], ['Đại diện bên B', '(Ký, ghi rõ họ tên)', benB(ct)]];
+  const KY_BB = ct => [['Đại diện bên A (khách hàng)', '(Ký, ghi rõ họ tên)'], ['Đại diện bên B (thi công)', '(Ký, ghi rõ họ tên)', benB(ct)]];
+  const MAU = {
+    bao_gia: { cot: [5, 12, 9, 9, 11, 7, 14, 13, 16], taiKhoan: true, thongTin: a => [['Ngày lắp đặt:', ngayLap(a), ['Tổng tiền =', a.bg.tong]]], bang: bangGia },
+    bang_ke: { cot: [5, 12, 9, 9, 11, 7, 14, 13, 16], taiKhoan: true, thongTin: a => [['Ngày lắp đặt:', ngayLap(a)]], bang: bangGia, ky: KY_BK },
+    dat_kinh: { cot: [5, 12, 9, 9, 12, 7, 14, 30], thongTin: a => [['Nhà cung cấp:', a.nhaCungCap], ['Ngày hẹn giao:', a.ngayHenGiao ? K.ngayVN(a.ngayHenGiao) : '']], bang: bangDatKinh },
+    bien_ban: { cot: [5, 10, 8, 8, 6, 10, 8, 8, 6, 10, 8, 11], thongTin: a => [['Ngày lắp đặt:', ngayLap(a)]], bang: bangBienBan, ky: KY_BB }
+  };
+
+  function bangGia(X, a) {
+    const bg = a.bg, r = X.r;
+    X.o(r, 1, r + 1, 1, 'TT', TD); X.o(r, 2, r + 1, 2, 'Ký hiệu', TD); X.o(r, 3, r, 4, 'Kích thước (mm)', TD); X.o(r + 1, 3, r + 1, 3, 'Rộng', TD); X.o(r + 1, 4, r + 1, 4, 'Cao', TD);
+    X.o(r, 5, r + 1, 5, 'DTích/Tấm (m²)', TD); X.o(r, 6, r + 1, 6, 'SL', TD); X.o(r, 7, r + 1, 7, '∑ diện tích thành phẩm (m²)', TD);
+    X.o(r, 8, r + 1, 8, 'Đơn giá (vnđ)', TD); X.o(r, 9, r + 1, 9, 'Thành tiền (VNĐ)', TD);
+    X.tieuDeBang(2);
+    bg.dong.forEach(d => {
+      X.o(X.r, 1, X.r, 1, soHoa(d.stt), { vien: true, al: GIUA }); X.o(X.r, 2, X.r, 2, d.kyHieu || '', { vien: true, al: TRAI });
+      X.so(3, d.rong, FMT.kt); X.so(4, d.cao, FMT.kt); X.so(5, d.m2Tam, FMT.m2); X.so(6, d.sl, FMT.so); X.so(7, d.m2, FMT.m2); X.so(8, d.donGia, FMT.tien); X.so(9, d.thanhTien, FMT.tien);
+      X.r++;
+    });
+    bg.phuKien.forEach((p, i) => {
+      X.o(X.r, 1, X.r, 1, bg.dong.length + i + 1, { vien: true, al: GIUA }); X.o(X.r, 2, X.r, 2, '', { vien: true });
+      X.o(X.r, 3, X.r, 4, (p.ten || '') + (p.donVi ? ' (' + p.donVi + ')' : ''), { vien: true, al: { vertical: 'middle', wrapText: true } });
+      X.o(X.r, 5, X.r, 5, '', { vien: true }); X.so(6, p.sl, FMT.so); X.o(X.r, 7, X.r, 7, '', { vien: true }); X.so(8, p.donGia, FMT.tien); X.so(9, p.thanhTien, FMT.tien);
+      X.cao(p.ten, 18); X.r++;
+    });
+    const coDieuChinh = bg.chietKhau || bg.vat;
+    X.o(X.r, 1, X.r, 5, 'TỔNG =', Object.assign({ vien: true, al: GIUA }, DAM)); X.so(6, bg.tongTam, FMT.so, DAM); X.so(7, bg.tongM2, FMT.m2, DAM); X.o(X.r, 8, X.r, 8, '', { vien: true });
+    X.so(9, coDieuChinh ? bg.tamTinh : bg.tong, FMT.tien, DAM); X.r++;
+    const dongTong = (nhan, v, fmt) => { X.o(X.r, 1, X.r, 8, nhan, Object.assign({ vien: true, al: PHAI }, DAM)); X.so(9, v, fmt || FMT.tien, DAM); X.r++; };
+    if (bg.chietKhau) dongTong('Chiết khấu', -bg.chietKhau, FMT.tienAm);
+    if (bg.vat) dongTong('VAT ' + V3.IN.so(bg.vatPhanTram) + '%', bg.vat);
+    if (coDieuChinh) dongTong('Tổng thanh toán', bg.tong);
+    X.o(X.r, 1, X.r, 9, 'Bằng chữ: ' + bg.bangChu + '.', { vien: true, font: { italic: true }, al: { vertical: 'middle', wrapText: true } });
+    X.cao('Bằng chữ: ' + bg.bangChu, 85); X.r++;
+  }
+  function bangDatKinh(X, a) {
+    const dk = a.dk, r = X.r;
+    X.o(r, 1, r + 1, 1, 'TT', TD); X.o(r, 2, r + 1, 2, 'Ký hiệu', TD); X.o(r, 3, r, 4, 'Kích thước đặt (mm)', TD); X.o(r + 1, 3, r + 1, 3, 'Rộng', TD); X.o(r + 1, 4, r + 1, 4, 'Cao', TD);
+    X.o(r, 5, r + 1, 5, 'DTích/Tấm (m²)', TD); X.o(r, 6, r + 1, 6, 'SL', TD); X.o(r, 7, r + 1, 7, '∑ diện tích (m²)', TD); X.o(r, 8, r + 1, 8, 'Ghi chú', TD);
+    X.tieuDeBang(2);
+    dk.dong.forEach(d => {
+      X.o(X.r, 1, X.r, 1, soHoa(d.stt), { vien: true, al: GIUA }); X.o(X.r, 2, X.r, 2, d.kyHieu || '', { vien: true, al: TRAI });
+      X.so(3, d.rong, FMT.kt); X.so(4, d.cao, FMT.kt); X.so(5, d.m2Tam, FMT.m2); X.so(6, d.sl, FMT.so); X.so(7, d.m2, FMT.m2);
+      X.o(X.r, 8, X.r, 8, d.ghiChu || '', { vien: true, al: { vertical: 'middle', wrapText: true } });
+      X.cao(d.ghiChu, 30); X.r++;
+    });
+    X.o(X.r, 1, X.r, 5, 'TỔNG =', Object.assign({ vien: true, al: GIUA }, DAM)); X.so(6, dk.tongTam, FMT.so, DAM); X.so(7, dk.tongM2, FMT.m2, DAM); X.o(X.r, 8, X.r, 8, '', { vien: true });
+    X.r++;
+  }
+  function bangBienBan(X, a) {
+    const nt = a.nt, r = X.r;
+    X.o(r, 1, r + 1, 1, 'TT', TD); X.o(r, 2, r + 1, 2, 'Ký hiệu', TD);
+    X.o(r, 3, r, 6, 'Theo đơn', TD); X.o(r, 7, r, 10, 'Thực tế', TD); X.o(r, 11, r, 12, 'Chênh lệch (thực tế − theo đơn)', TD);
+    ['Rộng', 'Cao', 'SL', 'm²', 'Rộng', 'Cao', 'SL', 'm²', 'SL', 'm²'].forEach((t, i) => X.o(r + 1, 3 + i, r + 1, 3 + i, t, TD));
+    X.tieuDeBang(2, 30);
+    const NHO = { font: { size: 9 } };
+    nt.dong.forEach(d => {
+      X.o(X.r, 1, X.r, 1, soHoa(d.stt), { vien: true, al: GIUA, font: { size: 9 } }); X.o(X.r, 2, X.r, 2, d.kyHieu || '', { vien: true, al: TRAI, font: { size: 9 } });
+      X.so(3, d.dat.rong, FMT.kt, NHO); X.so(4, d.dat.cao, FMT.kt, NHO); X.so(5, d.dat.sl, FMT.so, NHO); X.so(6, d.dat.m2, FMT.m2, NHO);
+      X.so(7, d.thucTe.rong, FMT.kt, NHO); X.so(8, d.thucTe.cao, FMT.kt, NHO); X.so(9, d.thucTe.sl, FMT.so, NHO); X.so(10, d.thucTe.m2, FMT.m2, NHO);
+      X.so(11, d.chenhSL, FMT.chenhSo, NHO); X.so(12, d.chenhM2, FMT.chenhM2, NHO);
+      X.r++;
+    });
+    const D9 = { font: { bold: true, size: 9 } };
+    X.o(X.r, 1, X.r, 4, 'TỔNG =', Object.assign({ vien: true, al: GIUA }, D9)); X.so(5, nt.datTam, FMT.so, D9); X.so(6, nt.datM2, FMT.m2, D9); X.o(X.r, 7, X.r, 8, '', { vien: true });
+    X.so(9, nt.thucTam, FMT.so, D9); X.so(10, nt.thucM2, FMT.m2, D9); X.so(11, nt.chenhSL, FMT.chenhSo, D9); X.so(12, nt.chenhM2, FMT.chenhM2, D9);
+    X.r++;
+  }
+
+  async function taoExcel(a, meta) {
+    const mau = MAU[a.loai];
+    if (!mau) throw Error('Chưa xuất Excel được ' + (DomChungTu.LOAI[a.loai] || a.loai).toLowerCase() + '.');
+    const ExcelJS = await napTV('exceljs');
+    const a2 = await chuanBi(a), t = a2.thongTin || {}, N = mau.cot.length;
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'Thành Kính V3'; wb.created = new Date();
+    const ws = wb.addWorksheet(DomChungTu.LOAI[a.loai] || 'Chứng từ', {
+      views: [{ showGridLines: false }],
+      pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
+        margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } }
+    });
+    ws.columns = mau.cot.map(width => ({ width }));
+    const FONT = { name: 'Arial', size: 10 }, MANH = { style: 'thin', color: { argb: 'FF000000' } };
+    const VIEN = { top: MANH, left: MANH, bottom: MANH, right: MANH };
+    // X: con trỏ dòng + hàm ghi ô dùng chung cho các bảng.
+    const X = { r: 1, r0: 0 };
+    X.o = (r1, c1, r2, c2, v, k) => {
+      if (r1 !== r2 || c1 !== c2) ws.mergeCells(r1, c1, r2, c2);
+      const c = ws.getCell(r1, c1);
+      c.value = v === undefined ? null : v;
+      k = k || {};
+      for (let i = r1; i <= r2; i++) for (let j = c1; j <= c2; j++) {
+        const x = ws.getCell(i, j);
+        x.font = Object.assign({}, FONT, k.font);
+        if (k.vien) x.border = VIEN;
+        if (k.nen) x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: k.nen } };
+      }
+      if (k.al) c.alignment = k.al;
+      if (k.fmt) c.numFmt = k.fmt;
+      return c;
+    };
+    X.so = (c, v, fmt, k) => X.o(X.r, c, X.r, c, soHoa(v), Object.assign({ vien: true, fmt, al: PHAI }, k));
+    X.cao = (chu, rong) => { const n = soDongChu(chu, rong); if (n > 1) ws.getRow(X.r).height = 13.5 * n; };
+    X.tieuDeBang = (soDong, cao) => { X.r0 = X.r; for (let i = 0; i < soDong; i++) ws.getRow(X.r + i).height = cao && i === soDong - 1 ? cao : 20; X.r += soDong; X.soDongTD = soDong; };
+
+    // Đầu trang: logo + công ty
+    const ct = DomCaiDat.dongCongTy(a2.congTy);
+    const anh = /^data:image\/(png|jpe?g|gif);base64,/.exec(ct.logo || '');
+    const dongCty = [String(ct.ten || 'Thành Kính').toUpperCase()].concat(ct.dong, mau.taiKhoan && ct.taiKhoan ? [ct.taiKhoan] : []);
+    const cotChu = anh ? 3 : 1;
+    let dongLogo = 0;
+    if (anh) {
+      const kt = await kichThuocAnh(ct.logo);
+      if (kt && kt[0] && kt[1]) {
+        const tl = Math.min(118 / kt[0], 64 / kt[1]); // vừa cột A–B, cao tối đa ~3 dòng
+        const id = wb.addImage({ base64: ct.logo.split(',')[1], extension: anh[1] === 'jpg' ? 'jpeg' : anh[1] });
+        ws.addImage(id, { tl: { col: 0.15, row: 0.15 }, ext: { width: Math.round(kt[0] * tl), height: Math.round(kt[1] * tl) } });
+        dongLogo = Math.ceil(kt[1] * tl / 20);
+      }
+    }
+    dongCty.forEach((x, i) => { X.o(X.r, cotChu, X.r, N, x, { font: i ? {} : { bold: true, size: 12 } }); X.r++; });
+    while (X.r <= dongLogo) X.r++;
+
+    // Tiêu đề + ngày
+    X.o(X.r, 1, X.r, N, String(a2.tieuDe || '').toUpperCase(), { font: { bold: true, size: 16 }, al: { horizontal: 'center', vertical: 'middle' } });
+    ws.getRow(X.r).height = 26; X.r++;
+    X.o(X.r, 1, X.r, N, 'Ngày: ' + (a2.ngay ? K.ngayVN(a2.ngay) : '…'), { font: { italic: true }, al: { horizontal: 'right' } }); X.r++;
+
+    // Thông tin khách (cùng thứ tự bản in)
+    const rongChu = mau.cot.slice(2).reduce((s, w) => s + w, 0);
+    function tt(nhan, gt, phai) {
+      X.o(X.r, 1, X.r, 2, nhan, { font: { bold: true }, al: { vertical: 'top' } });
+      X.o(X.r, 3, X.r, phai ? N - 3 : N, gt || '', { al: { vertical: 'top', wrapText: true } });
+      if (phai) {
+        X.o(X.r, N - 2, X.r, N - 1, phai[0], { font: { bold: true }, al: { horizontal: 'right', vertical: 'top' } });
+        X.o(X.r, N, X.r, N, phai[1], { font: { bold: true, size: 11 }, fmt: FMT.tien, al: { vertical: 'top' } });
+      }
+      X.cao(gt, phai ? rongChu - 45 : rongChu);
+      X.r++;
+    }
+    tt('Khách hàng:', t.tenKhach); tt('Địa chỉ thi công:', t.diaChi); tt('Chủng loại kính:', t.loaiKinh); tt('Loại sập:', t.loaiSap);
+    mau.thongTin(a2).forEach(x => tt(x[0], x[1], x[2]));
+    tt('Lưu ý:', t.luuY);
+    X.r++;
+
+    mau.bang(X, a2);
+
+    // Chân trang: lưu ý, chữ ký, mã chứng từ
+    if (a2.ghiChuIn) {
+      X.r++;
+      X.o(X.r, 1, X.r, N, 'Lưu ý: ' + a2.ghiChuIn, { font: { italic: true }, al: { vertical: 'top', wrapText: true } });
+      ws.getRow(X.r).height = 13.5 * soDongChu('Lưu ý: ' + a2.ghiChuIn, 85); X.r++;
+    }
+    if (mau.ky) {
+      X.r++;
+      const ky = mau.ky(ct), giua = Math.floor(N / 2), khoi = [[1, giua], [giua + 1, N]];
+      ky.forEach((k, i) => {
+        const [c1, c2] = khoi[i];
+        X.o(X.r, c1, X.r, c2, String(k[0]).toUpperCase(), { font: { bold: true }, al: GIUA });
+        X.o(X.r + 1, c1, X.r + 1, c2, k[1], { font: { italic: true, size: 9 }, al: GIUA });
+        if (k[2]) X.o(X.r + 6, c1, X.r + 6, c2, k[2], { font: { bold: true }, al: GIUA });
+      });
+      X.r += 7;
+    }
+    X.r++;
+    const v = phienBan(a2, meta);
+    X.o(X.r, 1, X.r, N, (t.id || '') + ' · ' + a2.tieuDe + (v ? ' · bản chốt v' + v : ' · bản nháp'), { font: { size: 8, color: { argb: 'FF666666' } }, al: { horizontal: 'right' } });
+
+    const cotCuoi = String.fromCharCode(64 + N);
+    ws.pageSetup.printArea = 'A1:' + cotCuoi + X.r;
+    if (X.r0) ws.pageSetup.printTitlesRow = X.r0 + ':' + (X.r0 + X.soDongTD - 1);
+    ws.headerFooter.oddFooter = '&R&8Trang &P/&N';
+    const buf = await wb.xlsx.writeBuffer();
+    return new Blob([buf], { type: XLSX_MIME });
+  }
+
+  // ---------- Nút + thao tác ----------
+  async function lam(nut, viec) {
+    if (nut.disabled) return;
+    const cu = [...nut.childNodes];
+    nut.disabled = true; nut.setAttribute('aria-busy', 'true');
+    nut.replaceChildren(h('span', { class: 'quay', 'aria-hidden': 'true' }), 'Đang tạo…');
+    try { await viec(); }
+    catch (e) { console.error(e); V3.bao(e.message || String(e), { loi: true }); }
+    finally { nut.disabled = false; nut.removeAttribute('aria-busy'); nut.replaceChildren(...cu); }
+  }
+  // lay() trả { a, meta } lúc bấm (bản đang xem có thể vừa đổi): a = ảnh chụp, meta = bản chốt { id, phienBan } hoặc null (bản nháp).
+  function nut(lay, o) {
+    o = o || {};
+    const nho = o.nho ? ' nho' : '', ctId = lay().a.thongTin.id;
+    const bPdf = h('button', { type: 'button', class: 'btn' + nho, title: 'Tải tệp PDF về máy' }, ico('download'), 'PDF');
+    bPdf.onclick = () => lam(bPdf, async () => { const { a, meta } = lay(); taiVe(await taoPdf(a, meta), tenTep(a, meta) + '.pdf'); });
+    const coX = !!MAU[lay().a.loai];
+    const bXl = coX ? h('button', { type: 'button', class: 'btn' + nho, title: 'Tải tệp Excel (.xlsx) về máy' }, ico('sheet'), 'Excel') : null;
+    if (bXl) bXl.onclick = () => lam(bXl, async () => { const { a, meta } = lay(); taiVe(await taoExcel(a, meta), tenTep(a, meta) + '.xlsx'); });
+    const bTg = V3.coQuyen('nhan_vien') ? h('button', { type: 'button', class: 'btn' + nho, title: 'Gửi vào nhóm Telegram' }, ico('send'), 'Telegram') : null;
+    if (bTg) bTg.onclick = () => { const { a, meta } = lay(); guiTelegram(a, meta, ctId); };
+    return [bPdf, bXl, bTg].filter(Boolean);
+  }
+
+  // ---------- Telegram ----------
+  const KHOA_NHO = 'v3:tg:chon';
+  const docNho = () => { try { return JSON.parse(localStorage.getItem(KHOA_NHO) || 'null') || {}; } catch (e) { return {}; } };
+  const DAU_CUOI = {
+    bao_gia: ['🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦\n🟦 🔵 𝗕Á𝗢 𝗚𝗜Á 🔵', '🟦…🔵𝗧𝗛𝗘 𝗘𝗡𝗗🔵…\n🟦🟦🟦🟦🟦🟦🟦🟦'],
+    dat_kinh: ['🟪🟪🟪🟪🟪🟪🟪🟪🟪🟪🟪\n🟪 🟣 ĐẶ𝗧 𝗛À𝗡𝗚 🟣', '🟪...🟣 𝗧𝗛𝗘 𝗘𝗡𝗗 🟣...\n🟪🟪🟪🟪🟪🟪🟪🟪'],
+    bang_ke: ['🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩\n🟩 🟢 𝗕Ả𝗡𝗚 𝗞Ê 🟢', '🟩…🟢𝗧𝗛𝗘 𝗘𝗡𝗗🟢…\n🟩🟩🟩🟩🟩🟩🟩🟩'],
+    bien_ban: ['🟧🟧🟧🟧🟧🟧🟧🟧🟧🟧🟧\n🟧 🟠 𝗡𝗚𝗛𝗜Ệ𝗠 𝗧𝗛𝗨 🟠', '🟧…🟠𝗧𝗛𝗘 𝗘𝗡𝗗🟠…\n🟧🟧🟧🟧🟧🟧🟧🟧']
+  };
+  function chuThich(a, meta) {
+    const t = a.thongTin || {}, v = phienBan(a, meta), dc = DAU_CUOI[a.loai];
+    const dong = [
+      (DomChungTu.LOAI[a.loai] || a.tieuDe) + ' · ' + (t.id || ''),
+      'Khách: ' + (t.tenKhach || ''),
+      t.diaChi ? 'Địa chỉ: ' + t.diaChi : null,
+      t.loaiKinh ? 'Kính: ' + t.loaiKinh : null,
+      a.bg ? 'Số lượng: ' + a.bg.tongTam + ' tấm · ' + V3.IN.so(a.bg.tongM2, 3) + ' m²' : null,
+      a.dk ? 'Số lượng: ' + a.dk.tongTam + ' tấm · ' + V3.IN.so(a.dk.tongM2, 3) + ' m²' : null,
+      a.dk && a.nhaCungCap ? 'Nhà cung cấp: ' + a.nhaCungCap : null,
+      a.dk && a.ngayHenGiao ? 'Ngày hẹn giao: ' + K.ngayVN(a.ngayHenGiao) : null,
+      a.nt ? 'Theo đơn: ' + a.nt.datTam + ' tấm · ' + V3.IN.so(a.nt.datM2, 3) + ' m²' : null,
+      a.nt ? 'Thực tế: ' + a.nt.thucTam + ' tấm · ' + V3.IN.so(a.nt.thucM2, 3) + ' m²' + (a.nt.chenhM2 ? ' (chênh ' + (a.nt.chenhM2 > 0 ? '+' : '') + V3.IN.so(a.nt.chenhM2, 3) + ' m²)' : '') : null,
+      // Đặt kính: không ghi tiền hàng nhập vào chú thích (bản in đặt kính không có giá).
+      a.bg && a.tong !== null && a.tong !== undefined ? 'Tổng: ' + V3.tien(a.tong) : null,
+      v ? 'Bản chốt v' + v : 'Bản nháp (chưa chốt)',
+      'Người gửi: ' + String((window.BOOT && window.BOOT.email) || '').split('@')[0]
+    ].filter(Boolean).join('\n');
+    return dc ? dc[0] + '\n\n' + dong + '\n\n' + dc[1] : dong;
+  }
+
+  async function guiTelegram(a, meta, ctId) {
+    let ds;
+    try { ds = await V3.goi('dsNhomTG'); } catch (e) { V3.bao('Chưa đọc được danh sách nhóm Telegram: ' + e.message, { loi: true }); return; }
+    if (!ds.nhom.length) { V3.bao('Chưa có nhóm Telegram. Quản trị thêm nhóm ở Cài đặt → Telegram.', { loi: true, giay: 8 }); return; }
+    const nho = docNho(), v = phienBan(a, meta), coX = !!MAU[a.loai];
+    const chonNhom = h('select', { 'aria-label': 'Nhóm Telegram' }, ds.nhom.map(n => h('option', { value: n.id, text: n.ten + (n.id === ds.macDinh ? ' (mặc định)' : '') })));
+    chonNhom.value = ds.nhom.some(n => n.id === nho.nhom) ? nho.nhom : ds.macDinh;
+    const hop = (ten, nhan, mo, an) => { const i = h('input', { type: 'checkbox', checked: mo || null }); return an ? null : { ten, i, el: h('label', { class: 'tg-chon' }, i, h('span', { text: nhan })) }; };
+    const mac = nho.kieu || { pdf: true, anh: true, xlsx: false };
+    const chon = [hop('pdf', 'PDF', mac.pdf), hop('anh', 'Ảnh các trang (xem nhanh trên điện thoại)', mac.anh), hop('xlsx', 'Excel', mac.xlsx, !coX)].filter(Boolean);
+    const cap = h('textarea', { rows: 9, maxlength: 1000, 'aria-label': 'Chú thích', style: 'width:100%;font:inherit;font-size:13px' });
+    cap.value = chuThich(a, meta);
+    const tienDo = h('p', { class: 'muted', role: 'status', style: 'margin:0;font-size:13px;min-height:1.3em' });
+    const nutGui = h('button', { type: 'button', class: 'btn pri' }, ico('send'), 'Gửi');
+    let dangGui = false;
+    const d = V3.hop({ tieuDe: 'Gửi Telegram · ' + (DomChungTu.LOAI[a.loai] || '') + (v ? ' v' + v : ' (bản nháp)'),
+      hoiTruocKhiDong: () => !dangGui,
+      than: h('div', { class: 'form', style: 'display:flex;flex-direction:column;gap:12px' },
+        v ? null : h('div', { class: 'bao' }, h('b', { text: 'Đây là bản nháp, chưa chốt.' }), ' Số trên tệp là số đang xem, có thể còn đổi. Nên chốt trước khi gửi cho khách.'),
+        h('label', { class: 'fld' }, h('span', { text: 'Gửi tới nhóm' }), chonNhom),
+        h('div', { class: 'fld' }, h('span', { text: 'Gửi kèm' }), h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, chon.map(x => x.el))),
+        h('label', { class: 'fld' }, h('span', { text: 'Chú thích' }), cap),
+        tienDo),
+      chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.thuDong() }, 'Thôi'), nutGui) });
+    nutGui.onclick = async () => {
+      const k = {}; chon.forEach(x => { k[x.ten] = x.i.checked; });
+      if (!k.pdf && !k.anh && !k.xlsx) { tienDo.textContent = 'Chọn ít nhất một loại tệp.'; return; }
+      try { localStorage.setItem(KHOA_NHO, JSON.stringify({ nhom: chonNhom.value, kieu: k })); } catch (e) { /* bỏ qua */ }
+      dangGui = true; nutGui.disabled = true; chonNhom.disabled = true; cap.readOnly = true; chon.forEach(x => { x.i.disabled = true; });
+      const ten = tenTep(a, meta), goc = { nhom: chonNhom.value, congTrinh: ctId, loai: a.loai, banId: meta && meta.id && v ? meta.id : '' };
+      let buoc = 'tạo tệp';
+      const daXong = [];
+      try {
+        tienDo.textContent = 'Đang tạo tệp…';
+        const trangs = k.pdf || k.anh ? await anhTrang(a, meta) : null;
+        const taiLieu = [];
+        if (k.pdf) taiLieu.push({ ten: ten + '.pdf', kieu: 'pdf', b64: await b64(await taoPdf(a, meta, trangs)) });
+        if (k.xlsx) taiLieu.push({ ten: ten + '.xlsx', kieu: 'xlsx', b64: await b64(await taoExcel(a, meta)) });
+        const anh = k.anh ? trangs.map((c, i) => ({ ten: ten + ' - trang ' + (i + 1) + '.jpg', kieu: 'jpg', b64: c.toDataURL('image/jpeg', 0.85).split(',')[1] })) : [];
+        let chuThichCon = cap.value.trim();
+        buoc = 'gửi';
+        if (taiLieu.length) {
+          tienDo.textContent = 'Đang gửi ' + taiLieu.map(x => x.kieu.toUpperCase()).join(' + ') + '…';
+          await V3.goi('guiTG', Object.assign({ kieu: 'tai_lieu', tep: taiLieu, chuThich: chuThichCon }, goc));
+          daXong.push(taiLieu.map(x => x.kieu.toUpperCase()).join(' + '));
+          chuThichCon = '';
+        }
+        for (let i = 0; i < anh.length; i += 10) {
+          const phan = anh.slice(i, i + 10);
+          const nhan = anh.length === 1 ? 'Ảnh trang 1' : 'Ảnh trang ' + (i + 1) + (phan.length > 1 ? '–' + (i + phan.length) : '') + ' / ' + anh.length;
+          tienDo.textContent = 'Đang gửi ' + nhan.toLowerCase() + '…';
+          await V3.goi('guiTG', Object.assign({ kieu: 'anh', tep: phan, chuThich: chuThichCon ? chuThichCon + '\n' + nhan : nhan }, goc));
+          daXong.push(nhan.toLowerCase());
+          chuThichCon = '';
+        }
+        dangGui = false; d.dong();
+        const tenNhom = (ds.nhom.find(n => n.id === goc.nhom) || {}).ten || '';
+        V3.bao('Đã gửi ' + (DomChungTu.LOAI[a.loai] || '').toLowerCase() + (v ? ' v' + v : ' (nháp)') + ' tới ' + tenNhom + '.');
+        if (goc.banId && meta) meta.daGui = true;
+        if (o_daGui) o_daGui(ctId, goc.banId);
+      } catch (e) {
+        dangGui = false; nutGui.disabled = false; chonNhom.disabled = false; cap.readOnly = false; chon.forEach(x => { x.i.disabled = false; });
+        tienDo.textContent = '';
+        V3.bao((daXong.length ? 'Đã gửi ' + daXong.join(', ') + ' nhưng phần còn lại chưa gửi được: ' : 'Chưa ' + buoc + ' được: ') + e.message, { loi: true, giay: 14 });
+      }
+    };
+  }
+  let o_daGui = null; // ChungTu.html đăng ký để đánh dấu "đã gửi" trong danh sách bản chốt
+
+  V3.XUAT = { nut, taoPdf, taoExcel, anhTrang, tenTep, guiTelegram, coExcel: loai => !!MAU[loai], khiDaGui: fn => { o_daGui = fn; } };
+})();
+</script>

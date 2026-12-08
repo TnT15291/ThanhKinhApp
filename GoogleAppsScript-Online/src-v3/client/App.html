@@ -52,7 +52,10 @@ const V3 = (function () {
     down: '<path d="M6 9l6 6 6-6"/>',
     right: '<path d="M9 6l6 6-6 6"/>',
     print: '<path d="M7 9V3h10v6M7 17H4v-7a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v7h-3M7 14h10v7H7z"/>',
-    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    send: '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
+    download: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
+    sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>'
   };
   function ico(n) {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -90,7 +93,7 @@ const V3 = (function () {
       .withFailureHandler(e => no(Object.assign(Error(String((e && e.message) || e)), { google: true })))
       .api(action, JSON.stringify(payload || {})));
   }
-  const CHI_DOC = new Set(['khoiDong', 'chiTiet', 'docSoDo', 'docChungTu', 'docBanChot', 'docThuChi', 'docVatTu', 'docHoSo', 'docPhienBan', 'docCaiDat']);
+  const CHI_DOC = new Set(['khoiDong', 'chiTiet', 'docSoDo', 'docChungTu', 'docBanChot', 'docThuChi', 'docVatTu', 'docHoSo', 'docPhienBan', 'docCaiDat', 'chuyenDoc', 'dsNhomTG', 'logoCongTy']);
   async function goi(action, payload) {
     try { return await goi1(action, payload); }
     catch (e) {

@@ -53,7 +53,8 @@
         ? 'Bảng kê v' + v + ' lấy từ báo giá đã chốt ' + a.nguon + ': tổng ' + V3.tien(a.tong) + '.'
         : 'Biên bản v' + v + ': ' + a.nt.soDaNhap + ' tấm có số thực tế, chênh ' + ch(a.nt.chenhSL) + ' tấm, ' + (ch(a.nt.chenhM2) || '0') + ' m².') }, ico('lock'), 'Chốt ' + (p === 'bang_ke' ? 'bảng kê' : 'biên bản') + ' v' + n) : null;
     const thanh = h('div', { class: 'sd-thanh' }, chon, C.trangThai(id, p, p === 'bien_ban'), h('span', { class: 'gian' }),
-      h('button', { type: 'button', class: 'btn', onclick: () => V3.IN.inRa(anh) }, ico('print'), 'In / Lưu PDF'), nutChot);
+      h('button', { type: 'button', class: 'btn', onclick: () => V3.IN.inRa(anh) }, ico('print'), 'In'),
+      (p === 'bang_ke' ? anh.bg.dong.length || anh.bg.phuKien.length : anh.nt.dong.length) ? V3.XUAT.nut(() => C.banXuat(id, p)) : null, nutChot);
     const form = h('section', { class: 'card' }, h('h2', { text: 'Thông tin trên bản in' }), h('div', { class: 'form' },
       fld('Ngày', C.o(id, p, 'ngay', { kieu: 'date' }), 'Trống = ngày chốt.'),
       h('label', { class: 'fld full' }, h('span', { text: 'Lưu ý' }), C.o(id, p, 'ghiChuIn', { kieu: 'area' }))));

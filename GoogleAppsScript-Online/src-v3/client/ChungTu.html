@@ -3,7 +3,8 @@
  * Chứng từ dùng chung cho tab Báo giá, Đặt kính, Nghiệm thu (GĐ5).
  * - V3.CTU: tải chứng từ của công trình, tự lưu bản nháp (gom ~0,7 giây, gộp theo ô, báo khi người khác sửa trước), chốt phiên bản.
  * - V3.IN: vẽ bản in A4 từ "ảnh chụp" (DomChungTu.anhChup) — cùng một hàm cho bản đang xem và bản đã chốt, nên in lại khớp từng số.
- *   In / Lưu PDF bằng hộp in của trình duyệt. Xuất PDF vào Drive, Excel, Google Sheets, Telegram: chờ phép thử d (GD0.md).
+ *   In / Lưu PDF bằng hộp in của trình duyệt. Tải PDF / Excel và gửi Telegram: XuatFile.html (V3.XUAT), hiện có cho Báo giá.
+ *   Xuất vào Drive / bản Google Sheets qua Mẫu in: chờ phép thử d (GD0.md).
  */
 (function () {
   'use strict';
@@ -123,17 +124,39 @@
 
   // ---------- Bản đã chốt ----------
   const DEM = {};
+  // Loại chứng từ có nút Tải PDF / Excel / Gửi Telegram.
+  const XUAT_LOAI = { bao_gia: true, bang_ke: true, dat_kinh: true, bien_ban: true };
+  /**
+   * Bản để tải / gửi lúc bấm: bản đang xem khớp bản chốt mới nhất (cùng các dòng và cùng phần đầu/chân bản in)
+   * → dùng chính bản chốt (tệp ghi "vN", gửi xong đánh dấu đã gửi); khác → bản nháp đang xem.
+   */
+  const DAU_IN = a => JSON.stringify([a.thongTin, a.ghiChuIn, a.nhaCungCap || '', a.ngayHenGiao || '', a.tong === undefined ? null : a.tong]);
+  function banXuat(id, loai) {
+    const anh = xem(id, loai), chot = chotMoi(id, loai), khac = chot ? DomChungTu.soSanh(chot, anh) : null;
+    if (chot && khac && !khac.coKhac && DAU_IN(chot) === DAU_IN(anh)) return { a: chot, meta: st(id).du.moiNhat[loai] };
+    return { a: anh, meta: null };
+  }
+  // Gửi Telegram bản chốt xong → đánh dấu "đã gửi" trong danh sách bản chốt.
+  V3.XUAT.khiDaGui((id, banId) => {
+    const s = ST[id];
+    if (!banId || !s || !s.du) return;
+    s.du.ban.forEach(b => { if (b.id === banId) b.daGui = true; });
+    if (DEM[banId]) DEM[banId].daGui = true;
+    baoDoi(id);
+  });
   async function moBan(meta) {
     let b = DEM[meta.id];
     const vung = h('div', { class: 'a4-cuon' }, h('div', { class: 'skel', style: 'height:400px' }));
     const nutIn = h('button', { type: 'button', class: 'btn pri', disabled: true }, ico('print'), 'In / Lưu PDF');
+    const xuat = h('span', { class: 'xuat' });
     V3.hop({ tieuDe: LOAI[meta.loai] + ' v' + meta.phienBan + ' (đã chốt)', than: h('div', { class: 'hop-a4' },
       h('p', { class: 'muted', style: 'margin:0 0 10px;font-size:13px', text: 'Chốt ' + ngayGio(meta.chotLuc) + ' bởi ' + (meta.chotBoi || '?') + '. Bản này in lại y như lúc chốt, không theo số đo hiện tại.' }), vung),
-      chan: h('div', { class: 'foot' }, nutIn) });
+      chan: h('div', { class: 'foot' }, xuat, nutIn) });
     try {
       if (!b) { b = await V3.goi('docBanChot', { id: meta.id }); DEM[meta.id] = b; }
       vung.replaceChildren(ve(b.anhChup, b));
       nutIn.disabled = false; nutIn.onclick = () => inRa(b.anhChup, b);
+      if (XUAT_LOAI[meta.loai]) xuat.replaceChildren(...V3.XUAT.nut(() => ({ a: b.anhChup, meta: b })));
     } catch (e) { vung.replaceChildren(h('div', { class: 'loi', text: 'Không mở được bản chốt: ' + e.message })); }
   }
   const ngayGio = iso => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleDateString('vi-VN') + ' ' + d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }); };
@@ -184,13 +207,17 @@
     return h('section', { class: 'card banchot' }, h('h2', { text: 'Bản đã chốt' }),
       ds.length ? h('ul', null, ds.map((b, i) => h('li', null, h('button', { type: 'button', class: 'lk', onclick: () => moBan(b) },
         h('b', { text: 'v' + b.phienBan }), i === 0 ? h('span', { class: 'tag xanh', text: 'mới nhất' }) : null,
+        b.daGui ? h('span', { class: 'tag', text: 'đã gửi' }) : null,
         h('span', { class: 'muted', text: ngayGio(b.chotLuc) + ' · ' + (b.chotBoi || '').split('@')[0] }),
         b.tong !== null && b.tong !== undefined ? h('span', { class: 'mono gia', text: V3.tien(b.tong) }) : null))))
         : h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: ghiChu || 'Chưa chốt bản nào. Chốt để lưu bản cố định gửi khách và in lại về sau.' }));
   }
-  function xemTruoc(anh, meta) {
-    return h('section', { class: 'card' }, h('div', { class: 'hang', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0', text: 'Xem trước bản in' }),
-      h('button', { type: 'button', class: 'btn nho', onclick: () => inRa(anh, meta) }, ico('print'), 'In / Lưu PDF')),
+  // lay (tùy chọn): () => { a, meta } cho nút PDF / Excel / Telegram (V3.XUAT) — bản nào được xuất lúc bấm.
+  function xemTruoc(anh, meta, lay) {
+    const xuat = !!lay && !!XUAT_LOAI[anh.loai];
+    return h('section', { class: 'card' }, h('div', { class: 'hang', style: 'margin-bottom:10px;flex-wrap:wrap;gap:8px' }, h('h2', { style: 'margin:0', text: 'Xem trước bản in' }),
+      h('span', { class: 'xuat' }, xuat ? V3.XUAT.nut(lay, { nho: true }) : null,
+        h('button', { type: 'button', class: 'btn nho', onclick: () => inRa(anh, meta) }, ico('print'), xuat ? 'In' : 'In / Lưu PDF'))),
       h('div', { class: 'a4-cuon' }, ve(anh, meta)));
   }
   function khung(id, loai, noiDung) {
@@ -286,7 +313,7 @@
     setTimeout(() => { try { window.print(); } catch (e) { V3.bao('Trình duyệt không mở được hộp in: ' + e.message, { loi: true }); } setTimeout(() => { if (!matchMedia('print').matches) xong(); }, 1000); }, 50);
   }
 
-  V3.CTU = { st, tai, sanSang, dc, sua, guiHet, xem, chot, chotMoi, moBan, o, veGiu, trangThai, dsBan, xemTruoc, khung, congTrinh, nghe: fn => NGHE.push(fn), tenO };
+  V3.CTU = { st, tai, sanSang, dc, sua, guiHet, xem, banXuat, chot, chotMoi, moBan, o, veGiu, trangThai, dsBan, xemTruoc, khung, congTrinh, nghe: fn => NGHE.push(fn), tenO };
   V3.IN = { ve, inRa, so, tien, td, dau, chan, them: (loai, fn) => { VE_THEM[loai] = fn; } };
 })();
 </script>

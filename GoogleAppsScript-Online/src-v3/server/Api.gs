@@ -74,6 +74,10 @@ const V3_API = {
   docBanChot: { quyen: 'xem', fn: p => v3DocBanChot_(p) },
   luuChungTu: { quyen: 'nhan_vien', fn: p => v3LuuChungTu_(p) },
   chotChungTu: { quyen: 'nhan_vien', fn: p => v3ChotChungTu_(p) },
+  // Xuất PDF / Excel / gửi Telegram (Telegram.gs; file do trình duyệt tạo)
+  dsNhomTG: { quyen: 'nhan_vien', fn: () => v3DsNhomTG_() },
+  guiTG: { quyen: 'nhan_vien', fn: p => v3GuiTG_(p) },
+  logoCongTy: { quyen: 'xem', fn: () => v3LogoCongTy_() },
   docThuChi: { quyen: 'xem', fn: (p, nd) => v3DocThuChi_(p, nd) },
   ghiPhieu: { quyen: 'nhan_vien', fn: p => v3GhiPhieu_(p) },
   xoaPhieu: { quyen: 'nhan_vien', fn: p => v3XoaPhieu_(p) },

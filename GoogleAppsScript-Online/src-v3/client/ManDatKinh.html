@@ -50,7 +50,7 @@
       onclick: () => C.chot(id, L, (a, v) => (soChan ? '⚠ Còn ' + soChan + ' mục nên sửa trước khi đặt (xem "Cảnh báo trước khi đặt"). ' : '') + 'Đơn đặt kính v' + v + ': ' + a.dk.tongTam + ' tấm, ' + m2(a.dk.tongM2) + ' m² nhà máy' + (a.dk.coGia ? ', tiền hàng nhập ' + V3.tien(a.dk.tienNhap) + ' (ghi vào chi phí kính nhập)' : '') + '.') },
     ico('lock'), 'Chốt đơn đặt kính v' + n) : null;
     const thanh = h('div', { class: 'sd-thanh' }, C.trangThai(id, L, true), h('span', { class: 'gian' }),
-      h('button', { type: 'button', class: 'btn', onclick: () => V3.IN.inRa(anh) }, ico('print'), 'In / Lưu PDF'), nutChot);
+      h('button', { type: 'button', class: 'btn', onclick: () => V3.IN.inRa(anh) }, ico('print'), 'In'), dk.dong.length ? V3.XUAT.nut(() => C.banXuat(id, L)) : null, nutChot);
 
     const cb = h('section', { class: 'card canhbao' + (soChan ? ' co' : '') }, h('h2', { text: 'Cảnh báo trước khi đặt' + (canhBao.length ? ' (' + canhBao.length + ')' : '') }),
       canhBao.length ? h('ul', null, canhBao.map(c => h('li', { class: MUC[c.muc][0] }, ico(MUC[c.muc][1]), h('span', null, h('b', { text: MUC[c.muc][2] + ': ' }), c.cau))))
