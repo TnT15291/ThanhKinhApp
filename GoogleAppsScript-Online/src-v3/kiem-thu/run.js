@@ -160,6 +160,11 @@ phan('Tiến độ: bước hiện tại, sự cố, quá hạn, Hôm nay', () =
   ok(h.quaHan.length === 1 && h.homNay.length === 2 && h.bayNgay.length === 1 && h.suCo.length === 1 && h.canThu.length === 1 && h.canThu[0].ma === 'b03',
     'Hôm nay: 1 quá hạn, 2 hôm nay, 1 trong 7 ngày, 1 sự cố, 1 cần thu', J({ q: h.quaHan.length, h: h.homNay.length, b: h.bayNgay.length, s: h.suCo.length, t: h.canThu.map(x => x.ma) }));
   ok(DomTienDo.cuaNguoi(v, 'tuan').length === 2 && DomTienDo.cuaNguoi(v, 'Phú').length === 1, 'Việc của tôi: lọc theo người (không dấu, ô nhiều người)');
+  // Bước mới apDungTu = ngày VN; công trình tạo 06:00 sáng 09/12 giờ VN (= 23:00 08/12 UTC) vẫn phải có bước đó
+  const dsMoi = ds.concat([{ ma: 'b12', ten: 'Hỏi thăm', thuTu: 12, apDungTu: '2026-12-09' }]);
+  ok(DomTienDo.buocCua(dsMoi, { taoLuc: '2026-12-08T23:00:00.000Z' }).length === ds.length + 1, 'bước mới: công trình tạo 0h–7h sáng giờ VN vẫn có bước (taoLuc UTC)');
+  ok(DomTienDo.buocCua(dsMoi, { taoLuc: '2026-12-08T16:59:00.000Z' }).length === ds.length, 'bước mới: công trình tạo 23:59 hôm trước (giờ VN) không có bước');
+  ok(DomTienDo.buocCua(dsMoi, { taoLuc: new Date('2026-12-08T23:00:00Z') }).length === ds.length + 1, 'bước mới: taoLuc kiểu Date (ô Sheets) cũng đổi sang giờ VN');
 });
 
 phan('Công nợ: đã thu, còn nợ, "chưa xác định" khác 0, lợi nhuận', () => {

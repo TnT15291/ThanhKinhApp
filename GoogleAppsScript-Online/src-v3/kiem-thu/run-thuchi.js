@@ -86,6 +86,12 @@ phan('Gửi lại khi mất mạng không ghi trùng; sửa (gộp/xung đột);
   const k = goi('nv@gmail.com', 'xoaPhieu', { bang: 'ThanhToan', id: 'PT-lan1abcdef', version: x.data.banGhi.version, khoiPhuc: true });
   ok(k.ok && k.data.banGhi.trangThai === '' && goi('nv@gmail.com', 'docThuChi', { congTrinh: id }).data.thanhToan.length === 1, 'khôi phục: phiếu trở lại', k);
   ok(!goi('nv@gmail.com', 'ghiPhieu', Object.assign({}, p, { id: 'PT-khongco123', version: 3 })).ok, 'sửa phiếu không có: báo lỗi');
+  // Phiếu chuyển từ file cũ (GĐ9) có mã TH-/CH- do dbThem tự sinh: vẫn sửa được, nhưng không tạo mới bằng mã đó
+  const cuTH = J(D.g('dbThem_')(D.ss, 'ThanhToan', { congTrinh: id, ngay: '2026-11-20', soTien: 1000000, buoc: 'b03', trangThai: '' }));
+  const gocTH = { ngay: '2026-11-20', soTien: '1000000', buoc: 'b03', hinhThuc: '', nguoiThu: '', ghiChu: '' };
+  const sTH = goi('nv@gmail.com', 'ghiPhieu', { bang: 'ThanhToan', id: cuTH.id, congTrinh: id, du: Object.assign({}, gocTH, { ghiChu: 'từ V2.3' }), version: cuTH.version, goc: gocTH });
+  ok(/^TH-/.test(cuTH.id) && sTH.ok && sTH.data.banGhi.ghiChu === 'từ V2.3', 'phiếu chuyển từ file cũ (mã TH-…) sửa được', sTH.error || cuTH.id);
+  ok(!goi('nv@gmail.com', 'ghiPhieu', Object.assign({}, p, { id: 'TH-moitaoabc' })).ok, 'tạo mới bằng mã không phải PT- bị chặn');
 });
 
 phan('Chi phí, giá vốn, lãi gộp; dòng tự động chỉ đọc (YC-070)', () => {

@@ -55,7 +55,9 @@ const V3 = (function () {
     lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     send: '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
     download: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
-    sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>'
+    sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/>',
+    copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2"/>'
   };
   function ico(n) {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -93,7 +95,7 @@ const V3 = (function () {
       .withFailureHandler(e => no(Object.assign(Error(String((e && e.message) || e)), { google: true })))
       .api(action, JSON.stringify(payload || {})));
   }
-  const CHI_DOC = new Set(['khoiDong', 'chiTiet', 'docSoDo', 'docChungTu', 'docBanChot', 'docThuChi', 'docVatTu', 'docHoSo', 'docPhienBan', 'docCaiDat', 'chuyenDoc', 'dsNhomTG', 'logoCongTy']);
+  const CHI_DOC = new Set(['khoiDong', 'chiTiet', 'docSoDo', 'docChungTu', 'docBanChot', 'docThuChi', 'docVatTu', 'docHoSo', 'docPhienBan', 'docCaiDat', 'chuyenDoc', 'phieuDocLink', 'dsNhomTG', 'logoCongTy']);
   async function goi(action, payload) {
     try { return await goi1(action, payload); }
     catch (e) {
@@ -154,7 +156,7 @@ const V3 = (function () {
   // ---------- Đường dẫn ----------
   // Màn đầu là Hôm nay ("mở vào việc", KE-HOACH mục 4.1). ?man=cong-trinh | tao-moi, ?ct=…&tab=…
   let R = { man: 'hom-nay' };
-  const MAN_THAM_SO = ['cong-trinh', 'tao-moi', 'thu-chi', 'lich', 'cai-dat'];
+  const MAN_THAM_SO = ['cong-trinh', 'tao-moi', 'thu-chi', 'lich', 'cai-dat', 'huong-dan'];
   function tuThamSo(q) {
     q = q || {};
     if (q.ct) return { man: 'ct', ct: String(q.ct), tab: q.tab || 'tong-quan' };
@@ -176,14 +178,14 @@ const V3 = (function () {
   function aDi(r, props, ...kids) {
     return h('a', Object.assign({}, props, {
       href: link(r),
-      onclick: e => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return; e.preventDefault(); di(r); }
+      onclick: e => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return; e.preventDefault(); if (props && props.onclick) props.onclick(e); di(r); }
     }), ...kids);
   }
 
   // ---------- Khung ----------
   const MAN = {};
   const TAB = { 'tong-quan': {} }; // tab của trang công trình: { mo(el, {id, congTrinh}) } (ManSoDo…)
-  const NAV = [['hom-nay', 'Hôm nay', 'sun'], ['cong-trinh', 'Công trình', 'home'], ['lich', 'Lịch thi công', 'cal'], ['thu-chi', 'Thu chi', 'money'], ['cai-dat', 'Cài đặt', 'gear']];
+  const NAV = [['hom-nay', 'Hôm nay', 'sun'], ['cong-trinh', 'Công trình', 'home'], ['lich', 'Lịch thi công', 'cal'], ['thu-chi', 'Thu chi', 'money'], ['huong-dan', 'Hướng dẫn', 'help'], ['cai-dat', 'Cài đặt', 'gear']];
   // Thợ không có Thu chi; Cài đặt chỉ Quản trị (GĐ8).
   const navCo = id => !(id === 'thu-chi' && toi.vaiTro === 'tho') && !(id === 'cai-dat' && !coQuyen('quan_tri'));
   const E = {};
@@ -251,6 +253,9 @@ const V3 = (function () {
         h('div', null, (toi && toi.tenTho) || B.email, h('small', { text: (toi ? toi.tenVaiTro : '') + ' · ' + (B.email || '') }))),
       toi.vaiTro !== 'tho' ? aDi({ man: 'thu-chi' }, { class: 'btn', onclick: () => d.dong() }, ico('money'), 'Thu chi') : null,
       coQuyen('quan_tri') ? aDi({ man: 'cai-dat' }, { class: 'btn', onclick: () => d.dong() }, ico('gear'), 'Cài đặt') : null,
+      aDi({ man: 'huong-dan' }, { class: 'btn', onclick: () => d.dong() }, ico('help'), 'Hướng dẫn'),
+      coQuyen('tho') && V3.PHIEU ? h('button', { type: 'button', class: 'btn', onclick: () => { d.dong(); V3.PHIEU.mo({}); } }, ico('sheet'), 'Nhập từ phiếu Sheets') : null,
+      coQuyen('tho') && V3.VH ? h('button', { type: 'button', class: 'btn', onclick: () => { d.dong(); V3.VH.moGopY(); } }, ico('send'), 'Góp ý / báo lỗi') : null,
       h('a', { class: 'btn', href: (B.url || '') + '?trang=kiem-tra', target: '_blank' }, ico('test'), 'Trang Kiểm tra nền tảng'),
       h('button', { type: 'button', class: 'btn', onclick: () => { d.dong(); taiDuLieu(); } }, ico('refresh'), 'Tải lại dữ liệu'),
       window.GIAO_DIEN ? GIAO_DIEN.chon() : null,

@@ -134,7 +134,7 @@
         h('p', { text: 'Không có bước nào quá hạn, sự cố, hôm nay hay trong 7 ngày tới' + (st.phamVi === 'toi' ? ' giao cho ' + ten : '') + '.' }),
         st.phamVi === 'toi' && !laTho ? h('button', { type: 'button', class: 'btn', onclick: () => { st.phamVi = 'doi'; ve(el); } }, 'Xem việc cả đội') : aDi({ man: 'cong-trinh' }, { class: 'btn' }, 'Xem các công trình'));
 
-    el.replaceChildren(...[dau, nhacTen, oDem,
+    el.replaceChildren(...[V3.VH ? V3.VH.bangThongBao() : null, dau, nhacTen, oDem,
       h('div', { class: 'hn-luoi' }, ds, h('aside', { class: 'hn-ben' }, tuan(v, g, hn), V3.coQuyen('nhan_vien') ? canThu(v, hn) : null))].filter(Boolean));
   }
   function nhomCua(v, hn) {

@@ -1,0 +1,199 @@
+<style>
+/* ---------- GĐ11 · Nhập từ phiếu Sheets ---------- */
+.pn { display: flex; flex-direction: column; gap: 14px; font-size: 14px; }
+.pn h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.pn p { margin: 0; }
+.pn-mau { display: flex; flex-wrap: wrap; gap: 8px; }
+.pn-lay { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pn-o { border: 1px dashed var(--line-2); border-radius: var(--r); padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); }
+.pn-o input[type=url] { width: 100%; }
+.pn-dau { padding: 10px 12px; border-radius: var(--r); background: var(--info-soft); color: var(--info-ink); font-weight: 600; }
+.pn-dau.tao { background: var(--ok-soft); color: var(--ok-ink); }
+.pn-muc { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; }
+.pn-muc > label { display: flex; gap: 8px; align-items: center; font-weight: 600; cursor: pointer; }
+.pn-muc > label small { font-weight: 400; color: var(--text-2); }
+.pn-muc ul { margin: 6px 0 0; padding-left: 26px; font-size: 13px; }
+.pn-muc li + li { margin-top: 2px; }
+.pn-muc .cu { color: var(--text-2); text-decoration: line-through; }
+.pn-ds { margin: 0; padding-left: 18px; font-size: 13px; max-height: 220px; overflow: auto; }
+.pn-ds.vang { color: var(--amber); }
+.pn-ds.xam { color: var(--text-2); }
+.pn-ds.do { color: var(--red); }
+.pn-xoa { color: var(--red); font-weight: 600; }
+.pn-ok { color: var(--ok-ink); }
+@media (max-width: 720px) { .pn-lay { grid-template-columns: 1fr; } }
+</style>
+<script>
+/**
+ * GĐ11 · Nhập từ phiếu Sheets / Excel (V3.PHIEU). Người quen bảng tính điền phiếu (mẫu theo vai trò, bố cục File Mẫu),
+ * app đọc phiếu → so với dữ liệu đang có → người dùng duyệt từng phần → ghi bằng các lệnh sẵn có (quyền giữ nguyên).
+ * Đọc, so sánh, ghi: domain/phieuNhap.js (DomPhieu). Đọc link Google Sheets: server/PhieuNhap.gs. Tệp .xlsx: trình duyệt đọc bằng ExcelJS.
+ *   V3.PHIEU.mo({ ct })   mở hộp nhập (ct: đang ở trang công trình nào; trống = lấy mã trong phiếu, hoặc tạo mới)
+ */
+(function () {
+  'use strict';
+  const { h, ico, K } = V3;
+  const TT_GOC = ['Chưa làm', 'Đang làm', 'Đang chờ', 'Đã xong', 'Sự cố', 'Đã hủy'];
+  const vai = () => (V3.toi && V3.toi.vaiTro) || 'xem';
+  const dsTrangThai = () => TT_GOC.concat(V3.danhMuc('trang_thai').map(t => t.ten).filter(t => TT_GOC.indexOf(t) < 0));
+  const opts = () => ({ vaiTro: vai(), tenTho: (V3.toi && V3.toi.tenTho) || '', dsBuoc: V3.dsBuoc(), dsTrangThai: dsTrangThai(),
+    danhMuc: (V3.S.du && V3.S.du.danhMuc) || {}, dsCongTrinh: (V3.S.du && V3.S.du.congTrinh) || [] });
+
+  // ---------- Tải phiếu mẫu (trống hoặc điền sẵn một công trình) ----------
+  async function taiMau(ctId, nut) {
+    const v = vai(), cu = nut ? nut.textContent : '';
+    if (!DomPhieu.VAI[v]) return V3.bao('Vai trò Xem không nhập dữ liệu.', { loi: true });
+    if (nut) { nut.disabled = true; nut.textContent = 'Đang tạo phiếu…'; }
+    try {
+      const ExcelJS = await V3.XUAT.napTV('exceljs');
+      const du = { dsBuoc: V3.dsBuoc(), dsTrangThai: dsTrangThai(), dsNguoi: V3.danhMuc('tho').map(t => t.ten), danhMuc: (V3.S.du && V3.S.du.danhMuc) || {},
+        dsLoaiKinh: V3.danhMuc('loai_kinh').map(x => x.ten) };
+      if (ctId) Object.assign(du, await DomPhieu.layHienTai(V3.goi, ctId, v));
+      const wb = DomPhieu.taoSo(ExcelJS, v, du);
+      const buf = await wb.xlsx.writeBuffer();
+      V3.XUAT.taiVe(new Blob([buf], { type: V3.XUAT.XLSX_MIME }), DomPhieu.tenTep(v, du.congTrinh));
+      V3.bao('Đã tải phiếu. Điền trên Excel hoặc Google Sheets rồi nhập lại tại đây.');
+    } catch (e) { V3.bao('Không tạo được phiếu: ' + e.message, { loi: true }); }
+    if (nut) { nut.disabled = false; nut.textContent = cu; }
+  }
+
+  // ---------- Đọc phiếu ----------
+  async function docTep(file) {
+    if (!/\.xlsx$/i.test(file.name)) throw Error('Chọn tệp .xlsx (Excel). Google Sheets: Tệp → Tải xuống → Microsoft Excel, hoặc dán link ở ô bên cạnh.');
+    if (file.size > 8 * 1024 * 1024) throw Error('Tệp quá lớn (trên 8 MB).');
+    const ExcelJS = await V3.XUAT.napTV('exceljs');
+    const wb = new ExcelJS.Workbook();
+    try { await wb.xlsx.load(await file.arrayBuffer()); } catch (e) { throw Error('Không đọc được tệp Excel này (' + e.message + ').'); }
+    return DomPhieu.docSo(wb, file.name);
+  }
+
+  function mo(o) {
+    o = o || {};
+    const v = vai();
+    if (!DomPhieu.VAI[v]) { V3.bao('Vai trò Xem không nhập dữ liệu.', { loi: true }); return; }
+    const than = h('div', { class: 'pn' }), chan = h('div', { class: 'foot' });
+    const d = V3.hop({ tieuDe: 'Nhập từ phiếu Sheets' + (o.ct ? ' · ' + o.ct : ''), than, chan });
+    let dangGhi = false, dich = ''; // dich: mã công trình sẽ ghi vào (trống = tạo mới hoặc chỉ danh mục)
+    d.dlg.addEventListener('cancel', e => { if (dangGhi) e.preventDefault(); });
+    buoc1();
+
+    function buoc1(loi) {
+      const tep = h('input', { type: 'file', accept: '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const link = h('input', { type: 'url', placeholder: 'https://docs.google.com/spreadsheets/d/…', autocomplete: 'off' });
+      const nutLink = h('button', { type: 'button', class: 'btn' }, 'Đọc link');
+      const bao = h('div', { class: 'loi', hidden: !loi, text: loi || '' });
+      const chay = async (fn, nut) => {
+        bao.hidden = true; nut.disabled = true; const t = nut.textContent; nut.textContent = 'Đang đọc…';
+        try { await xem(await fn()); } catch (e) { bao.textContent = e.message; bao.hidden = false; nut.disabled = false; nut.textContent = t; }
+      };
+      const nutTep = h('button', { type: 'button', class: 'btn pri' }, ico('up'), 'Chọn tệp .xlsx');
+      nutTep.addEventListener('click', () => tep.click());
+      tep.addEventListener('change', () => { if (tep.files && tep.files[0]) chay(() => docTep(tep.files[0]), nutTep); });
+      nutLink.addEventListener('click', () => {
+        if (!link.value.trim()) { bao.textContent = 'Dán link Google Sheets của phiếu.'; bao.hidden = false; return; }
+        chay(() => V3.goi('phieuDocLink', { link: link.value.trim() }), nutLink);
+      });
+      link.addEventListener('keydown', e => { if (e.key === 'Enter') nutLink.click(); });
+      const tenVai = DomPhieu.VAI[v].ten;
+      than.replaceChildren(
+        h('section', null, h('h3', { text: '1. Lấy phiếu (' + tenVai + ')' }),
+          h('p', { class: 'muted', style: 'font-size:13px;margin-bottom:8px', text: o.ct ? 'Phiếu điền sẵn có toàn bộ số đo, tiến độ' + (DomPhieu.coQuyen(v, 'nhan_vien') ? ', thu chi' : '') + ' hiện tại của ' + o.ct + ': sửa trên đó rồi nhập lại.' : 'Phiếu trống theo bố cục File Mẫu. Muốn sửa một công trình đã có, mở công trình đó rồi tải phiếu điền sẵn.' }),
+          h('div', { class: 'pn-mau' },
+            o.ct ? h('button', { type: 'button', class: 'btn', onclick: e => taiMau(o.ct, e.currentTarget) }, ico('download'), 'Tải phiếu điền sẵn ' + o.ct) : null,
+            h('button', { type: 'button', class: 'btn', onclick: e => taiMau('', e.currentTarget) }, ico('sheet'), 'Tải phiếu trống'))),
+        h('section', null, h('h3', { text: '2. Nhập phiếu đã điền' }),
+          h('div', { class: 'pn-lay' },
+            h('div', { class: 'pn-o' }, h('b', { text: 'Tệp Excel (.xlsx)' }), h('span', { class: 'muted', style: 'font-size:13px', text: 'Tệp trên máy hoặc điện thoại.' }), nutTep, tep),
+            h('div', { class: 'pn-o' }, h('b', { text: 'Link Google Sheets' }), h('span', { class: 'muted', style: 'font-size:13px', text: 'Tài khoản của bạn phải mở được file.' }), link, nutLink))),
+        bao,
+        h('p', { class: 'muted', style: 'font-size:12px', text: 'App chỉ đọc phiếu, không sửa phiếu. Bước sau cho xem trước mọi thay đổi; bấm Nhập thì mới ghi.' }));
+      tep.hidden = true;
+      chan.replaceChildren(h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Đóng'));
+    }
+
+    async function xem(raw) {
+      const p = DomPhieu.doc(raw);
+      if (!p.ok) throw Error(p.loi);
+      const ctId = o.ct || p.ma;
+      if (o.ct && p.ma && p.ma !== o.ct) throw Error('Phiếu ghi mã ' + p.ma + ' nhưng bạn đang ở công trình ' + o.ct + '. Mở đúng công trình, hoặc nhập từ menu Thêm → Nhập từ phiếu Sheets.');
+      if (!DomPhieu.coCongTrinh(p) && !p.danhMuc.length) throw Error('Phiếu chưa có gì để nhập (số đo, tiến độ, thu chi đều trống).');
+      dich = DomPhieu.coCongTrinh(p) ? ctId : '';
+      const ht = await DomPhieu.layHienTai(V3.goi, dich, v);
+      const kh = DomPhieu.keHoach(p, ht, opts());
+      ve(p, ht, kh);
+    }
+
+    // ---------- Xem trước ----------
+    function ve(p, ht, kh) {
+      const ct = ht.congTrinh, chon = { thongTin: true, soDo: true, baoGia: true, buoc: true, phieu: true, danhMuc: true };
+      const muc = (khoa, tieuDe, phu, dong, batBuoc) => {
+        const cb = h('input', { type: 'checkbox', checked: true, disabled: !!batBuoc, onchange: e => { chon[khoa] = e.target.checked; capNhat(); } });
+        return h('section', { class: 'pn-muc' }, h('label', null, cb, tieuDe, phu ? h('small', { text: phu }) : null), h('ul', null, dong));
+      };
+      const doiO = x => h('li', null, x.truong + ': ', x.cu !== '' && x.cu !== undefined ? [h('span', { class: 'cu', text: String(x.cu) }), ' → '] : null, h('b', { style: 'white-space:pre-line', text: x.moi === '' ? '(xóa)' : String(x.moi) }));
+      const nhieu = (ds, n) => ds.length > n ? ds.slice(0, n).concat([h('li', { class: 'muted', text: '… và ' + (ds.length - n) + ' mục nữa' })]) : ds;
+      const ds = [];
+      ds.push(h('div', { class: 'pn-dau' + (kh.tao ? ' tao' : '') }, kh.tao ? 'Tạo công trình mới: ' + kh.thongTin.thayDoi.tenKhach
+        : ct ? 'Nhập vào ' + ct.id + ' · ' + (ct.tenKhach || '') : 'Nhập danh mục (không gắn công trình)'));
+      if (kh.tao) ds.push(muc('thongTin', 'Thông tin khách', 'công trình mới', kh.thongTin.dong.map(doiO), true));
+      else if (kh.thongTin) ds.push(muc('thongTin', 'Thông tin khách', kh.thongTin.dong.length + ' ô', kh.thongTin.dong.map(doiO)));
+      if (kh.soDo) ds.push(muc('soDo', 'Số đo', K.gon(kh.soDo.truoc.tam) + ' tấm · ' + K.gon(kh.soDo.truoc.m2) + ' m² → ' + kh.soDo.sau.tam + ' tấm · ' + (Math.round(kh.soDo.sau.m2 * 1000) / 1000).toLocaleString('vi-VN') + ' m²',
+        [h('li', { class: kh.xoaTam ? 'pn-xoa' : '', text: kh.soDo.dong.join(' · ') })]));
+      if (kh.baoGia) ds.push(muc('baoGia', 'Đơn giá', 'bản nháp báo giá, chưa chốt', kh.baoGia.dong.map(t => h('li', { text: t }))));
+      if (kh.buoc.length) ds.push(muc('buoc', 'Tiến độ', kh.buoc.length + ' bước', kh.buoc.map(b => h('li', null, h('b', { text: 'B' + b.so + ' ' + b.ten }), h('ul', null, b.dong.map(doiO))))));
+      if (kh.phieu.length) ds.push(muc('phieu', 'Thu chi', kh.phieu.length + ' phiếu', nhieu(kh.phieu.map(x => h('li', { text: x.moTa })), 30)));
+      if (kh.danhMuc.length) ds.push(muc('danhMuc', 'Danh mục', '', kh.danhMuc.map(x => h('li', { text: x.ten + ': ' + [x.them && 'thêm ' + x.them, x.gia && 'cập nhật giá ' + x.gia].filter(Boolean).join(', ') + ' (' + x.muc.map(m => m.ten).slice(0, 6).join(', ') + (x.muc.length > 6 ? '…' : '') + ')' }))));
+      if (!kh.soViec) ds.push(h('p', { class: 'pn-ok', text: '✓ Phiếu không có gì khác với dữ liệu trên app.' }));
+      if (kh.canhBao.length) ds.push(h('section', null, h('h3', { text: 'Cần biết (' + kh.canhBao.length + ')' }), h('ul', { class: 'pn-ds vang' }, kh.canhBao.map(c => h('li', { text: c })))));
+      if (kh.boQua.length) ds.push(h('section', null, h('h3', { text: 'Không nhập (' + kh.boQua.length + ')' }), h('ul', { class: 'pn-ds xam' }, kh.boQua.map(c => h('li', { text: c })))));
+      than.replaceChildren(...ds);
+      const nut = h('button', { type: 'button', class: 'btn pri' });
+      function chonKH() {
+        const k = Object.assign({}, kh);
+        if (!chon.thongTin && !kh.tao) k.thongTin = null;
+        if (!chon.soDo) k.soDo = null;
+        if (!chon.baoGia) k.baoGia = null;
+        if (!chon.buoc) k.buoc = [];
+        if (!chon.phieu) k.phieu = [];
+        if (!chon.danhMuc) k.danhMuc = [];
+        k.soViec = (k.tao ? 1 : 0) + (k.thongTin && !k.tao ? 1 : 0) + (k.soDo ? 1 : 0) + (k.baoGia ? 1 : 0) + k.buoc.length + k.phieu.length + k.danhMuc.length;
+        return k;
+      }
+      function capNhat() { const n = chonKH().soViec; nut.disabled = !n; nut.textContent = n ? 'Nhập ' + n + ' thay đổi' : 'Không có gì để nhập'; }
+      capNhat();
+      nut.addEventListener('click', async () => {
+        const k = chonKH();
+        if (k.soDo && kh.xoaTam && !await V3.xacNhan('Xóa ' + kh.xoaTam + ' tấm', 'Phiếu thiếu ' + kh.xoaTam + ' tấm so với số đo trên app, nhập phiếu sẽ xóa các tấm đó (Hoàn tác được ở tab Số đo → Lịch sử). Tiếp tục?', 'Xóa và nhập', true)) return;
+        ghi(k);
+      });
+      chan.replaceChildren(h('button', { type: 'button', class: 'btn', onclick: () => buoc1() }, ico('back'), 'Chọn phiếu khác'), nut);
+    }
+
+    // ---------- Ghi ----------
+    async function ghi(k) {
+      dangGhi = true;
+      const dong = h('p', { class: 'muted', text: 'Đang ghi…' });
+      than.replaceChildren(h('div', { class: 'pn-dau' }, 'Đang nhập — đừng đóng cửa sổ'), dong);
+      chan.replaceChildren();
+      let kq;
+      try {
+        kq = await DomPhieu.thucHien(k, V3.goi, { ctId: k.tao ? '' : dich, tienDo: (n, tong, viec) => { dong.textContent = 'Đang ghi ' + Math.min(n + 1, tong) + '/' + tong + ': ' + viec + '…'; } });
+      } catch (e) { kq = { id: '', xong: [], loi: [e.message], xungDot: [] }; }
+      dangGhi = false;
+      V3.taiDuLieu();
+      const ok = !kq.loi.length;
+      than.replaceChildren(...[
+        h('div', { class: 'pn-dau' + (ok ? ' tao' : '') }, ok ? '✓ Đã nhập xong' + (kq.tao ? ': tạo ' + kq.id : '') : 'Nhập xong một phần: ' + kq.loi.length + ' việc lỗi'),
+        kq.xong.length ? h('section', null, h('h3', { text: 'Đã ghi (' + kq.xong.length + ')' }), h('ul', { class: 'pn-ds' }, kq.xong.map(t => h('li', { class: 'pn-ok', text: '✓ ' + t })))) : null,
+        kq.loi.length ? h('section', null, h('h3', { text: 'Lỗi' }), h('ul', { class: 'pn-ds do' }, kq.loi.map(t => h('li', { text: t })))) : null,
+        kq.xungDot.length ? h('section', null, h('h3', { text: 'Người khác vừa sửa cùng chỗ (giữ số của họ)' }), h('ul', { class: 'pn-ds vang' }, kq.xungDot.map(t => h('li', { text: t })))) : null].filter(Boolean));
+      const id = kq.id;
+      chan.replaceChildren(h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Đóng'),
+        id ? h('button', { type: 'button', class: 'btn pri', onclick: () => { d.dong(); V3.di({ man: 'ct', ct: id, tab: (V3.R.man === 'ct' && V3.R.ct === id && V3.R.tab) || 'tong-quan' }); } }, 'Mở ' + id) : null);
+      if (id && V3.R.man === 'ct' && V3.R.ct === id) V3.di(Object.assign({}, V3.R), { khongDay: true, giuCuon: true }); // vẽ lại trang đang mở với số mới
+    }
+  }
+
+  V3.PHIEU = { mo, taiMau };
+})();
+</script>

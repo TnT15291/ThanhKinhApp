@@ -62,7 +62,7 @@ table.tc.cd-bang .tag { margin-left: 4px; }
   'use strict';
   const { h, ico, K } = V3;
   const CD = DomCaiDat;
-  const PHAN = [['nguoi', 'Người dùng'], ['danh-muc', 'Danh mục'], ['quy-trinh', 'Quy trình'], ['cong-ty', 'Công ty & bản in'], ['telegram', 'Telegram'], ['sao-luu', 'Sao lưu'], ['du-lieu-cu', 'Dữ liệu cũ']];
+  const PHAN = [['nguoi', 'Người dùng'], ['danh-muc', 'Danh mục'], ['quy-trinh', 'Quy trình'], ['cong-ty', 'Công ty & bản in'], ['telegram', 'Telegram'], ['sao-luu', 'Sao lưu'], ['du-lieu-cu', 'Dữ liệu cũ'], ['van-hanh', 'Vận hành']];
   const st = { phan: 'nguoi', du: null, loi: '', dangTai: false, loaiDm: 'loai_kinh' };
   let manEl = null;
   const lai = () => { if (manEl && manEl.isConnected && V3.R.man === 'cai-dat') ve(manEl); };
@@ -474,7 +474,7 @@ table.tc.cd-bang .tag { margin-left: 4px; }
       h('div', { class: 'act' }, h('button', { type: 'button', class: 'btn', 'aria-label': 'Tải lại Cài đặt', title: 'Tải lại', onclick: tai }, ico('refresh'))));
     let than;
     if (!st.du) than = st.loi ? [h('div', { class: 'loi' }, 'Chưa tải được Cài đặt: ' + st.loi + ' ', h('button', { type: 'button', class: 'btn nho', onclick: tai }, 'Thử lại'))] : [h('div', { class: 'skel', style: 'height:360px' })];
-    else than = { nguoi: veNguoi, 'danh-muc': veDanhMuc, 'quy-trinh': veQuyTrinh, 'cong-ty': veCongTy, telegram: veTelegram, 'sao-luu': veSaoLuu, 'du-lieu-cu': () => V3.CHUYEN.ve(lai) }[st.phan]();
+    else than = { nguoi: veNguoi, 'danh-muc': veDanhMuc, 'quy-trinh': veQuyTrinh, 'cong-ty': veCongTy, telegram: veTelegram, 'sao-luu': veSaoLuu, 'du-lieu-cu': () => V3.CHUYEN.ve(lai), 'van-hanh': () => V3.VH.veCaiDat(lai) }[st.phan]();
     el.replaceChildren(dau, tabs, h('div', { class: 'cd-than' }, than));
   }
 

@@ -1,0 +1,302 @@
+<style>
+/* ---------- GĐ10 · vận hành (VanHanh.html): Hướng dẫn, Góp ý, Nhân bản, Cài đặt → Vận hành, thông báo chung ---------- */
+.hd-luoi { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; }
+.hd-muc { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 2px; }
+.hd-muc a { padding: 8px 10px; border-radius: 6px; color: var(--text-2); text-decoration: none; font-size: 14px; }
+.hd-muc a:hover { background: var(--surface-2); color: var(--text); }
+.hd-than { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.hd-than section h2 { margin: 0 0 8px; scroll-margin-top: 16px; }
+.hd-than ol, .hd-than ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.55; }
+.hd-than p { margin: 0 0 8px; line-height: 1.55; }
+.hd-than kbd { font: 600 12px var(--mono); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 5px; background: var(--surface-2); }
+.hd-vai { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.hd-vai div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.5; }
+.hd-vai div[aria-current] { border-color: var(--brand); background: var(--brand-soft); }
+.hd-vai b { display: block; font-size: 14px; margin-bottom: 2px; }
+.gy-ds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.gy-ds li { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.gy-ds .dong1 { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12px; color: var(--text-3); }
+.gy-ds .nd { white-space: pre-wrap; font-size: 14px; line-height: 1.5; }
+.gy-ds .tl { white-space: pre-wrap; font-size: 13px; background: var(--surface-2); border-left: 3px solid var(--brand); padding: 6px 10px; border-radius: 4px; }
+.gy-loai { display: flex; gap: 8px; flex-wrap: wrap; }
+.tb-chung { display: flex; gap: 10px; align-items: flex-start; background: var(--info-soft); color: var(--info-ink); border-left: 3px solid var(--info); border-radius: 6px; padding: 10px 14px; font-size: 14px; line-height: 1.5; }
+.tb-chung svg { flex: none; margin-top: 2px; }
+.tb-chung div { white-space: pre-wrap; flex: 1; min-width: 0; }
+.kt-ds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.kt-ds li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: start; font-size: 14px; line-height: 1.5; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.kt-ds li:last-child { border-bottom: 0; }
+.kt-ds small { color: var(--text-3); display: block; }
+.kt-tong { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--text-2); margin: 4px 0 12px; }
+.kt-tong b { font: 600 14px var(--mono); color: var(--text); }
+.nb-chon { display: flex; flex-direction: column; gap: 8px; }
+.nb-chon label { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.45; cursor: pointer; }
+.nb-chon input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--brand); flex: none; }
+.nb-chon small { display: block; color: var(--text-3); font-size: 12px; }
+@media (max-width: 860px) { .hd-luoi { grid-template-columns: 1fr; } .hd-muc { position: static; flex-direction: row; flex-wrap: wrap; } .kt-ds li { grid-template-columns: 1fr; gap: 2px; } }
+</style>
+<script>
+(function () {
+  'use strict';
+  const { h, ico, aDi, K } = V3;
+  const VH = () => DomVanHanh;
+  const lucVN = iso => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  const TAG_TT = { moi: 'vang', dang_xem: '', da_xong: 'xanh', bo_qua: '' };
+  const TAG_LOAI = { loi: 'do', gop_y: '', hoi: '' };
+  const manHienTai = () => { const r = V3.R || {}; return r.man === 'ct' ? 'ct ' + r.ct + ' · ' + (r.tab || 'tong-quan') : r.man || ''; };
+
+  // ================= Góp ý / báo lỗi =================
+  function moGopY(man) {
+    if (!V3.coQuyen('tho')) { V3.bao('Vai trò Xem không gửi góp ý trong app được. Nhắn trực tiếp cho quản trị nhé.', { loi: true }); return; }
+    let loai = 'loi';
+    const chon = h('div', { class: 'gy-loai', role: 'radiogroup', 'aria-label': 'Loại' });
+    const veChon = () => chon.replaceChildren(...Object.keys(VH().LOAI_GOP_Y).map(k => h('button', { type: 'button', class: 'chip', role: 'radio', 'aria-checked': String(loai === k), 'aria-pressed': String(loai === k), onclick: () => { loai = k; veChon(); } }, VH().LOAI_GOP_Y[k])));
+    veChon();
+    const o = h('textarea', { rows: 6, placeholder: 'Ví dụ: Ở tab Báo giá của TK-26-031, bấm Chốt thì báo lỗi "…". Mong muốn: …', maxlength: 2000 });
+    const err = h('span', { class: 'err' }), f = h('label', { class: 'fld full' }, h('span', { text: 'Nội dung' }), o, err);
+    const noiMan = man || manHienTai();
+    const nut = h('button', { type: 'button', class: 'btn pri', onclick: gui }, ico('send'), 'Gửi');
+    const d = V3.hop({ tieuDe: 'Góp ý / báo lỗi', than: h('div', { class: 'form' },
+      h('div', { class: 'full' }, chon),
+      f,
+      h('p', { class: 'muted full', style: 'margin:0;font-size:12px', text: 'Gửi kèm: tên của bạn, thời gian' + (noiMan ? ', màn đang mở (' + noiMan + ')' : '') + '. Quản trị xem ở Cài đặt → Vận hành; trả lời hiện ở màn Hướng dẫn → Góp ý của tôi.' })),
+      chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.thuDong() }, 'Thôi'), nut),
+      hoiTruocKhiDong: () => !o.value.trim() || window.confirm('Bỏ góp ý đang viết?') });
+    setTimeout(() => o.focus(), 50);
+    async function gui() {
+      const kt = VH().kiemTraGopY({ loai, noiDung: o.value, man: noiMan });
+      f.classList.remove('sai'); err.textContent = '';
+      if (!kt.ok) { f.classList.add('sai'); err.textContent = kt.loi.noiDung; return; }
+      nut.disabled = true; nut.textContent = 'Đang gửi…';
+      try {
+        const r = await V3.goi('guiGopY', kt.sach);
+        o.value = ''; d.dong();
+        if (G.ds) G.ds.unshift(r.gopY);
+        V3.bao('Đã gửi. Cảm ơn bạn!');
+        if (G.khiDoi) G.khiDoi();
+      } catch (e) { nut.disabled = false; nut.replaceChildren(ico('send'), 'Gửi'); V3.bao(e.message, { loi: true }); }
+    }
+  }
+  // Danh sách góp ý (của tôi; quản trị thấy tất cả). Giữ trong bộ nhớ, tải khi mở.
+  const G = { ds: null, dangTai: false, loi: '', khiDoi: null };
+  function taiGopY(lai) {
+    G.dangTai = true; G.loi = '';
+    return V3.goi('dsGopY').then(r => { G.ds = r.ds; }).catch(e => { G.loi = e.message; }).finally(() => { G.dangTai = false; if (lai) lai(); });
+  }
+  function veGopY(ds, laQT, lai) {
+    if (!ds.length) return h('p', { class: 'muted', text: laQT ? 'Chưa có góp ý nào.' : 'Bạn chưa gửi góp ý nào.' });
+    return h('ul', { class: 'gy-ds' }, ds.map(g => h('li', null,
+      h('div', { class: 'dong1' },
+        h('span', { class: 'tag ' + (TAG_LOAI[g.loai] || ''), text: VH().LOAI_GOP_Y[g.loai] || g.loai }),
+        h('span', { class: 'tag ' + (TAG_TT[g.trangThai] || ''), text: VH().TT_GOP_Y[g.trangThai] || g.trangThai }),
+        h('span', { text: lucVN(g.taoLuc) }),
+        laQT ? h('span', { text: (g.nguoi || '') + (g.taoBoi ? ' · ' + g.taoBoi : '') }) : null,
+        g.man ? h('span', { class: 'mono', text: g.man }) : null),
+      h('div', { class: 'nd', text: g.noiDung }),
+      g.traLoi ? h('div', { class: 'tl', text: g.traLoi }) : null,
+      laQT ? h('div', null, h('button', { type: 'button', class: 'btn nho', onclick: () => moXuLy(g, lai) }, ico('edit'), 'Xử lý / trả lời')) : null)));
+  }
+  function moXuLy(g, lai) {
+    let tt = g.trangThai || 'moi';
+    const chon = h('div', { class: 'gy-loai' });
+    const veChon = () => chon.replaceChildren(...Object.keys(VH().TT_GOP_Y).map(k => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(tt === k), onclick: () => { tt = k; veChon(); } }, VH().TT_GOP_Y[k])));
+    veChon();
+    const o = h('textarea', { rows: 4, maxlength: 1000 }); o.value = g.traLoi || '';
+    const nut = h('button', { type: 'button', class: 'btn pri', onclick: luu }, 'Lưu');
+    const d = V3.hop({ tieuDe: 'Xử lý góp ý', than: h('div', { class: 'form' },
+      h('div', { class: 'full nd', style: 'white-space:pre-wrap;font-size:14px;background:var(--surface-2);padding:8px 10px;border-radius:6px', text: g.noiDung }),
+      h('div', { class: 'fld full' }, h('span', { text: 'Trạng thái' }), chon),
+      h('label', { class: 'fld full' }, h('span', { text: 'Trả lời (người gửi thấy ở màn Hướng dẫn)' }), o)),
+      chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Thôi'), nut) });
+    async function luu() {
+      nut.disabled = true; nut.textContent = 'Đang lưu…';
+      try {
+        const r = await V3.goi('suaGopY', { id: g.id, trangThai: tt, traLoi: o.value, version: g.version, goc: { trangThai: g.trangThai, traLoi: g.traLoi || '' } });
+        const i = (G.ds || []).findIndex(x => x.id === g.id); if (i >= 0) G.ds[i] = r.gopY;
+        d.dong(); V3.bao('Đã lưu.'); lai();
+      } catch (e) { nut.disabled = false; nut.textContent = 'Lưu'; V3.bao(e.message, { loi: true }); }
+    }
+  }
+
+  // ================= Thông báo chung (màn Hôm nay) =================
+  function bangThongBao() {
+    const tb = V3.S.du && V3.S.du.thongBao;
+    if (!VH().thongBaoHien(tb, V3.homNay())) return null;
+    return h('div', { class: 'tb-chung', role: 'note' }, ico('alert'), h('div', { text: tb.noiDung }));
+  }
+
+  // ================= Nhân bản công trình (YC-008) =================
+  function moNhanBan(c) {
+    const o = {}, f = {};
+    const truong = (k, kieu, full) => {
+      o[k] = h('input', { name: k, type: kieu || 'text', value: c[k] || '', inputmode: k === 'sdt' ? 'tel' : null });
+      f[k] = h('label', { class: 'fld' + (full ? ' full' : '') }, h('span', null, DomCongTrinh.TEN_TRUONG[k], k === 'tenKhach' ? h('em', { text: ' *' }) : null), o[k], h('span', { class: 'err' }));
+      return f[k];
+    };
+    const sd = (V3.S.soDoTong && V3.S.soDoTong[c.id]) || null;
+    const cSoDo = h('input', { type: 'checkbox', checked: true }), cBG = h('input', { type: 'checkbox', checked: true });
+    const loi = h('div', { class: 'full' });
+    const nut = h('button', { type: 'button', class: 'btn pri', onclick: tao }, ico('plus'), 'Tạo công trình mới');
+    const d = V3.hop({ tieuDe: 'Tạo mới từ ' + c.id, than: h('div', { class: 'form' },
+      h('p', { class: 'muted full', style: 'margin:0;font-size:13px', text: 'Công trình mới có mã mới, chưa có tiến độ, chưa có tiền. Sửa tên/điện thoại/địa chỉ nếu là khách khác. Loại kính, loại sập, màu sơn, lưu ý được chép sang; ngày đặt, ngày lắp, link Drive thì không.' }),
+      loi, truong('tenKhach'), truong('sdt', 'tel'), truong('diaChi', 'text', true),
+      h('div', { class: 'nb-chon full' },
+        h('label', null, cSoDo, h('span', null, 'Chép số đo', h('small', { text: (sd && sd.tongTam ? sd.tongTam + ' tấm, ' : '') + 'tầng, tấm, phụ kiện; không chép số đo nghiệm thu.' }))),
+        h('label', null, cBG, h('span', null, 'Chép cách tính báo giá', h('small', { text: 'Đơn giá, giá riêng, chiết khấu, VAT, ghi chú in của bản nháp (hoặc bản chốt mới nhất). Chưa chốt: mở tab Báo giá để chốt cho công trình mới.' }))))),
+      chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Thôi'), nut) });
+    async function tao() {
+      Object.values(f).forEach(x => { x.classList.remove('sai'); x.querySelector('.err').textContent = ''; });
+      loi.replaceChildren();
+      const vao = {}; Object.keys(o).forEach(k => { vao[k] = o[k].value.trim(); });
+      const kt = DomCongTrinh.kiemTra(vao);
+      if (!vao.tenKhach) kt.loi = Object.assign({}, kt.loi, { tenKhach: 'Cần tên khách hàng.' });
+      if (Object.keys(kt.loi || {}).length) { Object.keys(kt.loi).forEach(k => { if (f[k]) { f[k].classList.add('sai'); f[k].querySelector('.err').textContent = kt.loi[k]; } }); return; }
+      nut.disabled = true; nut.textContent = 'Đang tạo…';
+      try {
+        const r = await V3.goi('nhanBanCongTrinh', { id: c.id, thongTin: kt.sach, chepSoDo: cSoDo.checked, chepBaoGia: cBG.checked });
+        d.dong();
+        V3.apCongTrinh(r.congTrinh);
+        V3.di({ man: 'ct', ct: r.id, tab: 'tong-quan' });
+        V3.bao('Đã tạo ' + r.id + ' từ ' + c.id + (r.chepSoDo ? ' · chép ' + (r.tongTam || 0) + ' tấm' : '') + (r.chepBaoGia ? ' · chép cách tính báo giá' : '') + '.');
+        V3.taiDuLieu();
+      } catch (e) { nut.disabled = false; nut.replaceChildren(ico('plus'), 'Tạo công trình mới'); loi.replaceChildren(h('div', { class: 'loi', text: e.message })); }
+    }
+  }
+
+  // ================= Cài đặt → Vận hành =================
+  const KT = { kq: null, dangChay: false, loi: '' };
+  function veCaiDat(lai) {
+    const laiGY = () => lai();
+    if (!G.ds && !G.dangTai && !G.loi) taiGopY(laiGY);
+    // Thông báo chung
+    const tb = (V3.S.du && V3.S.du.thongBao) || null;
+    const oTB = h('textarea', { rows: 3, maxlength: 600, placeholder: 'Ví dụ: Từ 15/12 tạo công trình mới trên V3. File V2.3 chỉ làm nốt khách đã qua bước 4.' }); oTB.value = tb ? tb.noiDung : '';
+    const oDen = h('input', { type: 'date', value: tb && tb.den ? tb.den : '' });
+    const nutTB = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
+      nutTB.disabled = true;
+      try { const r = await V3.goi('luuThongBao', { noiDung: oTB.value, den: oDen.value }); if (V3.S.du) V3.S.du.thongBao = r.thongBao; V3.bao(r.thongBao ? 'Đã đặt thông báo. Mọi người thấy ở màn Hôm nay sau khi tải lại.' : 'Đã tắt thông báo.'); V3.taiDuLieu(); }
+      catch (e) { V3.bao(e.message, { loi: true }); }
+      nutTB.disabled = false; lai();
+    } }, 'Lưu thông báo');
+    const theTB = h('section', { class: 'card' }, h('h2', { text: 'Thông báo chung' }),
+      h('p', { class: 'muted cd-ghi', text: 'Hiện ở đầu màn Hôm nay cho mọi người (ví dụ ngày chuyển hẳn sang V3, quy tắc chạy song song). Để trống rồi Lưu = tắt.' }),
+      h('div', { class: 'form' }, h('label', { class: 'fld full' }, h('span', { text: 'Nội dung' }), oTB), h('label', { class: 'fld' }, h('span', { text: 'Hiện đến hết ngày (không bắt buộc)' }), oDen)),
+      h('div', { style: 'margin-top:10px;display:flex;gap:8px' }, nutTB));
+    // Kiểm tra dữ liệu
+    const chay = async () => {
+      KT.dangChay = true; KT.loi = ''; lai();
+      try { KT.kq = await V3.goi('kiemTraDuLieu'); } catch (e) { KT.loi = e.message; }
+      KT.dangChay = false; lai();
+    };
+    const MUC = { loi: ['do', 'Lỗi'], canh_bao: ['vang', 'Cần xem'], ok: ['xanh', 'Ổn'] };
+    const kq = KT.kq;
+    const theKT = h('section', { class: 'card' }, h('div', { class: 'tc-thanh' }, h('h2', { text: 'Kiểm tra dữ liệu' }),
+      h('button', { type: 'button', class: 'btn' + (kq ? '' : ' pri'), disabled: KT.dangChay || null, onclick: chay }, ico('check'), KT.dangChay ? 'Đang kiểm tra…' : kq ? 'Kiểm tra lại' : 'Kiểm tra ngay')),
+      h('p', { class: 'muted cd-ghi', text: 'Đọc toàn bộ file Dữ liệu (chỉ đọc, không sửa gì): cấu trúc bảng, mã trùng, dòng mồ côi, số đo/bản chốt đọc được, giá trị công trình khớp báo giá đã chốt, sao lưu. Nên chạy mỗi tuần trong thời gian chạy song song.' }),
+      KT.loi ? h('div', { class: 'loi', text: KT.loi }) : null,
+      kq ? h('div', { class: 'kt-tong' },
+        h('span', null, h('b', { text: String(kq.tongSo.congTrinh) }), ' công trình'), h('span', null, h('b', { text: String(kq.tongSo.daXoa) }), ' đã xóa'),
+        h('span', null, h('b', { text: String(kq.tongSo.phieuThu) }), ' phiếu thu'), h('span', null, h('b', { text: String(kq.tongSo.chungTuChot) }), ' bản chốt'),
+        h('span', null, h('b', { text: String(kq.tongSo.tam) }), ' tấm'), h('span', null, h('b', { text: String(kq.tongSo.nhatKy) }), ' dòng nhật ký'),
+        h('span', { text: 'lúc ' + lucVN(kq.luc) })) : null,
+      kq ? h('ul', { class: 'kt-ds' }, kq.muc.map(m => h('li', null, h('span', null, h('span', { class: 'tag ' + MUC[m.muc][0], text: MUC[m.muc][1] }), h('small', { text: m.nhom })), h('span', { text: m.cau })))) : null);
+    // Góp ý
+    const theGY = h('section', { class: 'card' }, h('div', { class: 'tc-thanh' }, h('h2', { text: 'Góp ý / báo lỗi' + (G.ds ? ' (' + G.ds.filter(g => g.trangThai === 'moi').length + ' mới)' : '') }),
+      h('button', { type: 'button', class: 'btn', 'aria-label': 'Tải lại góp ý', onclick: () => taiGopY(laiGY).then(laiGY) }, ico('refresh'))),
+      G.loi ? h('div', { class: 'loi', text: G.loi }) : G.ds ? veGopY(G.ds, true, laiGY) : h('div', { class: 'skel', style: 'height:80px' }));
+    return [theTB, theKT, theGY];
+  }
+
+  // ================= Màn Hướng dẫn =================
+  const VAI = [['xem', 'Xem', 'Xem công trình, tiến độ, bản in. Không sửa gì.'], ['tho', 'Thợ', 'Thấy công trình có bước mình phụ trách; ghi bước, nhập số đo. Không thấy tiền.'],
+    ['nhan_vien', 'Nhân viên', 'Tạo/sửa công trình, báo giá, đặt kính, nghiệm thu, vật tư, thu chi, gửi Telegram.'], ['quan_tri', 'Quản trị', 'Mọi việc của nhân viên + Cài đặt: người dùng, danh mục, quy trình, công ty, Telegram, sao lưu, dữ liệu cũ, vận hành.']];
+  const li = (...x) => h('li', null, ...x);
+  const kbd = t => h('kbd', { text: t });
+  function phan() {
+    const nv = V3.coQuyen('nhan_vien'), qt = V3.coQuyen('quan_tri');
+    return [
+      ['bat-dau', 'Bắt đầu', [
+        h('p', { text: 'V3 là app web dùng chung một file Dữ liệu cho mọi công trình: không còn mỗi khách một file, không phải đồng bộ 5 sheet. Mở bằng link Web App, đăng nhập Gmail đã được quản trị thêm vào Cài đặt → Người dùng.' }),
+        h('div', { class: 'hd-vai' }, VAI.map(([k, t, m]) => h('div', { 'aria-current': V3.toi && V3.toi.vaiTro === k ? 'true' : null }, h('b', { text: t + (V3.toi && V3.toi.vaiTro === k ? ' (bạn)' : '') }), m))),
+        h('ul', { style: 'margin-top:10px' },
+          li('Trên điện thoại: thanh dưới cùng có Hôm nay, Công trình, Tạo mới, Lịch, Thêm. Nên "Thêm vào màn hình chính" để mở như một app.'),
+          li('Tìm công trình theo tên, số điện thoại, mã: bấm ô tìm hoặc ', kbd('Ctrl K'), ' / ', kbd('/'), '.'),
+          li('Dữ liệu tự cập nhật khi quay lại tab. Góc trên hiện "Cập nhật hh:mm"; muốn lấy ngay: Thêm → Tải lại dữ liệu.'))]],
+      ['hom-nay', 'Hôm nay', [h('ul', null,
+        li('Các việc Quá hạn, Sự cố, Hôm nay, 7 ngày tới. Bấm ô số để nhảy tới nhóm đó.'),
+        li('"Việc của tôi" lọc theo tên của bạn ở ô Người phụ trách của bước; "Cả đội" xem tất cả. Tài khoản chưa có tên thì nhờ quản trị điền.'),
+        li('Bấm Xong ngay trên thẻ việc; có Hoàn tác vài giây nếu bấm nhầm.'),
+        nv ? li('Cột bên phải: tuần này và các khoản cần thu.') : null)]],
+      ['cong-trinh', 'Công trình', [h('ol', null,
+        li(h('b', { text: 'Tạo mới: ' }), 'nút Tạo mới → dán 6 dòng thông tin khách (hoặc gõ từng ô) → nếu đã hẹn đo thì chọn ngày và người đi đo. Mã công trình dạng TK-26-031 tự cấp.'),
+        li(h('b', { text: 'Tạo mới từ đơn cũ: ' }), 'mở công trình cũ → nút Tạo mới từ đây → sửa tên/điện thoại nếu là khách khác, chọn chép số đo và cách tính báo giá.'),
+        li(h('b', { text: 'Sửa thông tin: ' }), 'trang công trình → Sửa thông tin. Hai người cùng sửa khác ô thì app gộp; cùng một ô thì app báo để tải lại.'),
+        li(h('b', { text: 'Xóa: ' }), 'nút thùng rác; có Hoàn tác. Công trình đã xóa vẫn còn dữ liệu, mở link cũ sẽ có nút Khôi phục.'),
+        li(h('b', { text: 'Chép link: ' }), 'gửi qua Zalo; người nhận mở đúng công trình (nếu có quyền).'))]],
+      ['tien-do', 'Tiến độ 11 bước', [h('ul', null,
+        li('Thanh bước ở đầu trang công trình. Bấm một bước để sửa ngày, người phụ trách, trạng thái, ghi chú.'),
+        li('Ô Bước hiện tại có nút Xong, Dời ngày, Báo sự cố. Sự cố hiện đỏ ở Hôm nay và danh sách công trình.'),
+        li('Lịch thi công: đo (B1–B2), giao kính (B6), lắp (B7), hẹn thu tiền; lọc theo người.'))]],
+      ['so-do', 'Số đo', [h('ul', null,
+        li('Tab Số đo: mỗi tầng có kiểu lắp (lọt khung / phủ bì / tùy chỉnh), mức trừ rộng–cao, loại kính. Thêm/xóa/đổi tên/sắp xếp tầng.'),
+        li('Dán nhiều dòng từ Excel/Zalo vào một tầng hoặc cả bảng; app báo dòng nào không đọc được.'),
+        li('Tấm thiếu một chiều không vào tổng; "Dọn tấm trống" chỉ bỏ tấm trống cả hai chiều.'),
+        li('Tự lưu sau mỗi thay đổi. Hai người cùng nhập: thao tác của cả hai được ghép; ô trùng thì báo.'))]],
+      ['chung-tu', 'Báo giá · Đặt kính · Nghiệm thu', [h('ol', null,
+        li('Mọi bản in tính từ một Số đo. Phần chỉnh tay (đơn giá, giá riêng, chiết khấu, VAT, giá nhập, ghi chú in) là bản nháp, tự lưu.'),
+        li(h('b', { text: 'Chốt' }), ' = lưu một phiên bản (v1, v2…) không đổi nữa. Chốt báo giá → giá trị công trình; chốt đặt kính → chi phí kính nhập ở Thu chi.'),
+        li('Sửa số đo sau khi chốt: app báo bản chốt đã cũ; chốt lại thành v2. Bản cũ vẫn in lại được y nguyên.'),
+        li('Nút In; Tải PDF / Excel; Gửi Telegram (chọn nhóm, gửi PDF, ảnh từng trang, Excel). Bản đã gửi có nhãn "đã gửi".'),
+        li('Nghiệm thu: nhập số đo thực tế từng tấm, app ra Bảng kê và Biên bản có cột chênh lệch.'))]],
+      ['vat-tu', 'Vật tư & cắt sập', [h('ul', null,
+        li('Tab Vật tư tính số cây sập, keo, V inox… từ số đo (quy tắc như File Mẫu). Xác nhận số lượng thực tế rồi chốt đơn vật tư.'),
+        li('Sơ đồ cắt cho từng cây; chi phí vật tư vào Thu chi.'))]],
+      nv ? ['thu-chi', 'Thu chi', [h('ul', null,
+        li('Ghi phiếu thu ở trang công trình (nút Ghi thu) hoặc màn Thu chi. Còn nợ = giá trị báo giá đã chốt − đã thu.'),
+        li('Chưa chốt báo giá thì Còn nợ là "Chưa xác định", không phải 0.'),
+        li('Chi phí: kính nhập (tự từ đặt kính), vật tư, nhân công, khác.'))]] : null,
+      ['lich-su', 'Hồ sơ & lịch sử', [h('ul', null,
+        li('Tab Hồ sơ & lịch sử: ai sửa gì, lúc nào; các phiên bản của số đo, thông tin, chứng từ.'),
+        li('Sửa nhầm: chọn phiên bản trước → Khôi phục (bản hiện tại cũng được lưu lại, khôi phục ngược được).'),
+        li('Link Drive của công trình để mở thư mục ảnh/tài liệu.'))]],
+      ['song-song', 'Chạy song song V2.3 và V3', [
+        h('p', { text: 'Trong thời gian chạy thử, quản trị báo ngày chuyển bằng thông báo ở đầu màn Hôm nay. Quy tắc:' }),
+        h('ol', null,
+          li('Mỗi công trình chỉ sửa ở MỘT nơi. Đừng nhập cùng một khách vào cả file V2.3 và V3.'),
+          li('Từ ngày chuyển: công trình mới chỉ tạo trên V3.'),
+          li('Khách cũ chưa tới bước 4 (đặt kính): quản trị chuyển sang V3 (Cài đặt → Dữ liệu cũ). Sau khi chuyển, chỉ sửa trên V3; file cũ giữ để đối chiếu.'),
+          li('Khách cũ đã qua bước 4: làm nốt trên file V2.3.'),
+          li('Công trình chuyển từ file cũ có nhãn "Từ V2.3" ở trang công trình; công trình tạo từ đơn cũ có nhãn "Tạo từ …".'),
+          li('Thấy số liệu V3 khác file cũ, hoặc app báo lỗi: ' + (V3.coQuyen('tho') ? 'gửi Góp ý / báo lỗi (nút bên dưới, hoặc Thêm → Góp ý)' : 'chụp màn hình gửi quản trị') + ', ghi rõ mã công trình.'))]],
+      qt ? ['quan-tri', 'Dành cho quản trị', [h('ul', null,
+        li('Cài đặt → Người dùng: thêm Gmail + tên + vai trò; app tự chia sẻ file Dữ liệu đúng quyền. Ẩn người = gỡ quyền.'),
+        li('Cài đặt → Sao lưu: bật sao lưu tự động 23:00; giữ 30 bản ngày + 12 bản tháng.'),
+        li('Cài đặt → Vận hành: thông báo chung, Kiểm tra dữ liệu (chạy mỗi tuần), đọc và trả lời góp ý.'),
+        li('Không sửa tay file Dữ liệu. Cần sửa số liệu thì sửa trong app để có nhật ký và phiên bản.'))]] : null
+    ].filter(Boolean);
+  }
+  function veHuongDan(el) {
+    const ds = phan();
+    const coGY = V3.coQuyen('tho');
+    if (coGY && !G.ds && !G.dangTai && !G.loi) taiGopY(() => { if (V3.R.man === 'huong-dan') veHuongDan(el); });
+    G.khiDoi = () => { if (V3.R.man === 'huong-dan') veHuongDan(el); };
+    const muc = h('nav', { class: 'hd-muc', 'aria-label': 'Mục lục' }, ds.map(([k, t]) => h('a', { href: '#hd-' + k, onclick: e => { e.preventDefault(); const s = document.getElementById('hd-' + k); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, t)),
+      coGY ? h('a', { href: '#hd-gop-y', onclick: e => { e.preventDefault(); document.getElementById('hd-gop-y').scrollIntoView({ behavior: 'smooth' }); } }, 'Góp ý của tôi') : null);
+    const theGY = coGY ? h('section', { class: 'card' }, h('div', { class: 'tc-thanh' }, h('h2', { id: 'hd-gop-y', text: 'Góp ý của tôi' }),
+      h('button', { type: 'button', class: 'btn pri nho', onclick: () => moGopY('huong-dan') }, ico('send'), 'Góp ý / báo lỗi')),
+      G.loi ? h('div', { class: 'loi', text: G.loi }) : G.ds ? veGopY(G.ds, false) : h('div', { class: 'skel', style: 'height:60px' })) : null;
+    el.replaceChildren(
+      h('div', { class: 'tc-dau' }, h('div', null, h('h1', { class: 'tieude', text: 'Hướng dẫn' }), h('div', { class: 'muted', style: 'font-size:13px;margin-top:4px', text: (V3.B.phienBan || 'V3') + ' · nội dung theo vai trò của bạn' })),
+        coGY ? h('div', { class: 'act' }, h('button', { type: 'button', class: 'btn', onclick: () => moGopY('huong-dan') }, ico('send'), 'Góp ý / báo lỗi')) : null),
+      bangThongBao(),
+      h('div', { class: 'hd-luoi' }, muc, h('div', { class: 'hd-than' },
+        ds.map(([k, t, than]) => h('section', { class: 'card' }, h('h2', { id: 'hd-' + k, text: t }), than)), theGY)));
+  }
+
+  V3.VH = { moGopY, moNhanBan, bangThongBao, veCaiDat };
+  V3.MAN['huong-dan'] = {
+    tieuDe: () => 'Hướng dẫn',
+    ve(el) { veHuongDan(el); },
+    capNhat(el) { veHuongDan(el); }
+  };
+})();
+</script>

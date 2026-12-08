@@ -25,8 +25,15 @@ const DomTienDo = (function () {
    * không có bước này (trừ khi bước đã có dữ liệu), nên thêm bước không làm công trình cũ, kể cả công trình đã xong, bị lệch.
    * ct = { taoLuc } (ISO); không có ct/taoLuc thì coi như công trình mới (áp mọi bước).
    */
+  // taoLuc là mốc giờ UTC (…T23:00:00Z) → ngày theo giờ Việt Nam, cùng hệ với apDungTu (0h–7h sáng không bị lệch một ngày).
+  function ngayTao(v) {
+    if (!v) return '';
+    const d = v instanceof Date ? v : /T\d/.test(String(v)) ? new Date(String(v)) : null;
+    return d && !isNaN(d.getTime()) ? C().isoTuNgay(d) : String(v).slice(0, 10);
+  }
+
   function buocCua(dsBuoc, ct, buocCT) {
-    const tao = ct && ct.taoLuc ? String(ct.taoLuc).slice(0, 10) : '';
+    const tao = ngayTao(ct && ct.taoLuc);
     const coDl = new Set((buocCT || []).filter(coDuLieu).map(b => b.buoc));
     return buocHien(dsBuoc).filter(b => !b.apDungTu || !tao || tao >= String(b.apDungTu).slice(0, 10) || coDl.has(b.ma));
   }

@@ -57,7 +57,8 @@ function v3KhoiDong_(p, nd) {
       congTrinh: d.CongTrinh.map(o => v3Gon_(o, V3_COT_DS.CongTrinh)),
       buoc: d.Buoc.filter(b => conCT.has(b.congTrinh)).map(o => v3Gon_(o, V3_COT_DS.Buoc)),
       thanhToan: d.ThanhToan.filter(t => conCT.has(t.congTrinh)).map(o => v3Gon_(o, V3_COT_DS.ThanhToan)),
-      danhMuc: dm
+      danhMuc: dm,
+      thongBao: v3DocThongBao_(v3CauHinhDoc_(v3Ss_())) // GĐ10: thông báo chung trên màn Hôm nay
     };
     dbDemDat_(khoa, ds, 600);
   }

@@ -1,0 +1,255 @@
+#!/usr/bin/env node
+// Kiểm thử GĐ11 · Phiếu nhập từ Sheets (domain/phieuNhap.js + server/PhieuNhap.gs + các lệnh ghi sẵn có).
+// Chạy: node kiem-thu/run-phieu.js   (phần dựng/đọc .xlsx cần thư viện exceljs: npm i exceljs, hoặc đặt EXCELJS=đường dẫn tới thư mục exceljs)
+'use strict';
+const { moTruong, gieoMau, gieoDongHP } = require('./gia-lap');
+
+let ExcelJS = null;
+try { ExcelJS = require(process.env.EXCELJS || 'exceljs'); } catch (e) { ExcelJS = null; }
+
+let soLoi = 0, soDat = 0, nhom = '';
+const J = x => JSON.parse(JSON.stringify(x));
+function ok(dk, ten, chiTiet) { if (dk) soDat++; else { soLoi++; console.log('  ✗ [' + nhom + '] ' + ten + (chiTiet !== undefined ? ' → ' + JSON.stringify(chiTiet).slice(0, 600) : '')); } }
+async function phan(ten, fn) { nhom = ten; const truoc = soLoi; try { await fn(); } catch (e) { soLoi++; console.log('  ✗ [' + ten + '] lỗi: ' + (e.stack || e)); } console.log((soLoi === truoc ? '✓ ' : '✗ ') + ten); }
+
+const D = moTruong();
+gieoMau(D); gieoDongHP(D, 'TK-26-031');
+const g = D.g, ss = D.ss, P = g('DomPhieu');
+const api = (email, lenh, p) => { D.env.email = email; D.cache.delete('v3:nd'); return J(g('api')(lenh, p ? JSON.stringify(p) : '')); };
+const goiCua = email => async (lenh, p) => { const r = api(email, lenh, p); if (!r.ok) throw Object.assign(Error(r.error), { ma: r.ma }); return r.data; };
+const NV = 'nv@gmail.com', QT = 'chu@gmail.com', THO = 'tho@gmail.com';
+const doc = (t) => J(g('dbDocBang_')(ss, t));
+let rnd = 1; const ngauNhien = () => { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647; };
+
+function opts(vai, tenTho) {
+  const kd = api(QT, 'khoiDong', {}).data;
+  return { vaiTro: vai, tenTho: tenTho || '', dsBuoc: kd.danhMuc.buoc, dsTrangThai: ['Chưa làm', 'Đang làm', 'Đang chờ', 'Đã xong', 'Sự cố', 'Đã hủy'],
+    danhMuc: kd.danhMuc, dsCongTrinh: kd.congTrinh, ngauNhien };
+}
+// Bảng ô kiểu Google Sheets (mảng hàng) dựng tay
+function bang(rows) { return rows.map(r => r.slice()); }
+function phieuSoDo(info, dong, cot) {
+  cot = cot || ['TT', 'Tầng / nhóm', 'Rộng', 'Cao', 'm²/tấm', 'SL', '∑ m²', 'Đơn giá (vnđ)', 'Ký hiệu tấm', 'Kiểu lắp (dòng đầu tầng)', 'Ghi chú nhà máy', 'Rộng TT', 'Cao TT', 'SL TT'];
+  const m = [['BẢNG SỐ LIỆU GỐC'], ['Phiếu nhập V3'], ['']];
+  m.push(['Mã công trình:', '', info.ma || '', '', 'Ngày đặt:', '', info.ngayDat || '']);
+  m.push(['Khách hàng:', '', info.tenKhach || '', '', 'Điện thoại:', '', info.sdt || '']);
+  m.push(['Địa chỉ thi công:', '', info.diaChi || '']);
+  m.push(['Chủng loại kính:', '', info.loaiKinh || '']);
+  m.push(['Loại Sập:', '', info.loaiSap || '']);
+  m.push(['Ngày lắp đặt:', '', info.ngayLap || '']);
+  m.push(['Lưu ý:', '', info.luuY || '']);
+  m.push(['', '', 'Kích thước (mm)']);
+  m.push(cot);
+  dong.forEach(d => m.push(d));
+  m.push(['TỔNG']);
+  return m;
+}
+
+(async () => {
+  await phan('Domain: đọc ô', async () => {
+    ok(J(P.docKieu('Phủ bì')).kieuLap === 'phu_bi' && P.docKieu('lọt khung').kieuLap === 'lot_khung' && P.docKieu('') === null, 'kiểu lắp chữ');
+    const k = P.docKieu('Tùy chỉnh 10/20');
+    ok(k.kieuLap === 'tuy_chinh' && k.truRong === 10 && k.truCao === 20, 'tùy chỉnh 10/20', k);
+    ok(!!P.docKieu('xyz').loi, 'kiểu lắp lạ → lỗi');
+    ok(P.docBuoc('B3').so === 3 && P.docBuoc(7).so === 7 && P.docBuoc('b03').ma === 'b03' && P.docBuoc('Bước 10').so === 10, 'mã bước', [P.docBuoc('B3'), P.docBuoc('Bước 10')]);
+    ok(P.docLoaiTC('Thu') === 'thu' && P.docLoaiTC('Kính nhập') === 'kinh_nhap' && P.docLoaiTC('Vật tư') === 'vat_tu' && P.docLoaiTC('Nhân công') === 'nhan_cong' && P.docLoaiTC('Chi phí khác') === 'khac' && P.docLoaiTC('') === 'thu', 'loại thu chi');
+    ok(!P.doc({ sheets: { 'Bảng Số Liệu Gốc': [] } }).ok, 'file không phải phiếu → lỗi');
+    ok(P.doc({ sheets: { 'Tiến độ': [['TIẾN ĐỘ'], [''], [''], ['Mã công trình:', '', 0], ['Bước', 'Công việc', 'Ngày', 'Người phụ trách', 'Trạng thái', 'Ghi chú']] } }).ma === '', 'ô mã là công thức ra 0 → coi như trống');
+    const p = P.doc({ sheets: { 'Số đo': phieuSoDo({ ma: 'tk-26-031', tenKhach: 'A' }, [[1, 'T1', 1000, 2000, '', 2, '', 665000, 'K1', 'Phủ bì'], ['', '', 'V inox cây 3m', 'cây', '', 14, '', 250000], ['', '', 500, 600, '', '', '', '', '', '', '', 498]]) } });
+    ok(p.ok && p.ma === 'TK-26-031', 'mã viết hoa', p.loi);
+    const t = p.soDo.tang[0];
+    ok(t.ten === 'T1' && t.kieu.kieuLap === 'phu_bi' && t.tam.length === 2 && t.tam[0].sl === 2 && t.tam[0].donGia === 665000 && t.tam[0].kyHieu === 'K1', 'tầng/tấm', t);
+    ok(t.tam[1].sl === 1 && t.tam[1].tt.rong === 498 && p.soDo.coNT, 'SL trống → 1; số thực tế', t.tam[1]);
+    ok(p.soDo.phuKien.length === 1 && p.soDo.phuKien[0].ten === 'V inox cây 3m' && p.soDo.phuKien[0].donVi === 'cây' && p.soDo.phuKien[0].sl === 14, 'phụ kiện ở cột Rộng', p.soDo.phuKien);
+  });
+
+  // ---------- Vòng tròn: tải phiếu điền sẵn → đọc lại → không có thay đổi ----------
+  let nvBuf = null;
+  await phan('Phiếu điền sẵn (Nhân viên) đọc lại không đổi gì', async () => {
+    if (!ExcelJS) { console.log('    (bỏ qua: chưa có exceljs)'); return; }
+    // Thêm dữ liệu cho TK-26-031: báo giá nháp có giá riêng tầng + tấm + phụ kiện, nghiệm thu, phiếu thu, chi phí
+    const sd = doc('SoDo').find(s => s.id === 'TK-26-031').json;
+    g('dbGhi_')(ss, 'SoDo', 'TK-26-031', { json: Object.assign({}, sd, { nghiemThu: { a1: { rong: 1280 } } }) }, {}, 'thử');
+    api(NV, 'luuChungTu', { congTrinh: 'TK-26-031', loai: 'bao_gia', doi: { donGia: 665000, 'giaTang.tg2': 700000, 'giaTam.a5': 720000, 'giaPhuKien.pk1': 250000 }, goc: {} });
+    api(NV, 'ghiPhieu', { bang: 'ChiPhi', id: 'CP-thu-0001', congTrinh: 'TK-26-031', du: { loai: 'vat_tu', ngay: '2026-12-02', soTien: 1500000, nhaCungCap: 'Inox Hà Nội' } });
+    const ht = await P.layHienTai(goiCua(NV), 'TK-26-031', 'nhan_vien');
+    const o = opts('nhan_vien');
+    const wb = P.taoSo(ExcelJS, 'nhan_vien', Object.assign({}, ht, { dsBuoc: o.dsBuoc, dsTrangThai: o.dsTrangThai, dsNguoi: ['Tuấn', 'Phú'] }));
+    ok(wb.worksheets.map(w => w.name).join('|') === 'Hướng dẫn|Số đo|Tiến độ|Thu chi', 'các sheet của Nhân viên', wb.worksheets.map(w => w.name));
+    nvBuf = await wb.xlsx.writeBuffer();
+    const wb2 = new ExcelJS.Workbook(); await wb2.xlsx.load(nvBuf);
+    const p = P.doc(P.docSo(wb2, 'x.xlsx'));
+    ok(p.ok && p.ma === 'TK-26-031', 'đọc lại được, đúng mã', p.loi);
+    ok(p.soDo.tang.reduce((a, t) => a + t.tam.length, 0) === 57 && p.soDo.phuKien.length === 2, '57 tấm + 2 phụ kiện', p.soDo.tang.length);
+    ok(p.thuChi.length === 2, '1 phiếu thu + 1 khoản chi', p.thuChi);
+    const kh = P.keHoach(p, ht, o);
+    ok(kh.soViec === 0 && !kh.soDo && !kh.baoGia && !kh.thongTin && !kh.buoc.length && !kh.phieu.length, 'không có thay đổi', { soViec: kh.soViec, soDo: kh.soDo && kh.soDo.ops.slice(0, 5), bg: kh.baoGia, tt: kh.thongTin, b: kh.buoc, ph: kh.phieu, bq: kh.boQua });
+    ok(!kh.boQua.length, 'không bỏ qua gì', kh.boQua);
+  });
+
+  await phan('Sửa trên phiếu rồi nhập (Nhân viên)', async () => {
+    if (!ExcelJS) { console.log('    (bỏ qua: chưa có exceljs)'); return; }
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(nvBuf);
+    const ws = wb.getWorksheet('Số đo'), td = wb.getWorksheet('Tiến độ'), tc = wb.getWorksheet('Thu chi');
+    ws.getCell('J5').value = '0912 345 678';            // điện thoại (nhãn ở H5)
+    ws.getCell('C9').value = new Date(Date.UTC(2026, 11, 20)); // ngày lắp
+    ws.getCell('C13').value = 1300;                       // tấm 1 rộng
+    ws.getCell('L13').value = 1295;                       // nghiệm thu tấm 1 (cột L = Rộng TT ở mẫu Nhân viên? tìm theo tiêu đề bên dưới)
+    const hang12 = ws.getRow(12).values, cot = t => hang12.findIndex(v => v === t);
+    ws.getCell(13, cot('Rộng TT')).value = 1295;
+    ws.getCell(14, cot('Đơn giá (vnđ)')).value = 690000;  // giá riêng tấm 2
+    // Xóa tấm cuối tầng T1 (hàng 16: tấm 4 của T1) → dịch các hàng: thay bằng xóa nội dung hàng tấm cuối của phủ bì
+    // Thêm 1 tấm mới vào sau phụ kiện? Không: thêm vào tầng mới "T9" ở hàng trống đầu tiên sau phụ kiện
+    let rTrong = 13; while (ws.getCell(rTrong, 3).value !== '' && ws.getCell(rTrong, 3).value !== null && ws.getCell(rTrong, 3).value !== undefined) rTrong++;
+    ws.getCell(rTrong, 2).value = 'T9'; ws.getCell(rTrong, 3).value = 900; ws.getCell(rTrong, 4).value = 1800; ws.getCell(rTrong, 6).value = 2;
+    ws.getCell(rTrong, cot('Kiểu lắp (dòng đầu tầng)')).value = 'Tùy chỉnh 10/12';
+    // Tiến độ: bước 6 → Đã xong, ngày 08/12/2026; bước 7 người Hải
+    td.getCell('E11').value = 'Đã xong'; td.getCell('C11').value = '08/12/2026'; td.getCell('D12').value = 'Hải';
+    // Thu chi: thêm 1 phiếu thu chuyển khoản gắn B6, sửa số tiền khoản chi
+    let rTC = 6; while (tc.getCell(rTC, 1).value) rTC++;
+    tc.getCell(rTC, 1).value = new Date(Date.UTC(2026, 11, 8)); tc.getCell(rTC, 2).value = 'Thu'; tc.getCell(rTC, 3).value = '20tr'; tc.getCell(rTC, 4).value = 'Chuyển khoản'; tc.getCell(rTC, 5).value = 'B6';
+    for (let r = 6; r < rTC; r++) if (tc.getCell(r, 2).value === 'Vật tư') tc.getCell(r, 3).value = 1600000;
+    const buf = await wb.xlsx.writeBuffer();
+    const wb2 = new ExcelJS.Workbook(); await wb2.xlsx.load(buf);
+    const p = P.doc(P.docSo(wb2));
+    const ht = await P.layHienTai(goiCua(NV), 'TK-26-031', 'nhan_vien'), o = opts('nhan_vien');
+    const kh = P.keHoach(p, ht, o);
+    ok(kh.thongTin && kh.thongTin.thayDoi.sdt === '0912345678' && kh.thongTin.thayDoi.ngayLap === '2026-12-20' && Object.keys(kh.thongTin.thayDoi).length === 2, 'thông tin: sđt + ngày lắp', kh.thongTin);
+    ok(kh.soDo && kh.soDo.dem.sua === 1 && kh.soDo.dem.them === 1 && kh.soDo.dem.tangMoi === 1 && kh.soDo.dem.xoa === 0 && kh.soDo.dem.nt === 1, 'số đo: sửa 1, thêm tầng T9 1 tấm, nghiệm thu 1', kh.soDo && kh.soDo.dem);
+    ok(kh.baoGia && kh.baoGia.doi['giaTam.a2'] === 690000 && Object.keys(kh.baoGia.doi).length === 1, 'giá: tấm a2 690k (tấm mới để trống giá → theo đơn giá chung)', kh.baoGia);
+    ok(kh.buoc.length === 2 && kh.buoc[0].ma === 'b06' && kh.buoc[0].thayDoi.trangThai === 'Đã xong' && kh.buoc[0].thayDoi.ngay === '2026-12-08' && kh.buoc[1].thayDoi.nguoi === 'Hải', 'tiến độ b06, b07', kh.buoc);
+    ok(kh.phieu.length === 2 && kh.phieu.some(x => x.moi && x.bang === 'ThanhToan' && x.du.soTien === 20000000 && x.du.buoc === 'b06' && x.du.hinhThuc === 'chuyen_khoan') && kh.phieu.some(x => x.sua && x.id === 'CP-thu-0001' && x.du.soTien === 1600000), 'thu chi: thêm 1, sửa 1', kh.phieu);
+    const kq = await P.thucHien(kh, goiCua(NV), { ctId: 'TK-26-031' });
+    ok(!kq.loi.length && !kq.xungDot.length, 'ghi không lỗi', kq);
+    const ct = doc('CongTrinh').find(c => c.id === 'TK-26-031');
+    ok(ct.sdt === '0912345678' && ct.ngayLap === '2026-12-20', 'đã lưu thông tin', ct);
+    const sd = doc('SoDo').find(s => s.id === 'TK-26-031').json;
+    const t9 = sd.tang.find(t => t.ten === 'T9');
+    ok(sd.tang[0].tam[0].rong === 1300 && t9 && t9.kieuLap === 'tuy_chinh' && t9.truRong === 10 && t9.truCao === 12 && t9.tam[0].sl === 2, 'đã lưu số đo + tầng mới', t9);
+    ok(sd.nghiemThu.a1 && sd.nghiemThu.a1.rong === 1295 && sd.tang.indexOf(t9) === sd.tang.length - 1, 'nghiệm thu; T9 ở cuối', sd.nghiemThu);
+    const nhap = doc('ChungTu').find(r => r.id === 'TK-26-031:bao_gia:nhap').dieuChinh;
+    ok(nhap.giaTam.a2 === 690000 && nhap.giaTam.a5 === 720000 && nhap.giaTam[t9.tam[0].id] === undefined && nhap.giaTang.tg2 === 700000, 'giá riêng giữ + thêm', nhap);
+    const b6 = doc('Buoc').find(b => b.id === 'TK-26-031:b06');
+    ok(b6.trangThai === 'Đã xong' && b6.ngay === '2026-12-08', 'bước 6 đã lưu', b6);
+    ok(doc('ThanhToan').some(t => t.congTrinh === 'TK-26-031' && Number(t.soTien) === 20000000 && t.buoc === 'b06'), 'phiếu thu mới');
+    ok(Number(doc('ChiPhi').find(c => c.id === 'CP-thu-0001').soTien) === 1600000, 'khoản chi đã sửa');
+    // Nhập lại đúng phiếu đó: không còn gì để ghi (kể cả phiếu thu mới, vì đã có cùng ngày + số tiền)
+    const ht2 = await P.layHienTai(goiCua(NV), 'TK-26-031', 'nhan_vien');
+    const kh2 = P.keHoach(P.doc(P.docSo(wb2)), ht2, o);
+    ok(kh2.soViec === 0, 'nhập lại lần 2: không đổi gì', { sd: kh2.soDo && kh2.soDo.ops, bg: kh2.baoGia, b: kh2.buoc, ph: kh2.phieu, tt: kh2.thongTin });
+  });
+
+  await phan('Phiếu thiếu tấm → xóa tấm + cảnh báo; ô "-" xóa trên app', async () => {
+    const ht = await P.layHienTai(goiCua(NV), 'TK-26-031', 'nhan_vien');
+    const sd = ht.soDo, t1 = sd.tang[0];
+    const dong = t1.tam.slice(0, 2).map((x, i) => [i + 1, i ? '' : t1.ten, x.rong, x.cao, '', x.sl]);
+    const p = P.doc({ sheets: { 'Số đo': phieuSoDo({ ma: 'TK-26-031', luuY: '-' }, dong) } });
+    const kh = P.keHoach(p, ht, opts('nhan_vien'));
+    const tong = sd.tang.reduce((a, t) => a + t.tam.length, 0);
+    ok(kh.soDo.dem.xoa === tong - 2 && kh.xoaTam === tong - 2, 'xóa các tấm không có trong phiếu', kh.soDo.dem);
+    ok(kh.canhBao.some(c => /sẽ bị XÓA/.test(c)), 'có cảnh báo xóa');
+    ok(kh.thongTin && kh.thongTin.thayDoi.luuY === '', '"-" = xóa lưu ý', kh.thongTin);
+    const kh2 = P.keHoach(P.doc({ sheets: { 'Số đo': phieuSoDo({ ma: 'TK-26-031' }, []) } }), ht, opts('nhan_vien'));
+    ok(!kh2.soDo, 'bảng số đo trống → không đụng số đo');
+  });
+
+  await phan('Thợ: chỉ số đo + bước mình phụ trách', async () => {
+    // TK-26-033: b02 "Đi đo" giao cho Phú (tho@gmail.com)
+    const td = [['TIẾN ĐỘ'], [''], [''], ['Mã công trình:', '', 'TK-26-033'], ['Bước', 'Công việc', 'Ngày', 'Người phụ trách', 'Trạng thái', 'Ghi chú'],
+      ['B1', 'Nhận đơn', '', '', 'Đang chờ'], ['B2', 'Đi đo và lấy số liệu', '2026-12-08', 'Tuấn', 'Đã xong', 'Đo xong, khách hẹn chiều mai báo giá']];
+    const sdo = phieuSoDo({ ma: 'TK-26-033', tenKhach: 'Tên khác' }, [[1, 'T1', 1200, 1900, '', 1, '', 700000], [2, '', 1210, 1900, '', 1], [3, 'Phủ bì', 466, 2300, '', 2]]);
+    const p = P.doc({ ten: 'tho', sheets: { 'Số đo': sdo, 'Tiến độ': td, 'Thu chi': [['Ngày', 'Loại', 'Số tiền'], ['2026-12-08', 'Thu', 5000000]] } });
+    ok(p.ok && p.ma === 'TK-26-033', 'đọc', p.loi);
+    const goi = goiCua(THO), ht = await P.layHienTai(goi, 'TK-26-033', 'tho');
+    const kh = P.keHoach(p, ht, opts('tho', 'Phú'));
+    ok(!kh.thongTin && kh.boQua.some(x => /Thông tin khách/.test(x)), 'không sửa thông tin khách', kh.boQua);
+    ok(!kh.baoGia && kh.boQua.some(x => /Đơn giá/.test(x)), 'bỏ đơn giá');
+    ok(!kh.phieu.length && kh.boQua.some(x => /Thu chi/.test(x)), 'bỏ thu chi');
+    ok(kh.buoc.length === 1 && kh.buoc[0].ma === 'b02' && kh.buoc[0].thayDoi.nguoi === undefined && kh.boQua.some(x => /không phải bước bạn/.test(x)) && kh.boQua.some(x => /không đổi được người/.test(x)), 'chỉ bước 2, không đổi người', { b: kh.buoc, bq: kh.boQua });
+    const t = kh.soDo && kh.soDo.ops.find(x => x.loai === 'themTang' && x.tang.ten === 'Phủ bì');
+    ok(kh.soDo && kh.soDo.dem.them === 3 && t && t.tang.kieuLap === 'phu_bi', 'số đo 3 tấm; tầng Phủ bì tự là phủ bì', kh.soDo && kh.soDo.dem);
+    const kq = await P.thucHien(kh, goi, { ctId: 'TK-26-033' });
+    ok(!kq.loi.length, 'thợ ghi được', kq.loi);
+    const b2 = doc('Buoc').find(b => b.id === 'TK-26-033:b02');
+    ok(b2.trangThai === 'Đã xong' && b2.nguoi === 'Phú' && /Đo xong/.test(b2.ghiChu), 'bước 2 đã lưu, người giữ Phú', b2);
+    ok(doc('SoDo').find(s => s.id === 'TK-26-033').json.tang.length === 2, 'số đo đã lưu');
+    let loi = '';
+    try { await P.layHienTai(goi, 'TK-26-031', 'tho'); } catch (e) { loi = e.message; }
+    ok(/chưa giao việc/.test(loi), 'thợ không nhập được công trình không giao', loi);
+    let loi2 = '';
+    try { P.keHoach(P.doc({ sheets: { 'Số đo': phieuSoDo({}, [[1, 'T1', 1000, 1000, '', 1]]) } }), await P.layHienTai(goi, '', 'tho'), opts('tho', 'Phú')); } catch (e) { loi2 = e.message; }
+    ok(/Thợ chỉ nhập vào công trình đã có/.test(loi2), 'thợ không tạo công trình', loi2);
+  });
+
+  await phan('Nhân viên: phiếu không mã → tạo công trình mới', async () => {
+    const sdo = phieuSoDo({ tenKhach: 'Anh Dũng, Văn Lâm', sdt: '0988 111 222', diaChi: 'Văn Lâm', ngayDat: '05/12/2026' }, [[1, 'T1', 1000, 2000, '', 1, '', 650000], [2, '', 1000, 2100, '', 1, '', 650000]]);
+    const tc = [['THU CHI'], [''], [''], ['Mã công trình:'], ['Ngày', 'Loại', 'Số tiền', 'Hình thức', 'Bước', 'Người thu / Nhà cung cấp', 'Ghi chú', 'Mã phiếu'],
+      ['05/12/2026', 'Thu', '5.000.000', 'Tiền mặt', 'B3', 'Tuấn', 'Cọc'], ['06/12/2026', 'Kính nhập', 3000000, '', '', 'Kính Việt Nhật'], ['07/12/2026', 'Lạ', 1]];
+    const p = P.doc({ sheets: { 'Số đo': sdo, 'Thu chi': tc } });
+    const goi = goiCua(NV), ht = await P.layHienTai(goi, '', 'nhan_vien');
+    const kh = P.keHoach(p, ht, opts('nhan_vien'));
+    ok(kh.tao && kh.thongTin.thayDoi.tenKhach === 'Anh Dũng, Văn Lâm' && kh.thongTin.thayDoi.ngayDat === '2026-12-05', 'tạo mới', kh.thongTin);
+    ok(kh.baoGia && kh.baoGia.doi.donGia === 650000, 'đơn giá chung 650k', kh.baoGia);
+    ok(kh.phieu.length === 2 && kh.boQua.some(x => /loại "Lạ"/.test(x)), 'thu chi: 2 phiếu, 1 dòng bỏ qua', kh.boQua);
+    const kq = await P.thucHien(kh, goi, {});
+    ok(kq.tao && /^TK-26-\d{3}$/.test(kq.id) && !kq.loi.length, 'đã tạo ' + kq.id, kq);
+    const ct = doc('CongTrinh').find(c => c.id === kq.id);
+    ok(ct && ct.sdt === '0988111222', 'thông tin đúng', ct);
+    ok(doc('SoDo').find(s => s.id === kq.id).tongTam === 2, 'số đo đã có');
+    ok(doc('ThanhToan').some(t => t.congTrinh === kq.id && Number(t.soTien) === 5000000 && t.buoc === 'b03') && doc('ChiPhi').some(c => c.congTrinh === kq.id && c.loai === 'kinh_nhap'), 'phiếu thu + chi phí');
+    const kh2 = P.keHoach(p, ht, opts('nhan_vien'));
+    ok(kh2.canhBao.some(c => /Đã có công trình cùng tên khách/.test(c)), 'nhập lại phiếu không mã → cảnh báo trùng tên', kh2.canhBao);
+  });
+
+  await phan('Quản trị: danh mục', async () => {
+    const dm = [['DANH MỤC'], [''], [''], ['Loại', 'Tên', 'Giá mặc định (vnđ)', 'Đơn vị'],
+      ['Loại kính', 'Kính 10 ly cường lực', '750.000'], ['Phụ kiện', 'Kẹp kính inox', 45000, 'cái'], ['Nhà cung cấp', 'Kính Hải Long'], ['Linh tinh', 'x']];
+    const p = P.doc({ sheets: { 'Danh mục': dm } });
+    const khNV = P.keHoach(p, await P.layHienTai(goiCua(NV), '', 'nhan_vien'), opts('nhan_vien'));
+    ok(!khNV.danhMuc.length && khNV.boQua.some(x => /Danh mục/.test(x)), 'nhân viên không nhập danh mục');
+    const kh = P.keHoach(p, await P.layHienTai(goiCua(QT), '', 'quan_tri'), opts('quan_tri'));
+    ok(!kh.tao && kh.danhMuc.length === 3 && kh.canhBao.some(x => /Linh tinh/.test(x)), '3 loại, 1 dòng lạ', kh);
+    const kq = await P.thucHien(kh, goiCua(QT), {});
+    ok(!kq.loi.length, 'ghi được', kq.loi);
+    const kd = api(QT, 'khoiDong', {}).data.danhMuc;
+    ok(kd.phu_kien.some(x => x.ten === 'Kẹp kính inox' && Number(x.giaMacDinh) === 45000 && x.donVi === 'cái') && kd.loai_kinh.some(x => x.ten === 'Kính 10 ly cường lực'), 'đã thêm', kd.phu_kien);
+    const kh2 = P.keHoach(p, await P.layHienTai(goiCua(QT), '', 'quan_tri'), opts('quan_tri'));
+    ok(!kh2.danhMuc.length, 'nhập lại: không thêm trùng');
+  });
+
+  await phan('Đọc link Google Sheets (máy chủ)', async () => {
+    const raw = { 'Số đo': phieuSoDo({ ma: 'TK-26-028' }, [[1, 'T1', 800, 1500, '', 1]]), 'Bảng khác': [['x']] };
+    const sheet = (ten, m) => ({ getName: () => ten, getLastRow: () => m.length, getLastColumn: () => m.reduce((a, r) => Math.max(a, r.length), 0),
+      getRange: (r, c, nr, nc) => ({ getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const v = (m[r - 1 + i] || [])[c - 1 + j]; return v === undefined ? '' : v; })) }) });
+    D.ctx.SpreadsheetApp.openById = id => { if (id !== 'PHIEU1234567890123456789012') throw Error('no'); return { getName: () => 'Phiếu', getSheets: () => Object.keys(raw).map(k => sheet(k, raw[k])) }; };
+    const r = api(THO, 'phieuDocLink', { link: 'https://docs.google.com/spreadsheets/d/PHIEU1234567890123456789012/edit' });
+    ok(r.ok && Object.keys(r.data.sheets).join() === 'Số đo' && P.doc(r.data).ma === 'TK-26-028', 'chỉ lấy sheet của phiếu', r);
+    ok(!api(THO, 'phieuDocLink', { link: 'https://docs.google.com/spreadsheets/d/KHONGCO23456789012345678901/edit' }).ok, 'link không mở được → lỗi');
+    ok(!api('xem@gmail.com', 'phieuDocLink', { link: 'x' }).ok, 'vai trò Xem không dùng được');
+  });
+
+  await phan('Phiếu điền sẵn (Thợ) đọc lại không đổi gì', async () => {
+    if (!ExcelJS) { console.log('    (bỏ qua: chưa có exceljs)'); return; }
+    const goi = goiCua(THO), ht = await P.layHienTai(goi, 'TK-26-033', 'tho'), o = opts('tho', 'Phú');
+    const wb = P.taoSo(ExcelJS, 'tho', Object.assign({}, ht, { dsBuoc: o.dsBuoc, dsTrangThai: o.dsTrangThai }));
+    ok(wb.worksheets.map(w => w.name).join('|') === 'Hướng dẫn|Số đo|Tiến độ', 'Thợ: không có Thu chi');
+    const wb2 = new ExcelJS.Workbook(); await wb2.xlsx.load(await wb.xlsx.writeBuffer());
+    const kh = P.keHoach(P.doc(P.docSo(wb2)), ht, o);
+    ok(kh.soViec === 0 && !kh.boQua.length, 'không đổi gì, không bỏ qua gì', { n: kh.soViec, bq: kh.boQua, sd: kh.soDo && kh.soDo.ops, b: kh.buoc });
+  });
+
+  await phan('Mẫu trống từng vai trò', async () => {
+    if (!ExcelJS) { console.log('    (bỏ qua: chưa có exceljs)'); return; }
+    for (const v of ['tho', 'nhan_vien', 'quan_tri']) {
+      const wb = P.taoSo(ExcelJS, v, {});
+      const buf = await wb.xlsx.writeBuffer();
+      const wb2 = new ExcelJS.Workbook(); await wb2.xlsx.load(buf);
+      const p = P.doc(P.docSo(wb2));
+      ok(p.ok && !p.soDo.coSoDo && !p.tienDo.length && !p.thuChi.length && !p.danhMuc.length && !p.ma, v + ': mẫu trống đọc ra trống', p);
+      ok((v === 'tho') === !wb.getWorksheet('Số đo').getRow(12).values.includes('Đơn giá (vnđ)'), v + ': cột đơn giá theo vai trò');
+    }
+  });
+
+  console.log('\n' + (soLoi ? '✗ ' + soLoi + ' lỗi, ' : '✓ ') + soDat + ' phép kiểm đạt' + (ExcelJS ? '' : ' (chưa kiểm phần .xlsx: thiếu exceljs)'));
+  process.exit(soLoi ? 1 : 0);
+})();

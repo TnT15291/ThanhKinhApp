@@ -117,14 +117,23 @@
     E.dau.replaceChildren(
       h('div', { class: 'crumb' }, aDi({ man: 'cong-trinh' }, { text: 'Công trình' }), ' / ' + c.id, ct.dangTai ? h('span', { class: 'muted', text: ' · đang lấy bản mới nhất…' }) : null),
       h('header', { class: 'cthead' },
-        h('div', { style: 'min-width:0' }, h('h1', { class: 'tieude', text: c.tenKhach || '(chưa có tên)' }), h('div', { class: 'meta' }, meta.map(m => h('span', { text: m })))),
+        h('div', { style: 'min-width:0' }, h('h1', { class: 'tieude', text: c.tenKhach || '(chưa có tên)' }), h('div', { class: 'meta' }, nhanNguon(c), meta.map(m => h('span', { text: m })))),
         h('div', { class: 'act' },
           h('button', { type: 'button', class: 'btn', onclick: chepLink }, ico('link'), 'Chép link'),
           sua ? h('button', { type: 'button', class: 'btn', onclick: () => moSua(du) }, ico('edit'), 'Sửa thông tin') : null,
+          V3.coQuyen('tho') && V3.PHIEU ? h('button', { type: 'button', class: 'btn', onclick: () => V3.PHIEU.mo({ ct: c.id }), title: 'Tải phiếu Excel / Google Sheets của công trình này, sửa trên bảng tính rồi nhập lại' }, ico('sheet'), 'Nhập từ Sheets') : null,
+          sua && V3.VH ? h('button', { type: 'button', class: 'btn', onclick: () => V3.VH.moNhanBan(c), title: 'Tạo công trình mới từ đơn này (chép thông tin, số đo, cách tính báo giá)' }, ico('copy'), 'Tạo mới từ đây') : null,
           sua ? h('button', { type: 'button', class: 'btn nguy', onclick: () => xoa(c), 'aria-label': 'Xóa công trình ' + c.id }, ico('trash')) : null)),
       steps, tabs);
     if (tab === 'tong-quan') { E.khoa = 'tong-quan'; E.than.replaceChildren(h('div', { class: 'ctgrid' }, h('div', null, now, buocList), h('div', null, khach, tienCard, tiles))); }
     else if (E.khoa !== c.id + ':' + tab) { E.khoa = c.id + ':' + tab; V3.TAB[tab].mo(E.than, { id: c.id, congTrinh: c }); }
+  }
+
+  // GĐ10: công trình ở hệ nào (KE-HOACH mục 8 "hai hệ chạy song song"): chuyển từ file V2.3, hoặc tạo từ đơn cũ.
+  function nhanNguon(c) {
+    if (c.nguon === 'v2') return h('span', { class: 'tag', title: 'Chuyển từ file khách V2.3. Từ nay chỉ sửa trên V3.', text: 'Từ V2.3' });
+    if (c.nguon === 'nhan_ban') return h('span', { class: 'tag', title: 'Tạo mới từ đơn cũ' }, 'Tạo từ ', c.fileCuId ? aDi({ man: 'ct', ct: c.fileCuId, tab: 'tong-quan' }, { text: c.fileCuId }) : '?');
+    return null;
   }
 
   function chepLink() {

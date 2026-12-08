@@ -78,6 +78,13 @@ const V3_API = {
   dsNhomTG: { quyen: 'nhan_vien', fn: () => v3DsNhomTG_() },
   guiTG: { quyen: 'nhan_vien', fn: p => v3GuiTG_(p) },
   logoCongTy: { quyen: 'xem', fn: () => v3LogoCongTy_() },
+  // GĐ10 · vận hành (VanHanh.gs)
+  nhanBanCongTrinh: { quyen: 'nhan_vien', fn: (p, nd) => v3NhanBanCongTrinh_(p, nd) },
+  guiGopY: { quyen: 'tho', fn: (p, nd) => v3GuiGopY_(p, nd) },
+  dsGopY: { quyen: 'tho', fn: (p, nd) => v3DsGopY_(p, nd) },
+  suaGopY: { quyen: 'quan_tri', fn: p => v3SuaGopY_(p) },
+  luuThongBao: { quyen: 'quan_tri', fn: p => v3LuuThongBao_(p) },
+  kiemTraDuLieu: { quyen: 'quan_tri', fn: () => v3KiemTraDuLieu_() },
   docThuChi: { quyen: 'xem', fn: (p, nd) => v3DocThuChi_(p, nd) },
   ghiPhieu: { quyen: 'nhan_vien', fn: p => v3GhiPhieu_(p) },
   xoaPhieu: { quyen: 'nhan_vien', fn: p => v3XoaPhieu_(p) },
@@ -105,6 +112,8 @@ const V3_API = {
   chuyenDanhSach: { quyen: 'quan_tri', fn: p => v3ChuyenDanhSach_(p) },
   chuyenDoc: { quyen: 'quan_tri', fn: p => v3ChuyenDoc_(p) },
   chuyenNhap: { quyen: 'quan_tri', fn: p => v3ChuyenNhap_(p) },
+  // GĐ11 · Phiếu nhập từ Sheets (PhieuNhap.gs): đọc link Google Sheets; ghi bằng các lệnh ở trên
+  phieuDocLink: { quyen: 'tho', fn: p => v3PhieuDocLink_(p) },
   saoLuuNgay: { quyen: 'quan_tri', fn: () => v3SaoLuuNgay_() },
   datSaoLuuTuDong: { quyen: 'quan_tri', fn: p => v3DatSaoLuuTuDong_(p) },
   // Phép thử GĐ0 (trang ?trang=kiem-tra)

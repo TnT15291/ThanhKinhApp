@@ -33,7 +33,8 @@ function v3DocThuChi_(p, nd) {
  */
 function v3GhiPhieu_(p) {
   const ss = v3Ss_(), bang = v3BangPhieu_(p.bang), id = String(p.id || ''), ctId = String(p.congTrinh || '');
-  if (!V3_MA_PHIEU[bang].test(id)) throw Error('Mã ' + V3_TEN_PHIEU[bang] + ' không hợp lệ.');
+  // Dạng mã PT-/CP- chỉ bắt buộc với phiếu mới. Phiếu có sẵn (chuyển từ file cũ: TH-/CH-…) vẫn sửa được.
+  if (!/^[\w\-:]{4,60}$/.test(id)) throw Error('Mã ' + V3_TEN_PHIEU[bang] + ' không hợp lệ.');
   return dbGiaoDich_(() => {
     const ct = dbTim_(ss, 'CongTrinh', ctId);
     if (!ct || ct.trangThai === 'da_xoa') throw Error('Không thấy công trình ' + ctId + ' (có thể đã bị xóa).');
@@ -44,6 +45,7 @@ function v3GhiPhieu_(p) {
     const cu = dbTim_(ss, bang, id);
     if (!cu) {
       if (p.version) throw Error('Không thấy ' + V3_TEN_PHIEU[bang] + ' ' + id + ' (có thể đã bị xóa).');
+      if (!V3_MA_PHIEU[bang].test(id)) throw Error('Mã ' + V3_TEN_PHIEU[bang] + ' không hợp lệ.');
       const them = Object.assign({ id, congTrinh: ctId, trangThai: '' }, kt.sach);
       if (bang === 'ChiPhi') them.tuDong = false;
       return { banGhi: dbSach_(dbThemK_(ss, bang, them, 'ghi ' + V3_TEN_PHIEU[bang])), moi: true };

@@ -88,6 +88,8 @@
       root.append(
         h('div', { class: 'crumb' }, aDi({ man: 'cong-trinh' }, { text: 'Công trình' }), ' / Công trình mới'),
         h('h1', { class: 'tieude', text: 'Công trình mới' }),
+        V3.PHIEU ? h('p', { class: 'muted', style: 'margin:-8px 0 0;font-size:13px' }, 'Quen nhập trên bảng tính? ',
+          h('button', { type: 'button', class: 'btn nho', onclick: () => V3.PHIEU.mo({}) }, ico('sheet'), 'Tạo từ phiếu Sheets / Excel')) : null,
         h('div', { class: 'taomoi' }, trai, form));
       dan.focus();
     }

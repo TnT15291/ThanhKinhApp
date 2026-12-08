@@ -26,6 +26,7 @@ Quy ước:
 | `suCo` | TRUE/FALSE | Tính lại mỗi lần ghi Buoc, để lọc nhanh |
 | `buocHienTai` | 6 | Tính lại mỗi lần ghi Buoc |
 | `nguon`, `fileCuId` | `v2` + id file khách cũ | Chỉ có ở công trình được chuyển sang (GĐ9, Cài đặt → Dữ liệu cũ). Một file cũ chỉ chuyển một lần (trừ khi công trình đã xóa) |
+|  | `nhan_ban` + mã công trình gốc | GĐ10: tạo bằng "Tạo mới từ đây" (YC-008). Trống = tạo mới bình thường |
 
 ## SoDo – một dòng mỗi công trình
 
@@ -128,6 +129,11 @@ Khóa–giá trị:
 - `saoLuuCuoi` (lần sao lưu gần nhất), `saoLuuTuDong` (đang bật / ai bật).
 - `mauInId`, `thuMucHoSoId`, `thuMucSaoLuuId`.
 - `truMacDinh`: `{rong:15, cao:15}`.
+- `thongBao`: `{noiDung, den, boi, luc}`: thông báo chung ở đầu màn Hôm nay (GĐ10). Trống = tắt.
+
+## GopY (GĐ10)
+
+`id`, `loai` (`loi` / `gop_y` / `hoi`), `noiDung`, `man` (màn đang mở khi gửi), `nguoi` (tên người gửi), `trangThai` (`moi` / `dang_xem` / `da_xong` / `bo_qua`), `traLoi`, + 6 cột meta (`taoBoi` = Gmail người gửi). Góp ý / báo lỗi trong thời gian chạy song song. Tự tạo khi có góp ý đầu tiên. Người gửi chỉ đọc được dòng của mình; quản trị đọc và sửa tất cả.
 
 ## Ước lượng dung lượng
 
