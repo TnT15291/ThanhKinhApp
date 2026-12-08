@@ -264,9 +264,11 @@
             td(d.thucTe.rong, { class: 's' }), td(d.thucTe.cao, { class: 's' }), td(d.thucTe.sl, { class: 's' }), td(so(d.thucTe.m2, 6), { class: 's' }), td(ch(d.chenhSL), { class: 's' }), td(ch(d.chenhM2), { class: 's' })))),
           h('tfoot', null, h('tr', null, td('TỔNG =', { colspan: 4 }), td(so(nt.datTam), { class: 's' }), td(so(nt.datM2, 6), { class: 's' }), td('', { colspan: 2 }), td(so(nt.thucTam), { class: 's' }), td(so(nt.thucM2, 6), { class: 's' }), td(ch(nt.chenhSL), { class: 's' }), td(ch(nt.chenhM2), { class: 's' })))),
         ...chan(a, meta, [['Đại diện bên A (khách hàng)', '(Ký, ghi rõ họ tên)'], ['Đại diện bên B (thi công)', '(Ký, ghi rõ họ tên)']]));
-    }
+    } else if (VE_THEM[a.loai]) VE_THEM[a.loai](trang, a, meta);
     return trang;
   }
+  // Bản in của tab khác (GĐ7: đơn vật tư, phiếu cắt sập) đăng ký vào đây, dùng chung đầu trang / chân trang / hộp in.
+  const VE_THEM = {};
   // In bằng hộp in của trình duyệt (chọn "Lưu dưới dạng PDF" để có file). Chỉ in trang A4, ẩn phần còn lại.
   function inRa(a, meta) {
     const vung = document.getElementById('vung-in') || document.body.appendChild(h('div', { id: 'vung-in' }));
@@ -280,6 +282,6 @@
   }
 
   V3.CTU = { st, tai, sanSang, dc, sua, guiHet, xem, chot, chotMoi, moBan, o, veGiu, trangThai, dsBan, xemTruoc, khung, congTrinh, nghe: fn => NGHE.push(fn), tenO };
-  V3.IN = { ve, inRa, so, tien };
+  V3.IN = { ve, inRa, so, tien, td, dau, chan, them: (loai, fn) => { VE_THEM[loai] = fn; } };
 })();
 </script>

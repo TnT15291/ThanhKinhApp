@@ -517,4 +517,59 @@ table.a4-bang { border-collapse: collapse; width: 100%; } .a4-bang th, .a4-bang 
   body.dang-in .a4 { box-shadow: none; margin: 0; zoom: 1; min-height: 0; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* ---------- GĐ7: Vật tư & cắt sập ---------- */
+.vt-co { display: flex; gap: 10px; align-items: flex-start; border-radius: var(--r); padding: 12px 14px; font-size: 14px; border-left: 3px solid; }
+.vt-co svg.i { flex: none; margin-top: 2px; }
+.vt-co.do { background: var(--red-soft); color: var(--red); border-color: var(--red); }
+.vt-co.xanh { background: var(--ok-soft); color: var(--ok-ink); border-color: var(--ok-ink); }
+details.vt-nhom { border-top: 1px solid var(--line-3); padding-top: 10px; margin-top: 10px; }
+details.vt-nhom > summary { gap: 8px; }
+details.vt-nhom > summary h3 { margin: 0; font-size: 13px; font-weight: 600; }
+details.vt-nhom[open] > summary { margin-bottom: 4px; }
+.vt-muc .dong { display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 240px) 104px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line-3); }
+.vt-muc .dong:first-child { border-top: 0; }
+.vt-muc .dong.cho .ten b { color: var(--amber); }
+.vt-muc .ten b { font-weight: 600; font-size: 14px; } .vt-muc .ten small { display: block; color: var(--text-3); font-size: 12px; }
+.vt-muc select, .vt-muc input.c { width: 100%; min-height: 36px; height: 36px; border: 1px solid var(--line-2); border-radius: 6px; padding: 0 8px; background: var(--surface); font-size: 14px; }
+.vt-muc select:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
+.vt-muc input.c.so { text-align: right; font-family: var(--mono); }
+.vt-muc .tt { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; } .vt-muc .tt small { font-size: 11px; }
+table.ds.vt input.c { width: 74px; text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+table.ds.vt input.c.gia { width: 110px; }
+table.ds.vt input.c.chu { width: 100%; min-width: 120px; text-align: left; font-family: var(--font); }
+table.ds.vt input.c.chu.ngan { min-width: 56px; }
+table.ds.vt td.nho { font-size: 12px; max-width: 260px; }
+table.ds.vt td.nw { white-space: nowrap; }
+table.ds.vt small.khoi { display: block; font-size: 11px; text-align: right; }
+table.ds.vt tr.tay td { background: var(--surface-2); }
+table.ds .doan { display: inline-block; margin: 1px 8px 1px 0; padding: 0 6px; border-radius: 4px; font-size: 12px; white-space: nowrap; }
+table.ds .doan.n { background: #E0EEFA; } table.ds .doan.d { background: #DFF3E4; }
+.a4-chan { margin: 0 0 6px; padding: 4px 6px; border: 1px solid #B91C1C; color: #B91C1C; font-weight: 700; }
+@media (max-width: 899px) {
+  .vt-muc .dong { grid-template-columns: 1fr; gap: 6px; }
+  .vt-muc select, .vt-muc input.c { min-height: 44px; height: 44px; font-size: 16px; }
+  .vt-muc .tt { flex-direction: row; gap: 8px; align-items: center; }
+  /* Sơ đồ cắt: bỏ cột vết cắt, trình tự xuống dòng giữa các đoạn */
+  table.vt-cat .vet { display: none; }
+  table.vt-cat td.trinh-tu { min-width: 150px; }
+  /* Đơn: mỗi dòng thành một thẻ, ô có nhãn */
+  table.ds.vt, table.ds.vt tbody, table.ds.vt tfoot { display: block; }
+  table.ds.vt thead { display: none; }
+  table.ds.vt tbody tr { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--line-3); }
+  table.ds.vt tbody tr.tay { background: var(--surface-2); padding: 12px 8px; }
+  table.ds.vt td { display: block; padding: 0; border: 0; background: none !important; text-align: left; }
+  table.ds.vt td:empty, table.ds.vt td.stt { display: none; }
+  table.ds.vt td.ten, table.ds.vt td.qc, table.ds.vt td.ncc { grid-column: 1 / -1; }
+  table.ds.vt td.ten { padding-right: 44px; font-size: 15px; }
+  table.ds.vt td.qc { max-width: none; margin-top: -4px; }
+  table.ds.vt tbody td:not(.qc)[data-n]::before { content: attr(data-n); display: block; margin-bottom: 2px; font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); }
+  table.ds.vt tr.tay td.qc::before { content: attr(data-n); display: block; margin-bottom: 2px; font: 600 11px var(--mono); text-transform: uppercase; color: var(--text-3); }
+  table.ds.vt td.tien { align-self: end; font-size: 15px; }
+  table.ds.vt input.c, table.ds.vt input.c.gia, table.ds.vt input.c.chu { width: 100%; min-width: 0; min-height: 44px; height: 44px; font-size: 16px; }
+  table.ds.vt small.khoi { text-align: left; }
+  table.ds.vt td.xoa { position: absolute; top: 6px; right: 0; }
+  table.ds.vt tr.tay td.xoa { right: 6px; }
+  table.ds.vt td.xoa .x { width: 44px; height: 44px; }
+  table.ds.vt tfoot tr { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; font-weight: 600; }
+}
 </style>

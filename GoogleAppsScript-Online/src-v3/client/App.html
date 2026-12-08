@@ -90,7 +90,7 @@ const V3 = (function () {
       .withFailureHandler(e => no(Object.assign(Error(String((e && e.message) || e)), { google: true })))
       .api(action, JSON.stringify(payload || {})));
   }
-  const CHI_DOC = new Set(['khoiDong', 'chiTiet', 'docSoDo', 'docChungTu', 'docBanChot', 'docThuChi']);
+  const CHI_DOC = new Set(['khoiDong', 'chiTiet', 'docSoDo', 'docChungTu', 'docBanChot', 'docThuChi', 'docVatTu']);
   async function goi(action, payload) {
     try { return await goi1(action, payload); }
     catch (e) {

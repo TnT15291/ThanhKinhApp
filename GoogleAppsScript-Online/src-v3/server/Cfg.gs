@@ -30,7 +30,8 @@ const V3_BANG = Object.freeze({
   ChiPhi: ['id', 'congTrinh', 'loai', 'ngay', 'soTien', 'nhaCungCap', 'ghiChu', 'tuDong', 'trangThai'],
   // anhChup2: phần sau của ảnh chụp dài (> 45.000 ký tự, khoảng trên 250 tấm). Thêm ở GĐ5; chạy lại menu Cài đặt để có cột này.
   ChungTu: ['id', 'congTrinh', 'loai', 'phienBan', 'dieuChinh', 'anhChup', 'tong', 'pdfId', 'chotLuc', 'chotBoi', 'daGui', 'anhChup2'],
-  VatTu: ['id', 'ketQua', 'xacNhan', 'donVatTu', 'tinhLuc'],
+  // ketQua2: phần sau của bản tóm tắt dài (GĐ7, công trình rất lớn). Chạy lại menu Cài đặt để có cột này.
+  VatTu: ['id', 'ketQua', 'xacNhan', 'donVatTu', 'tinhLuc', 'ketQua2'],
   DanhMuc: ['id', 'loai', 'ma', 'ten', 'thuTu', 'giaMacDinh', 'thuTien', 'an'],
   NguoiDung: ['id', 'email', 'vaiTro', 'tenTho', 'an'],
   NhatKy: ['luc', 'boi', 'bang', 'banGhi', 'hanhDong', 'truoc', 'sau', 'ghiChu'],

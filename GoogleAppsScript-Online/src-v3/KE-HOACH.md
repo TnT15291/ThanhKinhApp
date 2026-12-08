@@ -220,6 +220,19 @@ Checklist 107 YC: nhóm 01, 02, 04, 05, 06, 09 được đáp ứng trực tiế
 8. **Thư viện giao diện:** giữ JavaScript thuần như V2, hay dùng Preact + htm (CDN, không cần build) cho dễ bảo trì?
 9. **Dòng không có ký hiệu tầng** (Đồng HP tấm 50–57, 466×2300 nằm sau nhóm Phủ bì): thuộc nhóm nào? Bộ chuyển sẽ xếp theo vùng hàng của file mẫu, nhưng cần sếp xác nhận một ví dụ.
 
+### 7.1 Đã chốt cho GĐ8 (08/12/2026)
+
+| Việc | Chốt |
+|---|---|
+| Câu 6: nhân viên có quyền Sửa file Dữ liệu | **Có**, vì đăng nhập bằng Gmail thì bắt buộc (mục 3.4). Kèm các biện pháp giảm rủi ro ở 3.4. Vai trò Xem chỉ cần quyền Xem file. Khi quản trị thêm người trong Cài đặt, app tự chia sẻ file Dữ liệu đúng quyền theo vai trò; khi ẩn người thì app tự gỡ quyền |
+| Người dùng, vai trò, Việc của tôi | Một danh sách **Người** trong Cài đặt: tên, Gmail, vai trò (Quản trị / Nhân viên / Thợ / Xem), ẩn. Gmail dùng để đăng nhập; tên là tên điền vào ô Người phụ trách của bước, nên "Việc của tôi" lọc theo tên này. Quản trị mặc định xem Cả đội. Nhân viên mặc định xem Việc của tôi và vẫn chuyển sang Cả đội được. Thợ chỉ thấy việc của mình (như hiện nay). Cột `tenTho` đổi nghĩa thành tên của mọi vai trò |
+| Đội thợ | Chung danh sách Người ở trên, thêm, bớt, ẩn được. Thợ không dùng app thì để trống Gmail, vẫn có tên trong ô chọn Người phụ trách |
+| Danh mục loại kính, đơn giá mặc định, phụ kiện, nhà cung cấp | Có form nhập, thêm, sửa, bớt trong Cài đặt. Có nút lấy từ file cũ (đọc đơn giá ở Báo giá của các file khách V2.3) để điền lần đầu |
+| Thông tin công ty trên bản in | Tên công ty, địa chỉ, điện thoại, mã số thuế, tài khoản ngân hàng (số tài khoản, ngân hàng, chủ tài khoản: in ở báo giá để khách chuyển khoản), người đại diện ký biên bản, logo (không bắt buộc). Ô nào để trống thì bản in bỏ dòng đó |
+| Telegram | Giữ cấu hình của V2 (token, nhóm, nhóm mặc định theo biểu mẫu). Cài đặt V3 đọc lại từ `TH_WEB_TELEGRAM`, quản trị sửa được |
+| Quy trình bước | Thêm, sửa tên, sắp xếp, ẩn bước. Đánh dấu bước thu tiền. Bước chỉ ẩn chứ không xóa, mã bước (`b01`…) không đổi, nên dữ liệu cũ không lệch. Bước mới thêm vào công trình đang làm ở trạng thái Chưa làm |
+| Lịch thi công | Đo: B1–B2. Giao kính: B6. Lắp: B7. Hẹn thu tiền: B9–B11 và các bước được đánh dấu thu tiền. Lọc theo người. Thợ chỉ thấy lịch của mình |
+
 ## 8. Rủi ro và cách giảm
 
 | Rủi ro | Cách giảm |
@@ -250,3 +263,4 @@ Checklist 107 YC: nhóm 01, 02, 04, 05, 06, 09 được đáp ứng trực tiế
 | 4 | Xong mã + thử trên máy (08/12/2026) | Tab Số đo: lưới theo tầng / thẻ trên điện thoại, kiểu lắp + mức trừ, phụ kiện, Cần xem lại, Dọn tấm trống, Dán từ Excel/Zalo, phím tắt; lưu bằng thao tác (gộp, xung đột từng ô, hàng đợi khi mất mạng, Hoàn tác); E2E-01–05, 09 và 60 tấm bằng bàn phím đạt; 218 phép kiểm + 29 bước trình duyệt, Web App @9. Xem [GD4.md](GD4.md) |
 | 5 | Xong phần không chờ d (08/12/2026) | Tab Báo giá, Đặt kính, Nghiệm thu (Biên bản + Bảng kê); bản nháp tự lưu gộp theo ô; chốt vN (ảnh chụp in lại y nguyên), khác biệt sau chốt, cảnh báo trước khi đặt; chốt báo giá → giá trị công trình, chốt đặt kính → chi phí kính nhập; in A4 / Lưu PDF bằng trình duyệt. Đồng HP in đúng từng số; 270 phép kiểm + 36 bước trình duyệt, Web App @12 (cùng GĐ6). **Chưa làm (chờ d):** Mẫu in Sheets, PDF/Excel vào Drive, Telegram. Cần chạy lại menu Cài đặt (cột `anhChup2`). Xem [GD5.md](GD5.md) |
 | 6 | Xong mã + thử trên máy (08/12/2026) | Làm trước GĐ5, đưa lên cùng lần. Phiếu thu gắn bước, chi phí (kính nhập / vật tư / nhân công / khác), sửa/xóa có Hoàn tác, gộp khi sửa khác ô; tab Thu chi + màn Thu chi theo kỳ (công nợ, sổ thu chi, theo tháng, CSV); Thợ không thấy tiền; E2E-07 đủ phần tiền, 10 công trình khớp tính tay, số 0 khác "chưa xác định"; 53 phép kiểm + 18 bước trình duyệt, Web App @12 (cùng GĐ5). Xem [GD6.md](GD6.md) |
+| 7 | Xong mã + thử trên máy (08/12/2026) | `domain/vatTu.js` chép nguyên quy tắc V2, đọc thẳng số đo V3; tab Vật tư: Cần xác nhận, đơn (sửa tồn/SL/giá/NCC, thêm dòng, Hoàn tác), sơ đồ cắt, chốt lần N (so khác biệt), in đơn (không giá) + phiếu cắt; chốt → chi phí vật tư ở Thu chi; Thợ không thấy giá. Đồng HP: **44 cây, 22 keo, V inox 14**, khớp V2 từng đoạn; 70 phép kiểm. Chưa đưa lên Google; cần chạy lại menu Cài đặt (cột `ketQua2`). Xem [GD7.md](GD7.md) |
