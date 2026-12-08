@@ -77,7 +77,7 @@ Kiểm thử máy: `node kiem-thu/run-caidat.js` đạt **119 phép kiểm**, g�
    - bấm **Chia sẻ lại** cho người đã thêm trước GĐ8.
 3. Cài đặt → Telegram: nhập lại nhóm và token của V2. Cài đặt → Công ty: điền MST, số tài khoản, logo.
 4. Cài đặt → Sao lưu: bấm **Bật sao lưu tự động** bằng tài khoản quản trị chính.
-5. `node build.js`, `clasp push`, triển khai phiên bản mới (`phienBan` = "V3 GĐ8").
+5. ~~`node build.js`, `clasp push`, triển khai~~ **Đã làm 08/12/2026:** kéo bản trên mạng về so trước khi đẩy (khớp từng byte với bản GĐ5+6, không ai sửa tay), `clasp push` (kéo lại: 40 file khớp), triển khai Web App **@13** (cùng link, gồm cả GĐ7). Bước 1–4 phải làm ngay sau đó.
 6. Thử trên Google:
    - Gmail thợ chỉ thấy việc được giao;
    - Gửi thử Telegram;

@@ -12,7 +12,7 @@ Mục tiêu (KE-HOACH.md mục 5): đưa bộ tính vật tư và cắt sập c�
 | In | `client/ChungTu.html` (`V3.IN.them`), `ManVatTu.html` | Đơn đặt vật tư gửi nhà cung cấp (**không có giá**, có chỗ ký) và Phiếu cắt sập giao thợ (in A4 bằng trình duyệt như GĐ5). Sập sơn ngoài in kèm dòng "chỉ để tham khảo" (MS-04) |
 | Quyền | | Thợ xem sơ đồ cắt và in phiếu cắt, không thấy giá / thành tiền / tổng tiền (máy chủ bỏ giá trước khi gửi). Xem chỉ đọc. Nhân viên trở lên sửa và chốt |
 
-Chưa đưa lên Google (chưa `clasp push`).
+Đã đưa lên Google cùng GĐ8: Web App **@13** (08/12/2026). Xem GD8.md.
 
 ## Tiêu chí "xong khi" – kết quả trên máy
 
