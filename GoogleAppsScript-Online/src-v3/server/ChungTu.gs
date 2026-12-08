@@ -12,11 +12,14 @@ function v3LoaiCT_(loai) {
   if (V3_LOAI_CHUNG_TU.indexOf(l) < 0) throw Error('Không có loại chứng từ "' + l + '".');
   return l;
 }
-// Thông tin công ty trên bản in: CauHinh "congTy" = {ten, diaChi, dienThoai}.
+// Thông tin công ty trên bản in: CauHinh "congTy" = { ten, diaChi, dienThoai, maSoThue, email, website, soTaiKhoan, nganHang, chuTaiKhoan,
+// nguoiDaiDien, chucVu, logo } (GĐ8, DomCaiDat.TRUONG_CTY). Ô trống trả ''.
 function v3CongTy_(ss) {
-  const v = v3CauHinhDoc_(ss).congTy;
-  try { const o = typeof v === 'string' && v ? JSON.parse(v) : v; if (o && typeof o === 'object') return { ten: o.ten || '', diaChi: o.diaChi || '', dienThoai: o.dienThoai || '' }; } catch (e) { /* dùng trống */ }
-  return { ten: '', diaChi: '', dienThoai: '' };
+  const v = v3CauHinhDoc_(ss).congTy, out = {};
+  let o = null;
+  try { o = typeof v === 'string' && v ? JSON.parse(v) : v; } catch (e) { o = null; }
+  DomCaiDat.TRUONG_CTY.forEach(t => { out[t[0]] = o && typeof o === 'object' && o[t[0]] ? String(o[t[0]]) : ''; });
+  return out;
 }
 const v3MetaBan_ = r => ({ id: r.id, loai: r.loai, phienBan: r.phienBan, tong: r.tong, chotLuc: r.chotLuc, chotBoi: r.chotBoi, daGui: !!r.daGui, pdfId: r.pdfId || '' });
 function v3CTCuaCongTrinh_(ss, id) {

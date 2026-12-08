@@ -1,0 +1,195 @@
+<style>
+/* ---------- GĐ8 · Lịch thi công (ManLich.html) ---------- */
+.lich-dau { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; }
+.lich-dau .act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lich-nav { display: inline-flex; gap: 4px; }
+.lich-nav .btn { min-width: 40px; padding: 0 10px; }
+.lich-td { font-size: 16px; font-weight: 600; min-width: 150px; }
+.lich-nguoi select { min-height: 40px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); color: var(--text); font: 500 14px var(--font); }
+:where(.chip.lc, .lich-o .lp, .lich-viec) { --c: var(--text-3); --cs: var(--surface-3); }
+.n-do { --c: var(--info); --cs: var(--info-soft); } .n-giao { --c: var(--amber-2); --cs: var(--amber-soft); } .n-lap { --c: var(--brand); --cs: var(--brand-soft); }
+.n-thu { --c: var(--ok); --cs: var(--ok-soft); } .n-khac { --c: var(--text-3); --cs: var(--surface-3); }
+.chip.lc i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+.chip.lc[aria-pressed="false"] { color: var(--text-2); }
+.chip.lc[aria-pressed="false"] i { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }
+.lich-khung { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+.lich-ben { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.lich-luoi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--sh-1); overflow: hidden; }
+.lich-thu, .lich-tuan { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.lich-thu span { padding: 8px; font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.lich-thu span.cuoi { color: var(--brand-ink); }
+.lich-o { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 104px; padding: 6px; border: 0; border-right: 1px solid var(--line-3); border-bottom: 1px solid var(--line-3); background: var(--surface); text-align: left; cursor: pointer; font: inherit; color: var(--text); transition: background-color var(--t); }
+.lich-tuan .lich-o:last-child { border-right: 0; }
+.lich-luoi.k-tuan .lich-o { min-height: 260px; }
+.lich-o:hover { background: var(--surface-2); }
+.lich-o.ngoai { background: var(--surface-2); color: var(--text-3); }
+.lich-o.ngoai .lp { opacity: .6; }
+.lich-o.chon { box-shadow: inset 0 0 0 2px var(--brand); }
+.lich-o:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.lich-o .so { display: inline-flex; align-items: center; gap: 4px; font: 600 13px var(--mono); }
+.lich-o.nay .so { color: #fff; background: var(--brand); border-radius: 11px; padding: 1px 7px; align-self: flex-start; }
+.lich-o .gap { width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
+.lich-o ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.lich-o .lp { display: flex; align-items: center; gap: 3px; min-width: 0; font-size: 12px; line-height: 1.35; padding: 1px 5px; border-left: 3px solid var(--c); background: var(--cs); border-radius: 3px; color: var(--text); }
+.lich-o .lp span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lich-o .lp .i { width: 11px; height: 11px; flex: none; }
+.lich-o .lp.xong { opacity: .55; }
+.lich-o .lp.tre:not(.xong) { box-shadow: inset 0 0 0 1px var(--red-line); }
+.lich-o li.them { font-size: 11px; color: var(--text-2); padding-left: 6px; }
+.lich-o .lich-dem { display: none; }
+.lich-ngay h2 small { font-weight: 400; }
+.lich-ds { display: flex; flex-direction: column; gap: 10px; }
+.lich-viec { border-left: 3px solid var(--c); background: var(--surface-2); border-radius: 6px; padding: 10px 12px; min-width: 0; }
+.lich-viec .r1 { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.lich-viec .lnhom { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--c); }
+.lich-viec .ten { color: var(--text); font-weight: 600; text-decoration: none; }
+.lich-viec .ten:hover { color: var(--brand-ink); text-decoration: underline; }
+.lich-viec .ma { font: 500 12px var(--mono); color: var(--text-3); }
+.lich-viec .tb { font-size: 14px; margin-top: 2px; }
+.lich-viec .mb { font-size: 13px; color: var(--text-2); margin-top: 2px; overflow-wrap: anywhere; }
+.lich-viec .act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.lich-chua summary { cursor: pointer; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.lich-chua[open] summary { margin-bottom: 12px; }
+@media (max-width: 1099px) { .lich-khung { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 699px) {
+  .lich-td { min-width: 0; order: -1; width: 100%; }
+  .lich-o { min-height: 54px; padding: 4px; align-items: center; }
+  .lich-o ul { display: none; }
+  .lich-o .lich-dem { display: block; font: 600 10px var(--mono); color: var(--brand-ink); font-style: normal; }
+  .lich-o.nay .so { align-self: center; }
+  .lich-luoi.k-tuan .lich-thu { display: none; }
+  .lich-luoi.k-tuan .lich-tuan { grid-template-columns: minmax(0, 1fr); }
+  .lich-luoi.k-tuan .lich-o { min-height: 0; align-items: stretch; border-right: 0; padding: 8px 10px; }
+  .lich-luoi.k-tuan .lich-o ul { display: flex; }
+  .lich-luoi.k-tuan .lich-o .lich-dem { display: none; }
+  .lich-luoi.k-tuan .lich-o .so::after { content: attr(data-thu); }
+  .lich-viec .act .btn { min-height: 44px; }
+}
+</style>
+<script>
+/**
+ * Màn Lịch thi công (GĐ8, KE-HOACH 4.2 + 7.1): tháng / tuần; việc Đo (B1–B2), Giao kính (B6), Lắp (B7), Thu tiền (B9–B11 + bước thu tiền);
+ * lọc theo người, theo nhóm; Thợ chỉ thấy việc của mình. Chọn một ngày → danh sách việc ngày đó với nút làm ngay (Buoc.html).
+ * Quy tắc nhóm và lưới ngày ở domain/lich.js.
+ */
+(function () {
+  'use strict';
+  const { h, ico, aDi, S, K } = V3;
+  const ls = (k, d) => { try { return localStorage.getItem('v3:lich:' + k) || d; } catch (e) { return d; } };
+  const lsGhi = (k, v) => { try { localStorage.setItem('v3:lich:' + k, v); } catch (e) { /* bỏ qua */ } };
+  const laTho = () => !!V3.toi && V3.toi.vaiTro === 'tho';
+  const THU = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+  const THU_DAI = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
+  const st = {
+    kieu: ls('kieu', 'thang'), moc: '', chon: '',
+    nguoi: ls('nguoi', ''), nhom: (ls('nhom', 'do,giao,lap,thu') || '').split(',').filter(Boolean), xong: ls('xong', '1') === '1'
+  };
+  const tenThang = iso => 'Tháng ' + Number(iso.slice(5, 7)) + '/' + iso.slice(0, 4);
+
+  function pham() {
+    const moc = st.moc || V3.homNay();
+    if (st.kieu === 'tuan') { const t = DomLich.tuan(moc); return { tu: t[0], den: t[6], tuan: [t] }; }
+    const th = DomLich.thang(moc);
+    return { tu: th[0][0], den: th[th.length - 1][6], tuan: th };
+  }
+  function nguoiLoc() { return laTho() ? (V3.toi.tenTho || '\u0000') : st.nguoi; }
+  function tinh() {
+    const hn = V3.homNay(), p = pham();
+    const v = DomTienDo.viec(S.du.congTrinh, S.du.buoc, V3.dsBuoc(), hn);
+    const o = { tu: p.tu, den: p.den, nguoi: nguoiLoc(), nhom: st.nhom, xong: st.xong };
+    const ds = DomLich.suKien(v, V3.dsBuoc(), o);
+    return { hn, p, ds, theoNgay: DomLich.theoNgay(ds), chuaHen: DomLich.chuaHen(v, V3.dsBuoc(), o) };
+  }
+
+  // ---------- Một việc ----------
+  function tenNgan(v) { return (v.tenKhach || v.congTrinh).split(',')[0]; }
+  function pill(v) {
+    return h('li', { class: 'lp n-' + v.nhom + (v.loai === 'xong' ? ' xong' : '') + (v.quaHan || v.khoa === 'su_co' ? ' tre' : ''), title: DomLich.TEN_NHOM[v.nhom] + ' · B' + v.so + ' ' + v.ten + ' · ' + (v.tenKhach || v.congTrinh) + (v.nguoiGoc ? ' · ' + v.nguoiGoc : '') },
+      v.loai === 'xong' ? ico('check') : null, h('span', { text: tenNgan(v) }));
+  }
+  function dong(v, hn) {
+    const b = V3.BUOC.dong(v.congTrinh, v.ma);
+    const tt = v.loai === 'xong' ? h('span', { class: 'tag xanh' }, ico('check'), 'Đã xong')
+      : v.khoa === 'su_co' ? h('span', { class: 'tag do' }, ico('alert'), 'Sự cố')
+      : v.quaHan ? h('span', { class: 'tag do', text: 'Quá hạn' }) : v.loai === 'dang' ? h('span', { class: 'tag', text: v.trangThai }) : null;
+    const act = v.loai !== 'xong' && V3.BUOC.coSua(b) ? h('div', { class: 'act' }, V3.BUOC.nut(v.congTrinh, v.ma, v.khoa, {})) : null;
+    return h('article', { class: 'lich-viec n-' + v.nhom },
+      h('div', { class: 'r1' }, h('span', { class: 'lnhom', text: DomLich.TEN_NHOM[v.nhom] }), aDi({ man: 'ct', ct: v.congTrinh, tab: 'tong-quan' }, { class: 'ten', text: v.tenKhach || v.congTrinh }), h('span', { class: 'ma', text: v.congTrinh }), tt),
+      h('div', { class: 'tb', text: 'B' + v.so + ' · ' + v.ten }),
+      h('div', { class: 'mb', text: [v.nguoiGoc || 'chưa giao người', v.ghiChu ? v.ghiChu.split('\n').pop() : ''].filter(Boolean).join(' · ') }),
+      act);
+  }
+
+  // ---------- Vẽ ----------
+  function ve(el) {
+    if (!S.du) {
+      el.replaceChildren(S.loiTai ? h('div', { class: 'loi' }, 'Chưa tải được dữ liệu: ' + S.loiTai + ' ', h('button', { type: 'button', class: 'btn nho', onclick: () => V3.taiDuLieu() }, 'Thử lại'))
+        : h('div', { class: 'skel', style: 'height:420px' }));
+      return;
+    }
+    const { hn, p, ds, theoNgay, chuaHen } = tinh();
+    const moc = st.moc || hn;
+    if (!st.chon || st.chon < p.tu || st.chon > p.den) st.chon = hn >= p.tu && hn <= p.den ? hn : (st.kieu === 'thang' ? moc.slice(0, 8) + '01' : p.tu);
+    const lai = () => ve(el);
+    const doi = n => { st.moc = st.kieu === 'tuan' ? K.isoCong(moc, 7 * n) : DomLich.congThang(moc, n); st.chon = ''; lai(); };
+
+    const tieuDe = st.kieu === 'tuan' ? 'Tuần ' + K.ngayVN(p.tu).slice(0, 5) + ' – ' + K.ngayVN(p.den) : tenThang(moc);
+    const seg = (k, t) => h('button', { type: 'button', 'aria-pressed': st.kieu === k ? 'true' : 'false', onclick: () => { st.kieu = k; lsGhi('kieu', k); st.moc = st.chon || moc; lai(); } }, t);
+    const dsNguoi = V3.danhMuc('tho').map(t => t.ten);
+    if (st.nguoi && st.nguoi !== V3.toi.tenTho && dsNguoi.indexOf(st.nguoi) < 0) st.nguoi = ''; // người đã ngừng dùng
+    const chonNguoi = laTho() ? h('span', { class: 'tag', text: 'Việc của ' + (V3.toi.tenTho || 'bạn') })
+      : h('label', { class: 'lich-nguoi' }, h('span', { class: 'sr', text: 'Người' }),
+        h('select', { 'aria-label': 'Lọc theo người', onchange: e => { st.nguoi = e.target.value; lsGhi('nguoi', st.nguoi); lai(); } },
+          h('option', { value: '', text: 'Mọi người' }),
+          V3.toi.tenTho ? h('option', { value: V3.toi.tenTho, text: 'Của tôi (' + V3.toi.tenTho + ')', selected: st.nguoi === V3.toi.tenTho }) : null,
+          dsNguoi.filter(t => t !== V3.toi.tenTho).map(t => h('option', { value: t, text: t, selected: st.nguoi === t }))));
+    const dau = h('div', { class: 'lich-dau' },
+      h('div', null, h('h1', { class: 'tieude', text: 'Lịch thi công' }), h('div', { class: 'muted', style: 'font-size:13px;margin-top:4px', text: ds.length + ' việc trong ' + (st.kieu === 'tuan' ? 'tuần' : 'tháng') + (nguoiLoc() && !laTho() ? ' · ' + nguoiLoc() : '') })),
+      h('div', { class: 'act' },
+        h('div', { class: 'lich-nav' },
+          h('button', { type: 'button', class: 'btn', 'aria-label': st.kieu === 'tuan' ? 'Tuần trước' : 'Tháng trước', onclick: () => doi(-1) }, ico('back')),
+          h('button', { type: 'button', class: 'btn', onclick: () => { st.moc = ''; st.chon = hn; lai(); } }, 'Hôm nay'),
+          h('button', { type: 'button', class: 'btn', 'aria-label': st.kieu === 'tuan' ? 'Tuần sau' : 'Tháng sau', onclick: () => doi(1) }, ico('right'))),
+        h('b', { class: 'lich-td', text: tieuDe }),
+        h('div', { class: 'seg', role: 'group', 'aria-label': 'Kiểu xem' }, seg('thang', 'Tháng'), seg('tuan', 'Tuần')),
+        chonNguoi));
+
+    const chip = (k, t) => h('button', { type: 'button', class: 'chip lc n-' + k, 'aria-pressed': st.nhom.indexOf(k) >= 0 ? 'true' : 'false',
+      onclick: () => { st.nhom = st.nhom.indexOf(k) >= 0 ? st.nhom.filter(x => x !== k) : st.nhom.concat([k]); lsGhi('nhom', st.nhom.join(',')); lai(); } }, h('i', { 'aria-hidden': 'true' }), t);
+    const loc = h('div', { class: 'chips', role: 'group', 'aria-label': 'Nhóm việc' }, DomLich.NHOM.map(n => chip(n[0], n[1])),
+      h('label', { class: 'chip chon' }, h('input', { type: 'checkbox', checked: st.xong, onchange: e => { st.xong = e.target.checked; lsGhi('xong', st.xong ? '1' : '0'); lai(); } }), 'Hiện việc đã xong'));
+
+    // Lưới
+    const ngayO = iso => {
+      const vs = theoNgay[iso] || [], ngoai = st.kieu === 'thang' && iso.slice(0, 7) !== moc.slice(0, 7);
+      const cls = 'lich-o' + (iso === hn ? ' nay' : '') + (iso === st.chon ? ' chon' : '') + (ngoai ? ' ngoai' : '') + (vs.length ? ' co' : '');
+      const gap = vs.filter(v => v.loai !== 'xong' && (v.quaHan || v.khoa === 'su_co')).length;
+      return h('button', { type: 'button', class: cls, 'aria-pressed': iso === st.chon ? 'true' : 'false', 'aria-label': THU_DAI[DomLich.thuCua(iso)] + ' ' + K.ngayVN(iso) + ', ' + vs.length + ' việc', onclick: () => { st.chon = iso; lai(); const x = document.getElementById('lich-ngay'); if (x && window.innerWidth < 900) x.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+        h('span', { class: 'so', 'data-thu': ' · ' + THU_DAI[DomLich.thuCua(iso)] }, String(Number(iso.slice(8))), gap ? h('i', { class: 'gap', title: gap + ' việc quá hạn / sự cố' }) : null),
+        vs.length ? h('ul', null, vs.slice(0, st.kieu === 'tuan' ? 8 : 3).map(pill), vs.length > (st.kieu === 'tuan' ? 8 : 3) ? h('li', { class: 'them', text: '+' + (vs.length - (st.kieu === 'tuan' ? 8 : 3)) + ' việc' }) : null) : null,
+        vs.length ? h('em', { class: 'lich-dem', text: vs.length + ' việc' }) : null);
+    };
+    const luoi = h('div', { class: 'lich-luoi k-' + st.kieu, role: 'grid', 'aria-label': tieuDe },
+      h('div', { class: 'lich-thu', role: 'row' }, THU.map((t, i) => h('span', { role: 'columnheader', class: i >= 5 ? 'cuoi' : '', text: t }))),
+      p.tuan.map(t => h('div', { class: 'lich-tuan', role: 'row' }, t.map(ngayO))));
+
+    // Ngày đang chọn
+    const vs = theoNgay[st.chon] || [];
+    const chonTd = THU_DAI[DomLich.thuCua(st.chon)] + ', ' + K.ngayVN(st.chon) + (st.chon === hn ? ' (hôm nay)' : '');
+    const ngay = h('section', { class: 'card lich-ngay', id: 'lich-ngay' },
+      h('h2', null, chonTd, h('small', { class: 'muted', text: ' · ' + vs.length + ' việc' })),
+      vs.length ? h('div', { class: 'lich-ds' }, vs.map(v => dong(v, hn))) : h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Không có việc nào trong các nhóm đang chọn.' }));
+    const chua = chuaHen.length ? h('details', { class: 'card lich-chua' },
+      h('summary', null, h('b', { text: 'Chưa hẹn ngày' }), h('span', { class: 'tag vang', text: chuaHen.length + ' việc' }), h('small', { class: 'muted', text: ' · bước đang làm của các nhóm đang chọn mà chưa có ngày' })),
+      h('div', { class: 'lich-ds' }, chuaHen.slice(0, 40).map(v => dong(v, hn)))) : null;
+
+    el.replaceChildren(...[dau, loc, h('div', { class: 'lich-khung' }, luoi, h('div', { class: 'lich-ben' }, ngay, chua))].filter(Boolean));
+  }
+
+  V3.MAN['lich'] = {
+    tieuDe: () => 'Lịch thi công',
+    ve(el) { ve(el); },
+    capNhat(el) { ve(el); }
+  };
+})();
+</script>

@@ -6,6 +6,8 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('THÀNH KÍNH V3')
     .addItem('1. Cài đặt / kiểm tra cấu trúc', 'lenhCaiDatV3')
     .addItem('2. Tạo dữ liệu thử 2.000 dòng (cho phép thử đọc nhanh)', 'lenhTaoDuLieuThu')
+    .addItem('3. Sao lưu ngay', 'lenhSaoLuuNgay')
+    .addItem('4. Bật sao lưu tự động 23:00 (bằng tài khoản này)', 'lenhBatSaoLuu')
     .addSeparator()
     .addItem('Mở app V3', 'lenhMoApp')
     .addItem('Mở trang Kiểm tra nền tảng', 'lenhMoTrangKiemTra')
@@ -14,6 +16,8 @@ function onOpen() {
 
 function lenhCaiDatV3() { v3Menu_('Cài đặt V3', () => caiDatV3Core_(v3Ss_()).join('\n')); }
 function lenhTaoDuLieuThu() { v3Menu_('Tạo dữ liệu thử', () => taoDuLieuThuCore_(v3Ss_())); }
+function lenhSaoLuuNgay() { v3Menu_('Sao lưu ngay', () => { const r = v3SaoLuuCore_(v3Ss_(), 'bấm tay'); return 'Đã sao lưu: "' + r.ten + '". Đang giữ ' + r.giu + ' bản, vừa bỏ ' + r.daXoa + ' bản cũ.'; }); }
+function lenhBatSaoLuu() { v3Menu_('Sao lưu tự động', () => { v3DatSaoLuuTuDong_({ bat: true }); return 'Đã bật: mỗi ngày khoảng 23:00 chép file Dữ liệu vào thư mục "' + V3.tenThuMucSaoLuu + '" (giữ 30 bản ngày + 12 bản tháng). Tắt ở Cài đặt → Sao lưu.'; }); }
 function lenhMoApp() { v3MoLink_('', 'Thành Kính V3'); }
 function lenhMoTrangKiemTra() { v3MoLink_('?trang=kiem-tra', 'Trang Kiểm tra nền tảng V3'); }
 function v3MoLink_(duoi, tieuDe) {
@@ -84,6 +88,7 @@ function caiDatV3Core_(ss) {
     // 4. Danh mục và người dùng mặc định (chỉ khi bảng còn trống)
     log.push(v3GieoDanhMuc_(ss));
     log.push(v3GieoQuanTri_(ss, email));
+    log.push(v3ChuyenThoSangNguoi_(ss));
 
     // 5. Mẫu in
     log.push(v3DamBaoMauIn_(ss, v3, ch.mauInId));
@@ -138,6 +143,23 @@ function v3GieoDanhMuc_(ss) {
   V3_THO.forEach((t, i) => them('tho', 'tho' + (i + 1), t, i + 1));
   sh.getRange(2, 1, dong.length, cot.length).setValues(dong);
   return 'Danh mục: thêm 11 bước, 6 trạng thái, ' + V3_THO.length + ' thợ.';
+}
+
+/**
+ * GĐ8: đội thợ chuyển từ DanhMuc loai "tho" sang Cài đặt → Người (bảng NguoiDung, vai trò Thợ, chưa có Gmail).
+ * Tên đã có trong NguoiDung thì thôi. Dòng DanhMuc cũ được ẩn (giữ lại, không xóa). Chạy lại không tạo trùng.
+ */
+function v3ChuyenThoSangNguoi_(ss) {
+  const tho = dbDocBang_(ss, 'DanhMuc').filter(r => r.loai === 'tho' && !r.an && String(r.ten || '').trim());
+  if (!tho.length) return 'Đội thợ: không có thợ cũ cần chuyển.';
+  const co = dbDocBang_(ss, 'NguoiDung'), daCo = new Set(co.map(r => DomChung.fold(r.tenTho)).filter(Boolean));
+  let them = 0;
+  tho.forEach((t, i) => {
+    const f = DomChung.fold(t.ten);
+    if (!daCo.has(f)) { dbThemK_(ss, 'NguoiDung', { id: 'ND-tho' + String(i + 1).padStart(2, '0') + '-' + f.replace(/[^a-z0-9]/g, '').slice(0, 12), vaiTro: 'tho', tenTho: String(t.ten).trim(), thuTu: co.length + them + 1 }, 'chuyển thợ sang Người dùng'); daCo.add(f); them++; }
+    dbGhiK_(ss, 'DanhMuc', t.id, { an: true }, {}, 'đã chuyển sang Người dùng');
+  });
+  return 'Đội thợ: chuyển ' + them + ' thợ sang Cài đặt → Người' + (tho.length > them ? ' (' + (tho.length - them) + ' tên đã có)' : '') + '.';
 }
 
 function v3GieoQuanTri_(ss, email) {

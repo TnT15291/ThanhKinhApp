@@ -52,7 +52,7 @@ function v3GhiBuoc_(p, nd) {
 
     // Tính lại bước hiện tại + sự cố của công trình.
     const ds = tatCa.filter(b => b.id !== id).concat([moi]);
-    const td = DomTienDo.tomTat(dsBuoc, ds);
+    const td = DomTienDo.tomTat(dsBuoc, ds, ct);
     let ctMoi = null;
     if (Number(ct.buocHienTai) !== td.hienTai || !!ct.suCo !== td.suCo) {
       ctMoi = dbSach_(dbGhiK_(ss, 'CongTrinh', ctId, { buocHienTai: td.hienTai, suCo: td.suCo }, {}, 'tính lại tiến độ').banGhi);

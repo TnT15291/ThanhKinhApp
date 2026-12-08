@@ -10,7 +10,9 @@
   const LS = 'v3:hnPhamVi';
   const coTen = !!(V3.toi && V3.toi.tenTho);
   const docLS = () => { try { return localStorage.getItem(LS) || ''; } catch (e) { return ''; } };
-  const st = { phamVi: coTen ? (docLS() || 'toi') : 'doi', vuaXong: [] };
+  // GĐ8 (KE-HOACH 7.1): Quản trị mặc định Cả đội, Nhân viên mặc định Việc của tôi (đổi được, nhớ trên máy); Thợ chỉ Việc của tôi.
+  const laTho = !!V3.toi && V3.toi.vaiTro === 'tho';
+  const st = { phamVi: laTho ? 'toi' : coTen ? (docLS() || (V3.coQuyen('quan_tri') ? 'doi' : 'toi')) : 'doi', vuaXong: [] };
   const NHOM = [['suCo', 'Sự cố'], ['quaHan', 'Quá hạn'], ['homNay', 'Hôm nay'], ['bayNgay', '7 ngày tới'], ['dangLam', 'Đang làm khác']];
   const THU_NGAN = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
   const thuCua = iso => new Date(iso + 'T00:00:00Z').getUTCDay();
@@ -112,8 +114,8 @@
       h('div', null,
         h('div', { class: 'ngayhn', text: V3.TEN_THU[thuCua(hn)] + ', ' + K.ngayVN(hn) }),
         h('h1', { class: 'tieude', text: 'Chào ' + ten + ', ' + (gap ? 'hôm nay có ' + gap + ' việc cần lo' : 'hôm nay chưa có việc gấp') })),
-      h('div', { class: 'seg', role: 'group', 'aria-label': 'Phạm vi' }, seg('toi', 'Việc của tôi'), seg('doi', 'Cả đội')));
-    const nhacTen = !coTen ? h('p', { class: 'muted', style: 'margin:-6px 0 0;font-size:13px', text: 'Tài khoản chưa gắn tên thợ nên đang hiện việc cả đội. Nhờ quản trị điền cột tenTho trong bảng Người dùng.' }) : null;
+      laTho ? null : h('div', { class: 'seg', role: 'group', 'aria-label': 'Phạm vi' }, seg('toi', 'Việc của tôi'), seg('doi', 'Cả đội')));
+    const nhacTen = !coTen ? h('p', { class: 'muted', style: 'margin:-6px 0 0;font-size:13px', text: laTho ? 'Tài khoản chưa có tên nên chưa thấy việc nào. Nhờ quản trị điền tên ở Cài đặt → Người dùng.' : 'Tài khoản chưa có tên nên đang hiện việc cả đội. Nhờ quản trị điền tên ở Cài đặt → Người dùng.' }) : null;
 
     const o = (k, t, cls) => h('button', { type: 'button', class: 'o ' + (g[k].length ? cls : ''), onclick: () => { const s = document.getElementById('hn-' + k); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
       h('b', { text: String(g[k].length) }), h('span', { text: t }));
@@ -130,7 +132,7 @@
     const ds = tong ? h('div', { class: 'hn-ds' }, nhom)
       : h('div', { class: 'card trong' }, h('h2', { text: 'Không có việc nào cần làm' }),
         h('p', { text: 'Không có bước nào quá hạn, sự cố, hôm nay hay trong 7 ngày tới' + (st.phamVi === 'toi' ? ' giao cho ' + ten : '') + '.' }),
-        st.phamVi === 'toi' ? h('button', { type: 'button', class: 'btn', onclick: () => { st.phamVi = 'doi'; ve(el); } }, 'Xem việc cả đội') : aDi({ man: 'cong-trinh' }, { class: 'btn' }, 'Xem các công trình'));
+        st.phamVi === 'toi' && !laTho ? h('button', { type: 'button', class: 'btn', onclick: () => { st.phamVi = 'doi'; ve(el); } }, 'Xem việc cả đội') : aDi({ man: 'cong-trinh' }, { class: 'btn' }, 'Xem các công trình'));
 
     el.replaceChildren(...[dau, nhacTen, oDem,
       h('div', { class: 'hn-luoi' }, ds, h('aside', { class: 'hn-ben' }, tuan(v, g, hn), V3.coQuyen('nhan_vien') ? canThu(v, hn) : null))].filter(Boolean));

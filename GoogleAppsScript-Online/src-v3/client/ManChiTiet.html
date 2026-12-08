@@ -7,7 +7,7 @@
   'use strict';
   const { h, ico, aDi, S, K } = V3;
   const TAB = [['tong-quan', 'Tổng quan'], ['so-do', 'Số đo'], ['bao-gia', 'Báo giá'], ['dat-kinh', 'Đặt kính'], ['vat-tu', 'Vật tư'],
-    ['nghiem-thu', 'Nghiệm thu'], ['thu-chi', 'Thu chi'], ['ho-so', 'Hồ sơ & lịch sử', 'GĐ8']];
+    ['nghiem-thu', 'Nghiệm thu'], ['thu-chi', 'Thu chi'], ['ho-so', 'Hồ sơ & lịch sử']];
   // Bản chi tiết mới nhất lấy từ máy chủ (khác bản danh sách: có version mới nhất để sửa).
   const ct = { id: '', du: null, dangTai: false, loi: '', khongThay: false };
   let root = null;
@@ -30,7 +30,7 @@
     ct.dangTai = true; ct.loi = '';
     V3.goi('chiTiet', { id }).then(r => {
       if (ct.id !== id) return;
-      if (r.khongThay) { ct.khongThay = true; ct.daXoa = r.daXoa; ct.du = null; }
+      if (r.khongThay) { ct.khongThay = true; ct.daXoa = r.daXoa; ct.khongGiao = !!r.khongGiao; ct.du = null; }
       else { ct.du = r; ct.khongThay = false; V3.apCongTrinh(r.congTrinh); V3.apBuoc(r.buoc); }
     }).catch(e => { if (ct.id === id) ct.loi = e.message; })
       .finally(() => { if (ct.id !== id) return; ct.dangTai = false; if (root && V3.R.man === 'ct') ve(); });
@@ -41,8 +41,10 @@
     if (!du) {
       root.replaceChildren(
         h('div', { class: 'crumb' }, aDi({ man: 'cong-trinh' }, { text: 'Công trình' }), ' / ' + ct.id),
-        ct.khongThay ? h('div', { class: 'card trong' }, h('h2', { text: ct.daXoa ? 'Công trình ' + ct.id + ' đã bị xóa' : 'Không thấy công trình ' + ct.id }),
-          h('p', { text: ct.daXoa ? 'Quản trị có thể khôi phục trong Hồ sơ & lịch sử (GĐ8).' : 'Link có thể sai mã, hoặc công trình chưa được tạo.' }), aDi({ man: 'cong-trinh' }, { class: 'btn' }, 'Về danh sách'))
+        ct.khongThay ? h('div', { class: 'card trong' }, h('h2', { text: ct.daXoa ? 'Công trình ' + ct.id + ' đã bị xóa' : ct.khongGiao ? 'Công trình ' + ct.id + ' chưa giao việc cho bạn' : 'Không thấy công trình ' + ct.id }),
+          h('p', { text: ct.daXoa ? 'Dữ liệu vẫn còn nguyên. ' + (V3.coQuyen('nhan_vien') ? 'Khôi phục để công trình hiện lại trong danh sách.' : 'Nhờ nhân viên hoặc quản trị khôi phục.') : ct.khongGiao ? 'Thợ chỉ xem được công trình có bước mình phụ trách. Nhờ nhân viên giao việc nếu cần.' : 'Link có thể sai mã, hoặc công trình chưa được tạo.' }),
+          h('div', { class: 'hang', style: 'justify-content:flex-start' }, ct.daXoa && V3.coQuyen('nhan_vien') ? h('button', { type: 'button', class: 'btn pri', onclick: khoiPhucXoa }, ico('refresh'), 'Khôi phục công trình') : null,
+            aDi({ man: 'cong-trinh' }, { class: 'btn' }, 'Về danh sách')))
           : ct.loi ? h('div', { class: 'loi' }, 'Chưa tải được công trình: ' + ct.loi + ' ', h('button', { type: 'button', class: 'btn nho', onclick: () => { tai(); ve(); } }, 'Thử lại'))
             : h('div', { class: 'skel', style: 'height:300px' }));
       return;
@@ -50,7 +52,7 @@
     const c = du.congTrinh, dsB = V3.dsBuoc();
     const tab = V3.TAB[V3.R.tab] ? V3.R.tab : 'tong-quan';
     const dongCT = DomCongTrinh.dong(c, { dsBuoc: dsB, buocTheoCT: new Map([[c.id, du.buoc]]), thanhToan: du.thanhToan, homNay: V3.homNay() });
-    const td = DomTienDo.tomTat(dsB, du.buoc), tien = DomCongNo.tinh(c, du.thanhToan, []);
+    const td = DomTienDo.tomTat(dsB, du.buoc, c), tien = DomCongNo.tinh(c, du.thanhToan, []);
     const sua = V3.coQuyen('nhan_vien');
     const meta = [c.diaChi, c.loaiKinh, c.loaiSap, c.luuY ? 'Lưu ý: ' + c.luuY.split('\n')[0] : ''].filter(Boolean);
 
@@ -205,6 +207,18 @@
   }
 
   // ---------- Xóa (xóa mềm, có Hoàn tác) ----------
+  // Mở link của công trình đã xóa: khôi phục ngay tại đây (sau khi hết 8 giây Hoàn tác).
+  async function khoiPhucXoa() {
+    const id = ct.id;
+    if (!(await V3.xacNhan('Khôi phục công trình?', 'Công trình ' + id + ' hiện lại trong danh sách, với đủ số đo, chứng từ, tiền đã ghi.', 'Khôi phục'))) return;
+    try {
+      const k = await V3.goi('khoiPhucCongTrinh', { id });
+      V3.apCongTrinh(k.banGhi);
+      ct.khongThay = false; ct.daXoa = false;
+      tai();
+      V3.bao('Đã khôi phục ' + id + '.');
+    } catch (e) { V3.bao('Chưa khôi phục được: ' + e.message, { loi: true }); }
+  }
   async function xoa(c) {
     if (!(await V3.xacNhan('Xóa công trình?', 'Xóa ' + c.id + ' – ' + (c.tenKhach || '') + ' khỏi danh sách. Dữ liệu vẫn được giữ và khôi phục được.', 'Xóa', true))) return;
     try {

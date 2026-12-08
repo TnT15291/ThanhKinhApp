@@ -4,7 +4,7 @@
  * thêm cột mới vào cuối mảng là an toàn; KHÔNG đổi tên hay xóa cột đã có dữ liệu.
  */
 const V3 = Object.freeze({
-  phienBan: 'V3 GĐ5+6',
+  phienBan: 'V3 GĐ8',
   tenFileDuLieu: 'Thành Kính – Dữ liệu V3 (TEST)',
   tenFileMauIn: 'Thành Kính – Mẫu in V3 (TEST)',
   // Thư mục "Thành Kính V3 (TEST)" trong thư mục TEST. Bản thật sẽ có thư mục riêng (GĐ10).
@@ -32,12 +32,16 @@ const V3_BANG = Object.freeze({
   ChungTu: ['id', 'congTrinh', 'loai', 'phienBan', 'dieuChinh', 'anhChup', 'tong', 'pdfId', 'chotLuc', 'chotBoi', 'daGui', 'anhChup2'],
   // ketQua2: phần sau của bản tóm tắt dài (GĐ7, công trình rất lớn). Chạy lại menu Cài đặt để có cột này.
   VatTu: ['id', 'ketQua', 'xacNhan', 'donVatTu', 'tinhLuc', 'ketQua2'],
-  DanhMuc: ['id', 'loai', 'ma', 'ten', 'thuTu', 'giaMacDinh', 'thuTien', 'an'],
-  NguoiDung: ['id', 'email', 'vaiTro', 'tenTho', 'an'],
+  // GĐ8: lich = nhóm trên Lịch thi công (bước); apDungTu = bước mới chỉ áp cho công trình tạo từ ngày này; donVi của phụ kiện.
+  DanhMuc: ['id', 'loai', 'ma', 'ten', 'thuTu', 'giaMacDinh', 'thuTien', 'an', 'lich', 'apDungTu', 'donVi'],
+  // tenTho = TÊN của người (mọi vai trò, không riêng thợ; giữ tên cột cũ). id = Gmail, hoặc ND-… với thợ không có Gmail (GĐ8).
+  NguoiDung: ['id', 'email', 'vaiTro', 'tenTho', 'an', 'sdt', 'thuTu', 'chiaSe'],
   NhatKy: ['luc', 'boi', 'bang', 'banGhi', 'hanhDong', 'truoc', 'sau', 'ghiChu'],
-  CauHinh: ['khoa', 'giaTri', 'ghiChu']
+  CauHinh: ['khoa', 'giaTri', 'ghiChu'],
+  // GĐ8 · Hồ sơ & lịch sử: bản chụp nội dung một bản ghi (HoSo.gs). d1…d4 = JSON chia 4 ô. Không có cột meta.
+  PhienBan: ['id', 'congTrinh', 'bang', 'banGhi', 'banVersion', 'luc', 'boi', 'lyDo', 'chupLuc', 'chupBoi', 'tomTat', 'd1', 'd2', 'd3', 'd4']
 });
-const V3_KHONG_META = ['NhatKy', 'CauHinh'];
+const V3_KHONG_META = ['NhatKy', 'CauHinh', 'PhienBan'];
 
 function v3Cot_(ten) {
   const cot = V3_BANG[ten];

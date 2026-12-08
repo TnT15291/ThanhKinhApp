@@ -12,10 +12,11 @@ function v3TruMacDinh_(ss) {
   return { rong: DomSoDo.TRU_MAC_DINH.rong, cao: DomSoDo.TRU_MAC_DINH.cao };
 }
 
-function v3DocSoDo_(p) {
+function v3DocSoDo_(p, nd) {
   const ss = v3Ss_(), id = String(p.id || '');
   const ct = dbTim_(ss, 'CongTrinh', id);
   if (!ct || ct.trangThai === 'da_xoa') return { khongThay: true, id };
+  v3ChanThoNgoai_(ss, nd, id); // GĐ8: thợ chỉ xem số đo công trình được giao
   const r = dbTim_(ss, 'SoDo', id);
   return { id, soDo: DomSoDo.chuan(r ? r.json : null), version: r ? r.version : 0, capNhatLuc: r ? r.capNhatLuc : '', capNhatBoi: r ? r.capNhatBoi : '', truMacDinh: v3TruMacDinh_(ss) };
 }

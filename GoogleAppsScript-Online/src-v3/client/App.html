@@ -90,7 +90,7 @@ const V3 = (function () {
       .withFailureHandler(e => no(Object.assign(Error(String((e && e.message) || e)), { google: true })))
       .api(action, JSON.stringify(payload || {})));
   }
-  const CHI_DOC = new Set(['khoiDong', 'chiTiet', 'docSoDo', 'docChungTu', 'docBanChot', 'docThuChi', 'docVatTu']);
+  const CHI_DOC = new Set(['khoiDong', 'chiTiet', 'docSoDo', 'docChungTu', 'docBanChot', 'docThuChi', 'docVatTu', 'docHoSo', 'docPhienBan', 'docCaiDat']);
   async function goi(action, payload) {
     try { return await goi1(action, payload); }
     catch (e) {
@@ -151,7 +151,7 @@ const V3 = (function () {
   // ---------- Đường dẫn ----------
   // Màn đầu là Hôm nay ("mở vào việc", KE-HOACH mục 4.1). ?man=cong-trinh | tao-moi, ?ct=…&tab=…
   let R = { man: 'hom-nay' };
-  const MAN_THAM_SO = ['cong-trinh', 'tao-moi', 'thu-chi'];
+  const MAN_THAM_SO = ['cong-trinh', 'tao-moi', 'thu-chi', 'lich', 'cai-dat'];
   function tuThamSo(q) {
     q = q || {};
     if (q.ct) return { man: 'ct', ct: String(q.ct), tab: q.tab || 'tong-quan' };
@@ -180,7 +180,9 @@ const V3 = (function () {
   // ---------- Khung ----------
   const MAN = {};
   const TAB = { 'tong-quan': {} }; // tab của trang công trình: { mo(el, {id, congTrinh}) } (ManSoDo…)
-  const NAV = [['hom-nay', 'Hôm nay', 'sun'], ['cong-trinh', 'Công trình', 'home'], ['lich', 'Lịch thi công', 'cal', 'GĐ8'], ['thu-chi', 'Thu chi', 'money'], ['cai-dat', 'Cài đặt', 'gear', 'GĐ8']];
+  const NAV = [['hom-nay', 'Hôm nay', 'sun'], ['cong-trinh', 'Công trình', 'home'], ['lich', 'Lịch thi công', 'cal'], ['thu-chi', 'Thu chi', 'money'], ['cai-dat', 'Cài đặt', 'gear']];
+  // Thợ không có Thu chi; Cài đặt chỉ Quản trị (GĐ8).
+  const navCo = id => !(id === 'thu-chi' && toi.vaiTro === 'tho') && !(id === 'cai-dat' && !coQuyen('quan_tri'));
   const E = {};
   const manNav = () => (R.man === 'ct' || R.man === 'tao-moi' ? 'cong-trinh' : R.man);
 
@@ -195,7 +197,7 @@ const V3 = (function () {
     root.replaceChildren(h('div', { class: 'app' },
       h('aside', { class: 'rail' },
         aDi({ man: 'hom-nay' }, { class: 'brand' }, logo(), h('div', null, h('b', { text: 'Thành Kính' }), h('span', { text: 'Kính cầu thang · V3' }))),
-        h('nav', { class: 'nav', 'aria-label': 'Điều hướng chính' }, NAV.filter(n => n[0] !== 'thu-chi' || toi.vaiTro !== 'tho').map(navItem)),
+        h('nav', { class: 'nav', 'aria-label': 'Điều hướng chính' }, NAV.filter(n => navCo(n[0])).map(navItem)),
         h('div', { class: 'me' }, h('div', { class: 'av', text: (ten[0] || '?').toUpperCase() }),
           h('div', { style: 'min-width:0' }, ten, h('small', { text: (toi ? toi.tenVaiTro : '') + ' · ' + (B.email || '') })))),
       h('main', { class: 'main' },
@@ -204,13 +206,14 @@ const V3 = (function () {
         h('div', { class: 'topbar' },
           h('button', { type: 'button', class: 'search', onclick: moTim, 'aria-label': 'Tìm công trình (Ctrl K)' }, ico('search'), h('span', { text: 'Tìm công trình, khách, số điện thoại…' }), h('kbd', { text: 'Ctrl K' })),
           E.sync,
+          window.GIAO_DIEN ? GIAO_DIEN.nut() : null,
           coQuyen('nhan_vien') ? aDi({ man: 'tao-moi' }, { class: 'btn pri lon' }, ico('plus'), 'Tạo mới') : null),
         E.noiDung),
       h('nav', { class: 'bottom', 'aria-label': 'Điều hướng' },
         aDi({ man: 'hom-nay' }, { 'data-nav': 'hom-nay', class: 'hn' }, ico('sun'), 'Hôm nay', E.demM = h('b', { class: 'dem', hidden: true })),
         aDi({ man: 'cong-trinh' }, { 'data-nav': 'cong-trinh' }, ico('home'), 'Công trình'),
         coQuyen('nhan_vien') ? aDi({ man: 'tao-moi' }, { 'aria-label': 'Tạo công trình mới' }, h('span', { class: 'plus' }, ico('plus'))) : h('span'),
-        h('span', { 'aria-disabled': 'true', title: 'Làm ở GĐ8' }, ico('cal'), 'Lịch'),
+        aDi({ man: 'lich' }, { 'data-nav': 'lich' }, ico('cal'), 'Lịch'),
         h('button', { type: 'button', onclick: moThem }, ico('more'), 'Thêm'))));
     veSync();
   }
@@ -244,9 +247,10 @@ const V3 = (function () {
       h('div', { class: 'me', style: 'background:var(--rail)' }, h('div', { class: 'av', text: ((toi && toi.tenTho) || B.email || '?')[0].toUpperCase() }),
         h('div', null, (toi && toi.tenTho) || B.email, h('small', { text: (toi ? toi.tenVaiTro : '') + ' · ' + (B.email || '') }))),
       toi.vaiTro !== 'tho' ? aDi({ man: 'thu-chi' }, { class: 'btn', onclick: () => d.dong() }, ico('money'), 'Thu chi') : null,
-      h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:13px', text: 'Lịch thi công và Cài đặt (GĐ8) sẽ có ở các giai đoạn sau.' }),
+      coQuyen('quan_tri') ? aDi({ man: 'cai-dat' }, { class: 'btn', onclick: () => d.dong() }, ico('gear'), 'Cài đặt') : null,
       h('a', { class: 'btn', href: (B.url || '') + '?trang=kiem-tra', target: '_blank' }, ico('test'), 'Trang Kiểm tra nền tảng'),
       h('button', { type: 'button', class: 'btn', onclick: () => { d.dong(); taiDuLieu(); } }, ico('refresh'), 'Tải lại dữ liệu'),
+      window.GIAO_DIEN ? GIAO_DIEN.chon() : null,
       h('p', { class: 'muted', style: 'margin:4px 0 0;font-size:12px', text: B.phienBan || '' })) });
   }
 
@@ -322,7 +326,7 @@ const V3 = (function () {
   function veChan() {
     document.getElementById('app').replaceChildren(h('div', { class: 'chan card' }, logo(),
       h('h1', { text: B.email ? 'Tài khoản này chưa được cấp quyền' : 'Không đọc được tài khoản Google' }),
-      B.email ? h('p', null, 'Bạn đang đăng nhập bằng ', h('code', { text: B.email }), '. Nhờ quản trị thêm email này vào bảng Người dùng của Thành Kính V3, rồi tải lại trang.')
+      B.email ? h('p', null, 'Bạn đang đăng nhập bằng ', h('code', { text: B.email }), '. Nhờ quản trị thêm Gmail này ở Cài đặt → Người dùng của Thành Kính V3 (app tự chia sẻ file), rồi tải lại trang.')
         : h('p', { text: 'Đăng nhập Google rồi tải lại trang. Nếu trình duyệt đang đăng nhập nhiều tài khoản, mở link bằng cửa sổ ẩn danh và chỉ đăng nhập một tài khoản.' }),
       B.loi ? h('p', { class: 'loi', text: B.loi }) : null,
       h('button', { type: 'button', class: 'btn pri', onclick: () => window.top.location.reload() }, ico('refresh'), 'Tải lại')));

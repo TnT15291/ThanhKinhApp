@@ -320,7 +320,7 @@ phan('GĐ2 · Dòng của màn Công trình: giai đoạn, quá hạn, nợ, l�
   const kd = J(D.g('api')('khoiDong', '')).data;
   const ds = J(DomCongTrinh.dsDong({ congTrinh: kd.congTrinh, buoc: kd.buoc, thanhToan: kd.thanhToan, dsBuoc: kd.danhMuc.buoc }, '2026-12-07'));
   const d = id => ds.find(x => x.id === id);
-  ok(ds.length === 5 && kd.danhMuc.buoc.length === 11 && kd.danhMuc.tho.length === 5, 'khởi động: 5 công trình, 11 bước, 5 thợ');
+  ok(ds.length === 5 && kd.danhMuc.buoc.length === 11 && kd.danhMuc.tho.length === 6 && kd.danhMuc.tho.some(t => t.ten === 'Tân') && !kd.danhMuc.tho.some(t => /@/.test(JSON.stringify(t))), 'khởi động: 5 công trình, 11 bước, 6 người phụ trách (GĐ8: người trong Cài đặt + thợ cũ)', J(kd.danhMuc.tho.map(t => t.ten)));
   ok(d('TK-26-031').hienTai === 6 && d('TK-26-031').giaiDoan === 3 && d('TK-26-031').conNo === 48046340 && d('TK-26-031').nguoiBuoc === 'Tuấn', 'Đồng HP: B6, cột "Giao & thi công", nợ 48.046.340', d('TK-26-031'));
   ok(d('TK-26-028').quaHan === 3 && d('TK-26-028').giaiDoan === 2 && d('TK-26-028').cham[3] === 'qua_han', 'Cô Hằng: B4 quá 3 ngày (hẹn 04/12)', d('TK-26-028'));
   ok(d('TK-26-027').suCo && d('TK-26-027').cham[6] === 'su_co', 'Chị Mai: sự cố ở B7');

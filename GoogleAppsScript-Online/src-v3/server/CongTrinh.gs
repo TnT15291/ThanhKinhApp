@@ -1,10 +1,10 @@
 /**
  * THÀNH KÍNH V3 — công trình (GĐ2): dữ liệu khởi động cho màn Công trình, chi tiết, tạo, sửa thông tin, xóa/khôi phục.
  */
-const V3_BANG_DS = ['CongTrinh', 'Buoc', 'ThanhToan', 'DanhMuc'];
-// Cột gửi xuống trình duyệt cho màn danh sách (bớt cột để nhẹ).
+const V3_BANG_DS = ['CongTrinh', 'Buoc', 'ThanhToan', 'DanhMuc', 'NguoiDung'];
+// Cột gửi xuống trình duyệt cho màn danh sách (bớt cột để nhẹ). taoLuc: để biết bước mới thêm (apDungTu) có áp cho công trình không.
 const V3_COT_DS = {
-  CongTrinh: ['id', 'tenKhach', 'sdt', 'diaChi', 'loaiKinh', 'loaiSap', 'mauSonNgoai', 'ngayDat', 'ngayLap', 'luuY', 'linkDrive', 'trangThai', 'giaTri', 'suCo', 'buocHienTai', 'version', 'capNhatLuc', 'capNhatBoi'],
+  CongTrinh: ['id', 'tenKhach', 'sdt', 'diaChi', 'loaiKinh', 'loaiSap', 'mauSonNgoai', 'ngayDat', 'ngayLap', 'luuY', 'linkDrive', 'trangThai', 'giaTri', 'suCo', 'buocHienTai', 'version', 'taoLuc', 'capNhatLuc', 'capNhatBoi'],
   Buoc: ['id', 'congTrinh', 'buoc', 'ngay', 'nguoi', 'trangThai', 'ghiChu', 'version'],
   ThanhToan: ['id', 'congTrinh', 'ngay', 'soTien', 'buoc', 'hinhThuc', 'trangThai']
 };
@@ -15,17 +15,35 @@ function v3DanhMucTuDong_(rows) {
   const out = {};
   rows.forEach(r => {
     if (!r.loai) return;
-    (out[r.loai] = out[r.loai] || []).push({ ma: r.ma, ten: r.ten, thuTu: r.thuTu, thuTien: !!r.thuTien, giaMacDinh: r.giaMacDinh, an: !!r.an });
+    const o = { ma: r.ma, ten: r.ten, thuTu: r.thuTu, thuTien: !!r.thuTien, giaMacDinh: r.giaMacDinh, an: !!r.an };
+    // Cột thêm ở GĐ8 (chỉ gửi khi có): lich = nhóm trên Lịch thi công; apDungTu = bước mới chỉ áp cho công trình tạo từ ngày này; donVi của phụ kiện.
+    ['lich', 'apDungTu', 'donVi'].forEach(k => { if (r[k]) o[k] = r[k]; });
+    (out[r.loai] = out[r.loai] || []).push(o);
   });
   Object.keys(out).forEach(k => out[k].sort((a, b) => (Number(a.thuTu) || 0) - (Number(b.thuTu) || 0)));
   return out;
 }
 
 /**
- * Dữ liệu cho màn Công trình: CongTrinh + Buoc + ThanhToan + DanhMuc, đọc gộp và giữ trong bộ đệm theo phiên.
- * p.phien = phiên trình duyệt đang có: trùng thì chỉ trả { khongDoi: true } (không gửi lại cả khối).
+ * Danh sách người cho ô chọn "Người phụ trách" (danhMuc.tho, GĐ8 — KE-HOACH 7.1): mọi người trong Cài đặt → Người
+ * (bảng NguoiDung, có tên, chưa ẩn, trừ vai trò Xem), rồi thêm tên thợ cũ ở DanhMuc loai "tho" chưa ẩn (trùng tên thì bỏ).
+ * Mỗi mục: { ma, ten, vaiTro, thuTu }. Không gửi email xuống trình duyệt.
  */
-function v3KhoiDong_(p) {
+function v3DsNguoiChon_(nguoiDung, dmTho) {
+  const out = [], daCo = new Set();
+  nguoiDung.filter(r => !r.an && String(r.tenTho || '').trim() && r.vaiTro !== 'xem')
+    .sort((a, b) => (Number(a.thuTu) || 999) - (Number(b.thuTu) || 999) || String(a.tenTho).localeCompare(String(b.tenTho), 'vi'))
+    .forEach(r => { const ten = String(r.tenTho).trim(), f = DomChung.fold(ten); if (daCo.has(f)) return; daCo.add(f); out.push({ ma: 'nd:' + f, ten, vaiTro: r.vaiTro || '', thuTu: out.length + 1 }); }); // mã theo tên: id của NguoiDung là Gmail, không gửi xuống
+  (dmTho || []).filter(t => !t.an && t.ten).forEach(t => { const f = DomChung.fold(t.ten); if (daCo.has(f)) return; daCo.add(f); out.push({ ma: t.ma, ten: t.ten, vaiTro: 'tho', thuTu: out.length + 1 }); });
+  return out;
+}
+
+/**
+ * Dữ liệu cho màn Công trình: CongTrinh + Buoc + ThanhToan + DanhMuc + NguoiDung, đọc gộp và giữ trong bộ đệm theo phiên.
+ * p.phien = phiên trình duyệt đang có: trùng thì chỉ trả { khongDoi: true } (không gửi lại cả khối).
+ * Thợ (GĐ8): chỉ nhận công trình có bước mình phụ trách, không nhận phiếu thu (v3LocChoTho_).
+ */
+function v3KhoiDong_(p, nd) {
   const phien = dbPhien_(); // đọc phiên TRƯỚC dữ liệu: có lần ghi chen giữa thì phiên đã đổi, bản đệm này không bị dùng lại
   if (p && p.phien && String(p.phien) === phien) return { phien, khongDoi: true };
   const khoa = 'v3:ds:' + phien;
@@ -33,28 +51,51 @@ function v3KhoiDong_(p) {
   if (!ds) {
     const d = dbDocNhieu_(v3Ss_(), V3_BANG_DS);
     const conCT = new Set(d.CongTrinh.map(c => c.id));
+    const dm = v3DanhMucTuDong_(d.DanhMuc);
+    dm.tho = v3DsNguoiChon_(d.NguoiDung || [], dm.tho);
     ds = {
       congTrinh: d.CongTrinh.map(o => v3Gon_(o, V3_COT_DS.CongTrinh)),
       buoc: d.Buoc.filter(b => conCT.has(b.congTrinh)).map(o => v3Gon_(o, V3_COT_DS.Buoc)),
       thanhToan: d.ThanhToan.filter(t => conCT.has(t.congTrinh)).map(o => v3Gon_(o, V3_COT_DS.ThanhToan)),
-      danhMuc: v3DanhMucTuDong_(d.DanhMuc)
+      danhMuc: dm
     };
     dbDemDat_(khoa, ds, 600);
   }
+  if (nd && nd.vaiTro === 'tho') ds = v3LocChoTho_(ds, nd.tenTho);
   return Object.assign({ phien, luc: new Date().toISOString() }, ds);
 }
 
+// Thợ chỉ thấy công trình có ít nhất một bước mình phụ trách (YC-091). Không có tiền.
+function v3LocChoTho_(ds, ten) {
+  const cua = new Set(ds.buoc.filter(b => DomTienDo.laNguoi(b.nguoi, ten)).map(b => b.congTrinh));
+  return Object.assign({}, ds, {
+    congTrinh: ds.congTrinh.filter(c => cua.has(c.id)).map(c => { const x = Object.assign({}, c); delete x.giaTri; return x; }),
+    buoc: ds.buoc.filter(b => cua.has(b.congTrinh)),
+    thanhToan: []
+  });
+}
+// Thợ mở một công trình không được giao (link gửi nhầm, gõ tay ?ct=) → chặn. Dùng ở chiTiet, docSoDo.
+function v3ChanThoNgoai_(ss, nd, ctId) {
+  if (!nd || nd.vaiTro !== 'tho') return;
+  const coViec = dbDocBang_(ss, 'Buoc').some(b => b.congTrinh === ctId && DomTienDo.laNguoi(b.nguoi, nd.tenTho));
+  if (!coViec) throw Error('Công trình ' + ctId + ' chưa giao việc cho ' + (nd.tenTho || 'bạn') + '. Thợ chỉ xem được công trình mình phụ trách.');
+}
+
 // Một công trình, đọc thẳng từ sheet (không qua bộ đệm) để sửa trên bản mới nhất.
-function v3ChiTiet_(p) {
+function v3ChiTiet_(p, nd) {
   const ss = v3Ss_(), id = String(p.id || '');
   const ct = dbTim_(ss, 'CongTrinh', id);
   if (!ct || ct.trangThai === 'da_xoa') return { khongThay: true, id, daXoa: !!ct };
   const d = dbDocNhieu_(ss, ['Buoc', 'ThanhToan', 'SoDo']);
+  const laTho = !!nd && nd.vaiTro === 'tho';
+  if (laTho && !d.Buoc.some(b => b.congTrinh === id && DomTienDo.laNguoi(b.nguoi, nd.tenTho))) return { khongThay: true, id, khongGiao: true };
   const sd = d.SoDo.find(x => x.id === id);
+  const ctGui = dbSach_(ct);
+  if (laTho) delete ctGui.giaTri;
   return {
-    congTrinh: dbSach_(ct),
+    congTrinh: ctGui,
     buoc: d.Buoc.filter(b => b.congTrinh === id).map(dbSach_),
-    thanhToan: d.ThanhToan.filter(t => t.congTrinh === id).map(dbSach_),
+    thanhToan: laTho ? [] : d.ThanhToan.filter(t => t.congTrinh === id).map(dbSach_),
     soDo: sd ? { tongTam: sd.tongTam, tongM2: sd.tongM2, soTang: sd.soTang, version: sd.version } : null
   };
 }

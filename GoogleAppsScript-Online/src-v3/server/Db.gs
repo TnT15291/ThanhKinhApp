@@ -175,6 +175,8 @@ function dbGhiK_(ss, ten, id, thayDoi, dk, ghiChu) {
   }
   const doi = Object.keys(td).filter(k => !dbGiong_(cur[k], td[k], k));
   if (!doi.length) return { banGhi: cur, version: cur.version, gop, khongDoi: true };
+  // Hồ sơ & lịch sử (HoSo.gs): lần ghi đầu của một đợt sửa → chụp bản đang có thành một phiên bản. dk.khongChup: nơi gọi tự chụp.
+  if (!dk.khongChup && typeof v3PbTuChupK_ === 'function') v3PbTuChupK_(ss, ten, cur, doi);
   const truoc = {}, sau = {};
   doi.forEach(k => { truoc[k] = cur[k] === undefined ? null : cur[k]; sau[k] = td[k]; });
   const moi = Object.assign({}, cur, sau, { version: (Number(cur.version) || 0) + 1, capNhatLuc: dbBay_(), capNhatBoi: v3Email_() });

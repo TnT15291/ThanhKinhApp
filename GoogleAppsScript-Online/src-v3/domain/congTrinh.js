@@ -99,7 +99,7 @@ const DomCongTrinh = (function () {
    */
   function dong(ct, du) {
     const K = C(), buocCT = du.buocTheoCT.get(ct.id) || [];
-    const td = DomTienDo.tomTat(du.dsBuoc, buocCT), tien = DomCongNo.tinh(ct, du.thanhToan, []);
+    const td = DomTienDo.tomTat(du.dsBuoc, buocCT, ct), tien = DomCongNo.tinh(ct, du.thanhToan, []);
     let quaHan = 0;
     const cham = td.dong.map(b => {
       if (b.khoa === 'chua_lam' && b.ngay && b.ngay < du.homNay) { quaHan = Math.max(quaHan, soNgay(b.ngay, du.homNay)); return 'qua_han'; }

@@ -15,6 +15,14 @@ const D = moTruong({ url: 'http://localhost:' + CONG + '/' });
 gieoMau(D);
 // GĐ5: có sẵn số đo Đồng HP để thử Báo giá / Đặt kính / Nghiệm thu. Thêm --trong để giữ TK-26-031 trống (kịch bản GĐ4).
 if (process.argv.indexOf('--trong') < 0) gieoDongHP(D, 'TK-26-031');
+// GĐ8 · Hồ sơ: coi như dữ liệu mẫu được sửa lần cuối 2 giờ trước → lần sửa đầu tiên khi xem thử tạo một phiên bản để thử khôi phục.
+(function () {
+  const truoc = new Date(Date.now() - 2 * 3600e3).toISOString();
+  ['CongTrinh', 'SoDo', 'VatTu', 'ChungTu'].forEach(ten => {
+    const b = D.g('dbBang_')(D.ss, ten), n = b.sh.getLastRow();
+    for (let r = 2; r <= n; r++) b.sh.getRange(r, b.viTri.capNhatLuc + 1).setValue(truoc);
+  });
+})();
 
 function domainJs() {
   const ds = fs.readdirSync(path.join(ROOT, 'domain')).filter(f => f.endsWith('.js')).sort((a, b) => (a === 'chung.js' ? -1 : b === 'chung.js' ? 1 : a.localeCompare(b)));

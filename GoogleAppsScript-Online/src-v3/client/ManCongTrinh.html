@@ -81,7 +81,7 @@
     }
     const ds = DomCongTrinh.loc(S.dong, st.chip, st.q, tenTho());
     const ganBang = st.kieu === 'bang' && st.chip !== 'da_xong' && st.chip !== 'luu_tru';
-    const goiY = st.chip === 'cua_toi' && !tenTho() ? h('div', { class: 'bao', text: 'Tài khoản của bạn chưa gắn tên thợ, nên "Của tôi" chưa lọc được. Nhờ quản trị điền cột tenTho trong bảng Người dùng.' }) : null;
+    const goiY = st.chip === 'cua_toi' && !tenTho() ? h('div', { class: 'bao', text: 'Tài khoản của bạn chưa có tên, nên "Của tôi" chưa lọc được. Nhờ quản trị điền tên ở Cài đặt → Người dùng.' }) : null;
     const rong = !ds.length ? h('div', { class: 'card trong' }, h('h2', { text: 'Không có công trình nào khớp' }),
       h('p', { text: st.q ? 'Thử bỏ bớt chữ đang lọc "' + st.q + '".' : 'Thử chọn "Tất cả".' })) : null;
     body.replaceChildren(...[goiY, rong || (ganBang ? veBang(ds) : veDanhSach(ds))].flat().filter(Boolean));

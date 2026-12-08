@@ -20,9 +20,20 @@ const DomTienDo = (function () {
 
   function buocHien(dsBuoc) { return dsBuoc.filter(b => !b.an).slice().sort((a, b) => (Number(a.thuTu) || 0) - (Number(b.thuTu) || 0)); }
 
-  // Tóm tắt tiến độ của một công trình: dòng từng bước, bước hiện tại, có sự cố không.
-  function tomTat(dsBuoc, buocCT) {
-    const ds = buocHien(dsBuoc), theoMa = new Map((buocCT || []).map(b => [b.buoc, b]));
+  /**
+   * Bước áp cho một công trình (GĐ8). Bước thêm vào quy trình có apDungTu = ngày thêm: công trình tạo TRƯỚC ngày đó
+   * không có bước này (trừ khi bước đã có dữ liệu), nên thêm bước không làm công trình cũ, kể cả công trình đã xong, bị lệch.
+   * ct = { taoLuc } (ISO); không có ct/taoLuc thì coi như công trình mới (áp mọi bước).
+   */
+  function buocCua(dsBuoc, ct, buocCT) {
+    const tao = ct && ct.taoLuc ? String(ct.taoLuc).slice(0, 10) : '';
+    const coDl = new Set((buocCT || []).filter(coDuLieu).map(b => b.buoc));
+    return buocHien(dsBuoc).filter(b => !b.apDungTu || !tao || tao >= String(b.apDungTu).slice(0, 10) || coDl.has(b.ma));
+  }
+
+  // Tóm tắt tiến độ của một công trình: dòng từng bước, bước hiện tại, có sự cố không. ct (không bắt buộc): xem buocCua.
+  function tomTat(dsBuoc, buocCT, ct) {
+    const ds = buocCua(dsBuoc, ct, buocCT), theoMa = new Map((buocCT || []).map(b => [b.buoc, b]));
     let hienTai = 0, suCo = false, soXong = 0;
     const dong = ds.map((b, i) => {
       const r = theoMa.get(b.ma) || {}, k = trangThai(r.trangThai);
@@ -142,5 +153,5 @@ const DomTienDo = (function () {
   // Người này có phụ trách bước không (so không dấu, ô ghi nhiều người thì khớp từng người).
   function laNguoi(nguoi, ten) { const f = C().fold(ten); return !!f && chiaNguoi(nguoi).some(n => C().fold(n) === f); }
 
-  return { trangThai, loaiViec, chiaNguoi, tomTat, viec, cuaNguoi, homNay, nhomHomNay, sachBuoc, themGhiChu, laNguoi, soNgay };
+  return { trangThai, loaiViec, chiaNguoi, buocHien, buocCua, tomTat, viec, cuaNguoi, homNay, nhomHomNay, sachBuoc, themGhiChu, laNguoi, soNgay };
 })();

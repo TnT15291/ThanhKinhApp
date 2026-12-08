@@ -90,7 +90,14 @@ Khi `tuDong = TRUE`, dòng này do đơn Đặt kính hoặc Vật tư sinh ra v
 
 ## DanhMuc
 
-`loai` (`buoc` / `loai_kinh` / `loai_sap` / `mau_son` / `phu_kien` / `nha_cung_cap` / `tho`), `ma`, `ten`, `thuTu`, `giaMacDinh`, `thuTien` (bước thu tiền), `an`.
+`loai` (`buoc` / `loai_kinh` / `loai_sap` / `mau_son` / `phu_kien` / `nha_cung_cap` / `trang_thai` / `tho`), `ma`, `ten`, `thuTu`, `giaMacDinh`, `thuTien` (bước thu tiền), `an`.
+
+Thêm ở GĐ8 (sửa ở Cài đặt):
+- `lich`: nhóm của bước trên Lịch thi công (`do` / `giao` / `lap` / `thu` / `khac` / `khong` = không hiện). Trống thì tự đoán: b01–b02 Đo, b06 Giao kính, b07 Lắp, b09–b11 Thu tiền, bước có `thuTien` là Thu tiền, còn lại là Việc khác.
+- `apDungTu`: ngày bước được thêm. Bước chỉ áp cho công trình có `taoLuc` từ ngày đó, trừ khi công trình đã có dữ liệu ở bước. Nhờ vậy thêm bước không làm lệch tiến độ công trình cũ.
+- `donVi`: đơn vị của phụ kiện (cái, bộ, m…).
+- Mã bước mới là `b12`, `b13`…; mã không đổi khi đổi tên hay thứ tự.
+- `loai = tho` là cách cũ, chỉ còn để đọc: menu Cài đặt chuyển các dòng này sang `NguoiDung` (vai trò Thợ) rồi ẩn đi.
 
 Ví dụ bước: `b01` … `b11`, đúng 11 bước của file mẫu: Nhận đơn từ KH, hẹn ngày đi đo · Đi đo và lấy số liệu · Làm báo giá và nhận cọc · Đặt kính nhà máy, hẹn ngày giao, báo thợ TC · Đặt vật tư, báo thợ xuống hàng · Nhận giao hàng, thanh toán/ứng lần 2 · Thi công và báo sự cố · Hoàn thiện và làm biên bản bàn giao · Nhận thanh toán (hẹn ngày tất toán) · Nhắc khách ngày tất toán · Nhận tiền tất toán.
 
@@ -98,7 +105,13 @@ Trạng thái bước giữ nguyên danh sách: Chưa làm, Đang làm, Đang ch
 
 ## NguoiDung
 
-`email` (viết thường), `vaiTro` (`xem` / `nhan_vien` / `quan_tri` / `tho`), `tenTho` (thay `TH_WEB_USER_WORKER`), `an`.
+`id`, `email` (viết thường; trống được với thợ không dùng app), `vaiTro` (`xem` / `nhan_vien` / `quan_tri` / `tho`), `tenTho`, `an`, `sdt`, `thuTu`, `chiaSe`.
+
+- `tenTho` là **tên** của mọi người, không riêng thợ (giữ tên cột cũ). Đây là chữ ghi vào ô "Người phụ trách" của bước, nên "Việc của tôi" và quyền của Thợ đều lọc theo tên này. Tên không trùng giữa những người đang dùng.
+- `id` = Gmail, hoặc `ND-…` với thợ không có Gmail.
+- `an` = Ngừng dùng: app gỡ quyền file, dữ liệu cũ vẫn giữ tên người đó.
+- `chiaSe`: kết quả lần chia sẻ file gần nhất (`OK yyyy-mm-dd: …` / `LỖI …`). Cột này được ghi riêng, không tính là sửa người dùng.
+- Quyền file theo vai trò: Xem → xem Dữ liệu / Mẫu in / Hồ sơ; Thợ → sửa Dữ liệu; Nhân viên → sửa Dữ liệu + Hồ sơ; Quản trị → sửa cả Mẫu in và thư mục Sao lưu.
 
 ## NhatKy
 
@@ -110,8 +123,9 @@ Dùng cho Hồ sơ & lịch sử, khôi phục phiên bản, và mục "Vừa th
 
 Khóa–giá trị:
 - `soThuTu_26`: bộ đếm mã công trình.
-- `congTy`: tên, địa chỉ, điện thoại trên bản in.
-- `telegram`: như `TH_WEB_TELEGRAM`, token che khi gửi xuống trình duyệt.
+- `congTy`: tên, địa chỉ, điện thoại, MST, email, website, số tài khoản, ngân hàng, chủ tài khoản, người đại diện, chức vụ, logo (link ảnh).
+- Telegram **không** nằm ở đây: lưu trong Script Properties, khóa `V3_TELEGRAM` = `{nhom:[{id,ten,chatId,token}], macDinh}`, để người có quyền sửa file Dữ liệu không đọc được token. Token luôn bị che khi gửi xuống trình duyệt.
+- `saoLuuCuoi` (lần sao lưu gần nhất), `saoLuuTuDong` (đang bật / ai bật).
 - `mauInId`, `thuMucHoSoId`, `thuMucSaoLuuId`.
 - `truMacDinh`: `{rong:15, cao:15}`.
 
