@@ -8,7 +8,7 @@
  */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
-const { moTruong, gieoMau, gieoDongHP, giaLapFileCu } = require('./gia-lap');
+const { moTruong, gieoMau, gieoDongHP, giaLapFileCu, giaLapDrive } = require('./gia-lap');
 const ROOT = path.resolve(__dirname, '..'), CONG = Number(process.argv.slice(2).find(x => /^\d+$/.test(x))) || 8765;
 
 const D = moTruong({ url: 'http://localhost:' + CONG + '/' });
@@ -67,6 +67,9 @@ if (process.argv.indexOf('--trong') < 0) gieoDongHP(D, 'TK-26-031');
     newBlob: (b, mime, ten) => ({ getBytes: () => b, getContentType: () => mime, getName: () => ten })
   });
 })();
+
+// GĐ12 · Ảnh & tệp: Drive giả (thư mục, tệp, tải từng phần). Ảnh nhỏ = chính ảnh đã tải (link drive.google.com không mở được ở đây).
+giaLapDrive(D, { anhThat: true });
 
 function domainJs() {
   const ds = fs.readdirSync(path.join(ROOT, 'domain')).filter(f => f.endsWith('.js')).sort((a, b) => (a === 'chung.js' ? -1 : b === 'chung.js' ? 1 : a.localeCompare(b)));

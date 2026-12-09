@@ -117,7 +117,7 @@ phan('Cài đặt · người dùng: kiểm tra, quản trị cuối, quyền fi
   ok(/Không tự hạ quyền/.test(CD.kiemTraQuanTri(ds.concat([{ id: 'q2', email: 'q2@gmail.com', vaiTro: 'quan_tri' }]), 'chu@gmail.com', { email: 'chu@gmail.com', vaiTro: 'quan_tri', an: true }, 'chu@gmail.com')), 'quản trị không tự ẩn mình');
   ok(CD.kiemTraQuanTri(ds, null, { email: 'q2@gmail.com', vaiTro: 'quan_tri' }, 'chu@gmail.com') === '', 'thêm quản trị mới: được');
   ok(J(CD.quyenFile('nhan_vien')).duLieu === 'sua' && CD.quyenFile('nhan_vien').hoSo === 'sua' && CD.quyenFile('nhan_vien').saoLuu === null && CD.quyenFile('nhan_vien').mauIn === 'xem', 'nhân viên: sửa Dữ liệu + Hồ sơ, xem Mẫu in, không thấy Sao lưu');
-  ok(CD.quyenFile('tho').duLieu === 'sua' && CD.quyenFile('tho').hoSo === 'xem' && CD.quyenFile('xem').duLieu === 'xem' && CD.quyenFile('quan_tri').saoLuu === 'sua', 'thợ sửa Dữ liệu (ghi bước), Xem chỉ xem, quản trị có Sao lưu');
+  ok(CD.quyenFile('tho').duLieu === 'sua' && CD.quyenFile('tho').hoSo === 'sua' && CD.quyenFile('xem').duLieu === 'xem' && CD.quyenFile('quan_tri').saoLuu === 'sua', 'thợ sửa Dữ liệu (ghi bước) + Hồ sơ (tải ảnh), Xem chỉ xem, quản trị có Sao lưu');
   ok(Object.values(J(CD.quyenFile('quan_tri', true))).every(x => x === null), 'người bị ẩn: gỡ hết');
   ok(J(CD.viecChiaSe('sua', 'xem')).join() === 'bo_sua,them_xem' && J(CD.viecChiaSe('xem', 'sua')).join() === 'them_sua' && J(CD.viecChiaSe('chu', null)).length === 0 && J(CD.viecChiaSe(null, null)).length === 0 && J(CD.viecChiaSe('xem', null)).join() === 'bo_xem', 'việc chia sẻ: hạ, nâng, chủ file không đụng');
 });

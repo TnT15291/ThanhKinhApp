@@ -12,7 +12,7 @@
   const DS = {};
   const st = id => DS[id] || (DS[id] = { du: null, tt: 'tai', loi: '', loc: '', soHien: 60, luc: null });
   let root = null, cur = '';
-  const LOC = [['', 'Tất cả'], ['CongTrinh', 'Thông tin'], ['SoDo', 'Số đo'], ['Buoc', 'Tiến độ'], ['tien', 'Tiền'], ['ChungTu', 'Chứng từ'], ['VatTu', 'Vật tư']];
+  const LOC = [['', 'Tất cả'], ['CongTrinh', 'Thông tin'], ['SoDo', 'Số đo'], ['Buoc', 'Tiến độ'], ['tien', 'Tiền'], ['ChungTu', 'Chứng từ'], ['VatTu', 'Vật tư'], ['TaiLieu', 'Ảnh & tệp']];
   const TAB_CT = { bao_gia: 'bao-gia', dat_kinh: 'dat-kinh', bien_ban: 'nghiem-thu', bang_ke: 'nghiem-thu' };
   const sua = () => V3.coQuyen('nhan_vien');
   const laTho = () => !!V3.toi && V3.toi.vaiTro === 'tho';
@@ -130,7 +130,8 @@
     return h('section', { class: 'card' }, h('h2', { text: 'Ảnh, video, file' }),
       h('dl', { class: 'hs-so' },
         h('dt', { text: 'Link Drive' }), h('dd', null, link ? (laUrl(link) ? h('a', { href: link, target: '_blank', rel: 'noopener', text: 'Mở ảnh / video' }) : link) : h('span', { class: 'muted', text: 'Chưa có. Thêm ở Sửa thông tin.' })),
-        h('dt', { text: 'Thư mục hồ sơ' }), h('dd', null, thuMuc ? h('a', { href: laUrl(thuMuc) ? thuMuc : 'https://drive.google.com/drive/folders/' + encodeURIComponent(thuMuc), target: '_blank', rel: 'noopener', text: 'Mở thư mục' }) : h('span', { class: 'muted', text: 'Tạo khi xuất file PDF đầu tiên (chưa làm).' }))));
+        h('dt', { text: 'Thư mục hồ sơ' }), h('dd', null, thuMuc ? h('a', { href: laUrl(thuMuc) ? thuMuc : 'https://drive.google.com/drive/folders/' + encodeURIComponent(thuMuc), target: '_blank', rel: 'noopener', text: 'Mở thư mục' }) : h('span', { class: 'muted', text: 'Tạo khi tải ảnh / tệp đầu tiên.' }))),
+      V3.aDi({ man: 'ct', ct: id, tab: 'anh' }, { class: 'btn nho', style: 'margin-top:10px' }, ico('image'), 'Mở tab Ảnh & tệp'));
   }
 
   function ve() {

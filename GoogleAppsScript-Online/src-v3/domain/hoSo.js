@@ -18,7 +18,7 @@ var DomHoSo = (function () {
     VatTu: ['xacNhan', 'donVatTu'],
     ChungTu: ['dieuChinh']
   };
-  const BANG = { CongTrinh: 'Thông tin', SoDo: 'Số đo', VatTu: 'Vật tư', ChungTu: 'Chứng từ', Buoc: 'Tiến độ', ThanhToan: 'Phiếu thu', ChiPhi: 'Chi phí', PhienBan: 'Phiên bản' };
+  const BANG = { CongTrinh: 'Thông tin', SoDo: 'Số đo', VatTu: 'Vật tư', ChungTu: 'Chứng từ', Buoc: 'Tiến độ', ThanhToan: 'Phiếu thu', ChiPhi: 'Chi phí', PhienBan: 'Phiên bản', TaiLieu: 'Ảnh & tệp' };
   const LOAI_CT = { bao_gia: 'Báo giá', dat_kinh: 'Đặt kính', bien_ban: 'Biên bản', bang_ke: 'Bảng kê' };
   const NHAN = {
     tenKhach: 'Tên khách', sdt: 'Điện thoại', diaChi: 'Địa chỉ', loaiKinh: 'Loại kính', loaiSap: 'Loại sập', mauSonNgoai: 'Màu sơn ngoài',
@@ -27,7 +27,7 @@ var DomHoSo = (function () {
     soTien: 'Số tiền', hinhThuc: 'Hình thức', nguoiThu: 'Người thu', nhaCungCap: 'Nhà cung cấp', loai: 'Loại', buoc: 'Bước',
     tongTam: 'Số tấm', tongM2: 'Diện tích', soTang: 'Số tầng', json: 'Số đo', xacNhan: 'Lựa chọn vật tư', donVatTu: 'Đơn vật tư',
     dieuChinh: 'Điều chỉnh', ketQua: 'Kết quả chốt', tinhLuc: 'Lúc chốt', anhChup: 'Ảnh chụp chốt', tong: 'Tổng', phienBan: 'Phiên bản',
-    chotLuc: 'Lúc chốt', chotBoi: 'Người chốt', daGui: 'Đã gửi', pdfId: 'PDF', tuDong: 'Tự động'
+    chotLuc: 'Lúc chốt', chotBoi: 'Người chốt', daGui: 'Đã gửi', pdfId: 'PDF', tuDong: 'Tự động', ten: 'Tệp', nhom: 'Nhóm'
   };
   const TIEN = ['soTien', 'giaTri', 'tong'];
   const META = ['id', 'version', 'taoLuc', 'taoBoi', 'capNhatLuc', 'capNhatBoi', '_hang'];
@@ -65,6 +65,7 @@ var DomHoSo = (function () {
     if (TIEN.indexOf(k) >= 0 && typeof v === 'number') return soVN(v) + ' đ';
     if (k === 'tongM2' && typeof v === 'number') return soVN(v) + ' m²';
     if (k === 'trangThai' && v === 'da_xoa') return 'đã xóa';
+    if (k === 'nhom' && typeof DomTaiLieu !== 'undefined' && DomTaiLieu.TEN_NHOM[v]) return DomTaiLieu.TEN_NHOM[v];
     if (laObj(v)) return v._json ? 'đã đổi' : '…';
     const s = String(v);
     return /^\d{4}-\d{2}-\d{2}T/.test(s) ? lucVN(s) : s.length > 80 ? s.slice(0, 79) + '…' : s;

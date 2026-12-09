@@ -1,0 +1,510 @@
+<style>
+/* ---------- GĐ12 · Ảnh & tệp ---------- */
+.an-dau { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.an-dau h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.an-dau .act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.an-nhom { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+.an-nhom select { min-height: 40px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); padding: 0 8px; font-size: 14px; color: var(--text); }
+.an-the-loc { margin-top: 12px; }
+.an-luoi { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; margin-top: 14px; }
+.an-o { margin: 0; border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; background: var(--surface); display: flex; flex-direction: column; min-width: 0; box-shadow: var(--sh-1); }
+.an-o .nen { position: relative; aspect-ratio: 4 / 3; background: var(--surface-3); border: 0; padding: 0; cursor: zoom-in; display: grid; place-items: center; width: 100%; overflow: hidden; }
+.an-o .nen img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.an-o .nen .i, .an-dai .i { width: 34px; height: 34px; stroke: var(--text-3); fill: none; stroke-width: 1.6; }
+.an-o .loai { position: absolute; left: 8px; bottom: 8px; background: rgba(15, 23, 42, .78); color: #fff; border-radius: 4px; font: 600 11px/1.6 var(--mono); padding: 0 6px; text-transform: uppercase; }
+.an-o figcaption { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; flex: 1; }
+.an-o .gc { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.an-o .ai { color: var(--text-3); font-size: 12px; }
+.an-o .nut { display: flex; gap: 6px; margin-top: auto; padding-top: 4px; }
+.an-o.dang .nen { cursor: default; }
+.an-o.dang .nen img { opacity: .55; }
+.an-o .pt { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .7); overflow: hidden; }
+.an-o .pt i, .an-noi .thanh i { display: block; height: 100%; background: var(--brand); transition: width 300ms; }
+.an-o .loi { color: var(--red); font-size: 12px; overflow-wrap: anywhere; }
+.an-tha { border: 2px dashed var(--line-2); border-radius: var(--r-lg); padding: 28px 16px; text-align: center; color: var(--text-2); margin-top: 14px; }
+.an-tha p { margin: 0 0 4px; }
+.an-keo { outline: 2px dashed var(--brand); outline-offset: -2px; background: var(--brand-soft); }
+.an-chan { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 14px; font-size: 13px; }
+.an-dai { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.an-dai button { aspect-ratio: 1; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; padding: 0; background: var(--surface-3); cursor: zoom-in; display: grid; place-items: center; }
+.an-dai img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.an-dai .i { width: 24px; height: 24px; }
+.an-noi { position: fixed; right: 16px; bottom: 24px; z-index: 45; width: min(340px, calc(100vw - 24px)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--sh-3); padding: 10px 12px 12px; font-size: 13px; }
+.an-noi .hang { gap: 8px; flex-wrap: nowrap; }
+.an-noi .x { width: 32px; height: 32px; }
+.an-noi .thanh { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin: 6px 0 8px; }
+.an-noi ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; }
+.an-noi li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.an-noi li .ten { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.an-noi li small { color: var(--text-3); font-family: var(--mono); }
+.an-noi li.loi small { color: var(--red); font-family: var(--font); white-space: normal; }
+.an-noi li .nut { display: flex; gap: 4px; }
+dialog.an-lon { width: min(1100px, calc(100vw - 24px)); }
+dialog.an-lon .db { padding: 0; background: #0B1220; display: grid; place-items: center; min-height: 50vh; position: relative; }
+dialog.an-lon .db img { max-width: 100%; max-height: calc(100vh - 220px); object-fit: contain; display: block; }
+dialog.an-lon .db iframe { width: 100%; height: calc(100vh - 220px); border: 0; background: #fff; }
+dialog.an-lon .dieu { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 22px; border: 0; background: rgba(15, 23, 42, .7); color: #fff; cursor: pointer; display: grid; place-items: center; }
+dialog.an-lon .dieu .i { stroke: #fff; }
+dialog.an-lon .dieu.trai { left: 10px; } dialog.an-lon .dieu.phai { right: 10px; }
+dialog.an-lon .an-gc { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 13px; }
+dialog.an-lon .an-gc .gian { flex: 1; }
+.an-kem { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.an-kem .tag { gap: 6px; } .an-kem .tag button { border: 0; background: none; cursor: pointer; padding: 0; color: inherit; font-size: 14px; line-height: 1; }
+@media (max-width: 899px) {
+  .an-noi { right: 12px; bottom: calc(var(--bar-h) + 76px + env(safe-area-inset-bottom)); }
+  .an-luoi { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  dialog.an-lon .db img { max-height: calc(92dvh - 200px); }
+  dialog.an-lon .db iframe { height: calc(92dvh - 200px); }
+}
+</style>
+<script>
+/**
+ * GĐ12 · Ảnh, video, tệp của công trình (GD12.md; YC-090, 066, 092). Máy chủ: server/TaiLieu.gs; quy tắc: DomTaiLieu.
+ *  - Tab "Ảnh & tệp": lưới ảnh theo nhóm, xem lớn (← →), sửa nhóm / bước / ghi chú, xóa có Hoàn tác; kéo thả hoặc dán ảnh (Ctrl V).
+ *  - Hàng tải lên chung cho cả app (khung nổi góc dưới): ảnh JPEG/PNG nén trên máy (cạnh dài 2048), tệp ≤ 4 MB gửi một lần,
+ *    lớn hơn gửi từng phần 4 MB; mất mạng thì hỏi Drive đã nhận tới đâu rồi gửi tiếp; mã tệp tạo trên máy nên gửi lại không trùng.
+ *  - V3.ANH.theNho(ct, nhóm, tiêu đề): thẻ ảnh nhỏ cho Tổng quan / Nghiệm thu. V3.ANH.oKem(): ô "Kèm ảnh" cho hộp Báo sự cố.
+ * Ảnh nhỏ lấy từ link Drive; trình duyệt chặn được thì xin máy chủ (anhNho). Ảnh vừa tải trong phiên dùng bản trên máy.
+ */
+(function () {
+  'use strict';
+  const { h, ico } = V3, T = DomTaiLieu;
+  const DS = {};
+  const st = id => DS[id] || (DS[id] = { ds: null, thuMuc: '', tt: 'tai', loi: '', luc: 0, cho: null, loc: '', nhomTai: '' });
+  const XEM = {};            // mã tệp → URL ảnh trên máy (vừa tải) hoặc data URL do máy chủ trả
+  const NGHE = new Set();
+  const baoDoi = () => NGHE.forEach(f => { try { f(); } catch (e) { console.error(e); } });
+  const coTai = () => V3.coQuyen('tho');
+  const toiEmail = () => String((V3.B && V3.B.email) || '').toLowerCase();
+  const duocSua = r => T.duocSua(r, toiEmail(), V3.toi && V3.toi.vaiTro);
+  const nguoi = e => String(e || '').split('@')[0] || '?';
+  const ngayGio = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('vi-VN') + ' ' + d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }); };
+  const ngu = ms => new Promise(r => setTimeout(r, ms));
+  const duoi = ten => { const m = /\.([a-z0-9]{1,5})$/i.exec(String(ten || '')); return m ? m[1] : ''; };
+  const tenBuoc = ma => { const b = V3.dsBuoc().find(x => x.ma === ma); return 'B' + Number(String(ma).slice(1)) + (b ? ' ' + b.ten : ''); };
+  const cham = window.matchMedia ? window.matchMedia('(pointer: coarse)').matches : false;
+  // replaceChildren của trình duyệt in null thành chữ "null": bỏ phần tử trống trước khi thay.
+  const thay = (el, ...con) => el.replaceChildren(...con.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false));
+
+  // ---------- Đọc danh sách ----------
+  function tai(id, epBuoc) {
+    const s = st(id);
+    if (s.cho && !epBuoc) return s.cho;
+    if (!s.ds) s.tt = 'tai';
+    s.cho = V3.goi('docTaiLieu', { congTrinh: id })
+      .then(r => { s.ds = r.ds; s.thuMuc = r.thuMuc || ''; s.tt = 'xong'; s.loi = ''; s.luc = Date.now(); })
+      .catch(e => { s.tt = 'loi'; s.loi = e.message; })
+      .finally(() => { s.cho = null; baoDoi(); });
+    return s.cho;
+  }
+  const cu = id => { const s = st(id); return !s.ds || Date.now() - s.luc > 60000; };
+  function apDong(id, r, bo) {
+    const s = st(id);
+    if (!s.ds) return;
+    const i = s.ds.findIndex(x => x.id === r.id);
+    if (bo || r.trangThai === 'da_xoa') { if (i >= 0) s.ds.splice(i, 1); }
+    else if (i >= 0) s.ds[i] = r; else { s.ds.unshift(r); s.ds.sort((a, b) => String(b.taoLuc).localeCompare(String(a.taoLuc))); }
+  }
+
+  // ---------- Ảnh nhỏ ----------
+  function bieuTuong(r) {
+    const l = T.loai(r.mime);
+    return ico(l === 'video' ? 'video' : l === 'anh' ? 'image' : 'file');
+  }
+  const choMayChu = new Map(); // công trình → Map(mã tệp → [{img, r}])
+  let henXin = 0;
+  function anhNho(ctId, r, rong) {
+    const img = h('img', { alt: r.ghiChu || r.ten, loading: 'lazy', decoding: 'async' });
+    img.addEventListener('error', () => {
+      if (img.dataset.mc) { img.replaceWith(bieuTuong(r)); return; }
+      img.dataset.mc = '1';
+      img.style.visibility = 'hidden'; // không hiện ảnh vỡ trong lúc chờ máy chủ
+      if (XEM[r.id] && img.src !== XEM[r.id]) { img.src = XEM[r.id]; return; }
+      let m = choMayChu.get(ctId);
+      if (!m) { m = new Map(); choMayChu.set(ctId, m); }
+      if (!m.has(r.id)) m.set(r.id, []);
+      m.get(r.id).push({ img, r });
+      clearTimeout(henXin); henXin = setTimeout(xinMayChu, 150);
+    });
+    img.addEventListener('load', () => { img.style.visibility = ''; });
+    img.src = XEM[r.id] || T.urlAnhNho(r.fileId, rong || 480);
+    return img;
+  }
+  async function xinMayChu() {
+    const ds = [...choMayChu.entries()];
+    choMayChu.clear();
+    for (const [ctId, m] of ds) {
+      const ids = [...m.keys()];
+      for (let i = 0; i < ids.length; i += 8) {
+        const lo = ids.slice(i, i + 8);
+        let anh = {};
+        try { anh = (await V3.goi('anhNho', { congTrinh: ctId, ids: lo })).anh || {}; } catch (e) { anh = {}; }
+        lo.forEach(id => m.get(id).forEach(({ img, r }) => {
+          if (!img.isConnected) return;
+          if (anh[id]) { XEM[id] = anh[id]; img.src = anh[id]; } else img.replaceWith(bieuTuong(r));
+        }));
+      }
+    }
+  }
+  const coAnhNho = r => ['anh', 'video'].indexOf(T.loai(r.mime)) >= 0 || r.mime === 'application/pdf';
+  const hinh = (ctId, r, rong) => (coAnhNho(r) || XEM[r.id] ? anhNho(ctId, r, rong) : bieuTuong(r));
+
+  // ---------- Hàng tải lên ----------
+  const HANG = [];
+  let chay = false;
+  const maMoi = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); return 'AN-' + Array.from(a, x => x.toString(16).padStart(2, '0')).join(''); };
+  const dangTai = v => v.tt === 'cho' || v.tt === 'nen' || v.tt === 'tai';
+
+  /** Đưa tệp vào hàng. o = { nhom, buoc, ghiChu }. */
+  function themTep(ctId, files, o) {
+    o = o || {};
+    const loi = [];
+    let n = 0;
+    [...(files || [])].forEach(f => {
+      const mime = T.doanMime(f.name, f.type);
+      const kt = T.kiemTra({ ten: f.name, mime, kichThuoc: f.size, nhom: o.nhom, buoc: o.buoc, ghiChu: o.ghiChu });
+      if (!kt.ok) { loi.push(f.name + ': ' + Object.keys(kt.loi).map(k => kt.loi[k]).join(' ')); return; }
+      HANG.push({ id: maMoi(), ctId, file: f, ten: f.name, mime, kt: f.size, nhom: kt.sach.nhom, buoc: kt.sach.buoc, ghiChu: kt.sach.ghiChu, tt: 'cho', pt: 0, loi: '' });
+      n++;
+    });
+    if (loi.length) V3.bao(loi.join(' · '), { loi: true, giay: 12 });
+    if (n) { veNoi(); baoDoi(); xuLy(); }
+    return n;
+  }
+  async function xuLy() {
+    if (chay) return;
+    chay = true;
+    try {
+      for (;;) {
+        const v = HANG.find(x => x.tt === 'cho');
+        if (!v) break;
+        await taiMot(v);
+      }
+    } finally {
+      chay = false;
+      veNoi();
+      const xong = HANG.filter(x => x.tt === 'xong' && !x.daBao);
+      if (xong.length && !HANG.some(dangTai)) {
+        xong.forEach(x => { x.daBao = true; });
+        const ct = [...new Set(xong.map(x => x.ctId))];
+        V3.bao('Đã tải lên ' + xong.length + ' tệp' + (ct.length === 1 ? ' vào ' + ct[0] : '') + '.');
+      }
+    }
+  }
+
+  // Ảnh JPEG/PNG/WebP lớn → nén JPEG trên máy (giữ chiều xoay của ảnh điện thoại). Đọc không được thì gửi nguyên tệp.
+  async function chuanBi(v) {
+    const f = v.file;
+    if (!/^image\/(jpeg|png|webp)$/i.test(v.mime) || typeof createImageBitmap !== 'function') return f;
+    let bm = null;
+    try { bm = await createImageBitmap(f, { imageOrientation: 'from-image' }); } catch (e) { try { bm = await createImageBitmap(f); } catch (e2) { return f; } }
+    try {
+      if (!T.canNen(v.mime, f.size, bm.width, bm.height)) return f;
+      const k = T.kichThuocMoi(bm.width, bm.height), cv = document.createElement('canvas');
+      cv.width = k.rong; cv.height = k.cao;
+      const cx = cv.getContext('2d');
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, k.rong, k.cao);
+      cx.drawImage(bm, 0, 0, k.rong, k.cao);
+      const b = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', T.ANH.chatLuong));
+      if (!b || b.size >= f.size) return f;
+      v.mime = 'image/jpeg'; v.ten = T.tenJpg(f.name);
+      return b;
+    } finally { if (bm && bm.close) bm.close(); }
+  }
+  const b64 = blob => new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).slice(String(r.result).indexOf(',') + 1));
+    r.onerror = () => no(r.error || Error('Không đọc được tệp trên máy.'));
+    r.readAsDataURL(blob);
+  });
+  // Lần gọi một lần (ảnh): gửi lại an toàn vì mã tệp cố định → thử lại khi mất mạng.
+  async function goiBen(lenh, p) {
+    for (let lan = 0; ; lan++) {
+      try { return await V3.goi(lenh, p); } catch (e) { if (!e.google || lan >= 2) throw e; await ngu(1500 * (lan + 1)); }
+    }
+  }
+  async function taiMot(v) {
+    try {
+      if (!v.blob) { v.tt = 'nen'; veNoi(); baoDoi(); v.blob = await chuanBi(v); v.kt = v.blob.size; }
+      if (!XEM[v.id] && T.loai(v.mime) === 'anh' && /jpeg|png|webp|gif/.test(v.mime)) XEM[v.id] = URL.createObjectURL(v.blob);
+      v.tt = 'tai'; v.loi = ''; veNoi(); baoDoi();
+      const n = v.blob.size;
+      const p = { id: v.id, congTrinh: v.ctId, ten: v.ten, mime: v.mime, kichThuoc: n, nhom: v.nhom, buoc: v.buoc, ghiChu: v.ghiChu };
+      let kq = null;
+      if (n <= T.MOT_LAN) kq = await goiBen('taiLenBatDau', Object.assign({ b64: await b64(v.blob) }, p));
+      else {
+        if (v.phien && v.canHoi) { const r = await V3.goi('taiLenPhan', { phien: v.phien, hoi: true }); if (r.xong) kq = r; else v.daNhan = r.daNhan; }
+        if (!kq && !v.phien) { const bd = await goiBen('taiLenBatDau', p); if (bd.xong) kq = bd; else { v.phien = bd.phien; v.phan = bd.phan; v.daNhan = 0; } }
+        v.canHoi = false;
+        let lan = 0;
+        while (!kq) {
+          const a = v.daNhan, b = Math.min(a + v.phan, n);
+          let r;
+          try { r = await V3.goi('taiLenPhan', { phien: v.phien, batDau: a, b64: await b64(v.blob.slice(a, b)) }); }
+          catch (e) {
+            if (!e.google || ++lan > 4) { v.canHoi = !!e.google; throw e; }
+            await ngu(1500 * lan);
+            r = await V3.goi('taiLenPhan', { phien: v.phien, hoi: true }); // phần vừa gửi đã tới Drive chưa?
+          }
+          if (r.xong) kq = r; else { v.daNhan = r.daNhan; v.pt = v.daNhan / n; veNoi(); baoDoi(); }
+        }
+      }
+      v.tt = 'xong'; v.pt = 1; v.blob = null; v.file = null;
+      apDong(v.ctId, kq.taiLieu);
+      if (XEM[v.id]) XEM[kq.taiLieu.id] = XEM[v.id];
+    } catch (e) {
+      if (e.ma === 'HET_PHIEN') { v.phien = null; v.daNhan = 0; v.canHoi = false; }
+      v.tt = 'loi'; v.loi = e.message;
+    }
+    veNoi(); baoDoi();
+  }
+  function thuLai(v) { v.tt = 'cho'; v.loi = ''; veNoi(); baoDoi(); xuLy(); }
+  function bo(v) { v.tt = 'bo'; v.blob = null; v.file = null; veNoi(); baoDoi(); }
+  window.addEventListener('beforeunload', e => { if (HANG.some(dangTai)) { e.preventDefault(); e.returnValue = ''; } });
+
+  // Khung nổi: tiến độ của mọi tệp đang tải (ở bất kỳ màn nào).
+  let noi = null, henAn = 0;
+  function trangThaiChu(v) {
+    if (v.tt === 'cho') return 'chờ';
+    if (v.tt === 'nen') return 'đang nén…';
+    if (v.tt === 'tai') return v.kt > T.MOT_LAN ? Math.round((v.pt || 0) * 100) + '%' : 'đang gửi…';
+    if (v.tt === 'xong') return 'xong';
+    return v.loi;
+  }
+  function veNoi() {
+    const ds = HANG.filter(v => v.tt !== 'bo');
+    clearTimeout(henAn);
+    if (!ds.length) { if (noi) noi.remove(); noi = null; return; }
+    if (!noi || !noi.isConnected) { noi = h('section', { class: 'an-noi', 'aria-label': 'Tải tệp lên' }); document.body.append(noi); }
+    const dang = ds.filter(dangTai), loi = ds.filter(v => v.tt === 'loi'), xong = ds.filter(v => v.tt === 'xong');
+    const tong = ds.reduce((m, v) => m + (v.kt || 1), 0), da = ds.reduce((m, v) => m + (v.tt === 'xong' ? v.kt || 1 : (v.pt || 0) * (v.kt || 1)), 0);
+    const tieuDe = dang.length ? 'Đang tải lên ' + (xong.length + 1) + '/' + (ds.length - loi.length) + ' tệp' : loi.length ? loi.length + ' tệp chưa tải được' : 'Đã tải lên ' + xong.length + ' tệp';
+    thay(noi,
+      h('div', { class: 'hang' }, h('b', { role: 'status', text: tieuDe }),
+        dang.length ? null : h('button', { type: 'button', class: 'x', 'aria-label': 'Đóng', onclick: () => { ds.forEach(v => { if (!dangTai(v)) bo(v); }); } }, ico('x'))),
+      h('div', { class: 'thanh' }, h('i', { style: 'width:' + Math.round(da / tong * 100) + '%' })),
+      h('ul', null, ds.slice(-8).map(v => h('li', { class: v.tt === 'loi' ? 'loi' : null },
+        h('div', { style: 'min-width:0' }, h('div', { class: 'ten', title: v.ten, text: v.ten }), h('small', { text: v.ctId + ' · ' + trangThaiChu(v) })),
+        v.tt === 'loi' ? h('div', { class: 'nut' }, h('button', { type: 'button', class: 'btn nho', onclick: () => thuLai(v) }, 'Thử lại'), h('button', { type: 'button', class: 'btn nho', onclick: () => bo(v) }, 'Bỏ'))
+          : v.tt === 'xong' ? ico('check') : null))));
+    if (!dang.length && !loi.length) henAn = setTimeout(() => { ds.forEach(v => { if (v.tt === 'xong') v.tt = 'bo'; }); veNoi(); }, 5000);
+  }
+
+  // ---------- Chọn tệp ----------
+  const NHAN_TEP = 'image/*,video/*,audio/*,.pdf,.xlsx,.xls,.docx,.doc,.txt,.csv,.heic,.heif,.dwg,.dxf,.zip';
+  // Phải gọi ngay trong lúc bấm (trình duyệt điện thoại chỉ mở máy ảnh khi có thao tác bấm).
+  function chon(kieu, xong) {
+    const inp = h('input', { type: 'file', style: 'position:fixed;left:-9999px', accept: kieu === 'anh' ? 'image/*' : kieu === 'video' ? 'video/*' : NHAN_TEP });
+    if (kieu === 'anh' || kieu === 'video') inp.setAttribute('capture', 'environment'); else inp.multiple = true;
+    inp.addEventListener('change', () => { const f = [...(inp.files || [])]; inp.remove(); if (f.length) xong(f); });
+    document.body.append(inp);
+    inp.click();
+    setTimeout(() => { if (inp.isConnected && !inp.files.length) inp.remove(); }, 120000);
+  }
+  // Các nút tải lên: điện thoại có Chụp ảnh / Quay video; máy tính chỉ Chọn tệp (kéo thả vào thẻ cũng được).
+  function nutTai(ctId, layO, nho) {
+    const c = nho ? 'btn nho' : 'btn';
+    const go = kieu => chon(kieu, f => themTep(ctId, f, layO()));
+    return [
+      cham ? h('button', { type: 'button', class: c + ' pri', onclick: () => go('anh') }, ico('camera'), 'Chụp ảnh') : null,
+      cham ? h('button', { type: 'button', class: c, onclick: () => go('video') }, ico('video'), 'Quay video') : null,
+      h('button', { type: 'button', class: c + (cham ? '' : ' pri'), onclick: () => go('tep') }, ico('upload'), cham ? 'Chọn tệp' : 'Tải ảnh / tệp lên')
+    ];
+  }
+  function keoTha(el, ctId, layO) {
+    if (!coTai()) return el;
+    el.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].indexOf('Files') >= 0) { e.preventDefault(); el.classList.add('an-keo'); } });
+    el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) el.classList.remove('an-keo'); });
+    el.addEventListener('drop', e => { el.classList.remove('an-keo'); if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); themTep(ctId, e.dataTransfer.files, layO()); } });
+    return el;
+  }
+
+  // ---------- Xem lớn ----------
+  function xemLon(ctId, ds, r0) {
+    let i = Math.max(0, ds.findIndex(x => x.id === r0.id));
+    const than = h('div', { style: 'width:100%;display:grid;place-items:center' });
+    const gc = h('div', { class: 'an-gc' });
+    const d = V3.hop({ tieuDe: '', than, chan: gc });
+    d.dlg.classList.add('an-lon');
+    const tieu = d.dlg.querySelector('#hop-t');
+    function ve() {
+      const r = ds[i], l = T.loai(r.mime);
+      tieu.textContent = T.TEN_NHOM[r.nhom] + (r.buoc ? ' · ' + tenBuoc(r.buoc) : '') + (ds.length > 1 ? ' · ' + (i + 1) + '/' + ds.length : '');
+      let noiDung;
+      if (l === 'anh' && !/heic|heif/.test(r.mime)) {
+        noiDung = h('img', { alt: r.ghiChu || r.ten });
+        noiDung.addEventListener('error', () => { if (XEM[r.id] && noiDung.src !== XEM[r.id]) noiDung.src = XEM[r.id]; else noiDung.replaceWith(h('iframe', { src: 'https://drive.google.com/file/d/' + encodeURIComponent(r.fileId) + '/preview', title: r.ten })); }, { once: false });
+        noiDung.src = XEM[r.id] && /^blob:/.test(XEM[r.id]) ? XEM[r.id] : T.urlAnhNho(r.fileId, 1600);
+      } else noiDung = h('iframe', { src: 'https://drive.google.com/file/d/' + encodeURIComponent(r.fileId) + '/preview', title: r.ten, allow: 'autoplay; fullscreen' });
+      thay(than, noiDung,
+        ds.length > 1 ? h('button', { type: 'button', class: 'dieu trai', 'aria-label': 'Tệp trước', onclick: () => { i = (i - 1 + ds.length) % ds.length; ve(); } }, ico('left')) : null,
+        ds.length > 1 ? h('button', { type: 'button', class: 'dieu phai', 'aria-label': 'Tệp sau', onclick: () => { i = (i + 1) % ds.length; ve(); } }, ico('right')) : null);
+      thay(gc,
+        h('div', { style: 'min-width:0' }, r.ghiChu ? h('div', { text: r.ghiChu, style: 'overflow-wrap:anywhere' }) : null,
+          h('small', { class: 'muted', text: nguoi(r.taoBoi) + ' · ' + ngayGio(r.taoLuc) + ' · ' + T.docCo(r.kichThuoc) + ' · ' + r.ten })),
+        h('span', { class: 'gian' }),
+        duocSua(r) ? h('button', { type: 'button', class: 'btn nho', onclick: () => { d.dong(); sua(ctId, r); } }, ico('edit'), 'Sửa') : null,
+        h('a', { class: 'btn nho', href: T.urlXem(r.fileId), target: '_blank', rel: 'noopener' }, ico('link'), 'Mở trong Drive'));
+    }
+    d.dlg.addEventListener('keydown', e => {
+      if (ds.length < 2 || /INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) return;
+      if (e.key === 'ArrowLeft') { i = (i - 1 + ds.length) % ds.length; ve(); } else if (e.key === 'ArrowRight') { i = (i + 1) % ds.length; ve(); }
+    });
+    ve();
+  }
+
+  // ---------- Sửa / xóa ----------
+  function sua(ctId, r) {
+    const nhom = h('select', null, T.NHOM.map(([k, t]) => h('option', { value: k, selected: k === r.nhom ? true : null }, t)));
+    const buoc = h('select', null, h('option', { value: '' }, '(không gắn bước)'), V3.dsBuoc().filter(b => !b.an || b.ma === r.buoc).map(b => h('option', { value: b.ma, selected: b.ma === r.buoc ? true : null }, tenBuoc(b.ma))));
+    const gc = h('textarea', { rows: 3, maxlength: 500, placeholder: 'Vd: góc trái tầng 2 bị lệch 1 cm' });
+    gc.value = r.ghiChu || '';
+    const loi = h('div', { class: 'err', role: 'alert' });
+    const nut = h('button', { type: 'submit', class: 'btn pri', form: 'f-an' }, 'Lưu');
+    const form = h('form', { id: 'f-an', class: 'form', novalidate: true, onsubmit: async e => {
+      e.preventDefault();
+      nut.disabled = true; loi.textContent = '';
+      const du = { nhom: nhom.value, buoc: buoc.value, ghiChu: gc.value };
+      try {
+        const kq = await V3.goi('suaTaiLieu', { id: r.id, du, version: r.version, goc: { nhom: r.nhom, buoc: r.buoc, ghiChu: r.ghiChu } });
+        apDong(ctId, kq.taiLieu); baoDoi(); d.dong();
+        V3.bao(kq.khongDoi ? 'Không có gì thay đổi.' : 'Đã lưu thông tin tệp' + (kq.gop ? ' (đã gộp với thay đổi của người khác).' : '.'));
+      } catch (er) {
+        loi.textContent = er.message; nut.disabled = false;
+        if (er.ma === 'XUNG_DOT') tai(ctId, true);
+      }
+    } },
+      h('label', { class: 'fld' }, h('span', { text: 'Nhóm' }), nhom),
+      h('label', { class: 'fld' }, h('span', { text: 'Bước' }), buoc),
+      h('label', { class: 'fld full' }, h('span', { text: 'Ghi chú' }), gc), h('div', { class: 'full' }, loi));
+    const d = V3.hop({ tieuDe: 'Sửa thông tin · ' + r.ten, than: form, chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Thôi'), nut) });
+  }
+  async function xoa(ctId, r) {
+    try {
+      const kq = await V3.goi('xoaTaiLieu', { id: r.id, version: r.version });
+      apDong(ctId, r, true); baoDoi();
+      V3.bao('Đã xóa ' + (T.loai(r.mime) === 'anh' ? 'ảnh' : 'tệp') + '.' + (kq.thungRac === false ? ' Tệp vẫn còn trong thư mục Drive (người tải lên mới bỏ được vào thùng rác).' : ''), {
+        hoanTac: async () => { const k = await V3.goi('xoaTaiLieu', { id: r.id, version: kq.taiLieu.version, khoiPhuc: true }); apDong(ctId, k.taiLieu); baoDoi(); }
+      });
+    } catch (e) { V3.bao(e.message, { loi: true }); if (e.ma === 'XUNG_DOT') tai(ctId, true); }
+  }
+
+  // ---------- Một ô trong lưới ----------
+  function oTep(ctId, r, ds) {
+    const l = T.loai(r.mime);
+    return h('figure', { class: 'an-o' },
+      h('button', { type: 'button', class: 'nen', 'aria-label': 'Xem ' + (r.ghiChu || r.ten), onclick: () => xemLon(ctId, ds, r) },
+        hinh(ctId, r), l !== 'anh' ? h('span', { class: 'loai', text: l === 'video' ? 'video' : duoi(r.ten) || 'tệp' }) : null),
+      h('figcaption', null,
+        h('div', { class: 'chips', style: 'gap:6px' }, h('span', { class: 'tag' + (r.nhom === 'su_co' ? ' do' : r.nhom === 'nghiem_thu' ? ' xanh' : r.nhom === 'thi_cong' ? ' vang' : ''), text: T.TEN_NHOM[r.nhom] || r.nhom }),
+          r.buoc ? h('span', { class: 'tag', title: tenBuoc(r.buoc), text: 'B' + Number(r.buoc.slice(1)) }) : null),
+        r.ghiChu ? h('div', { class: 'gc', title: r.ghiChu, text: r.ghiChu }) : null,
+        h('div', { class: 'ai', text: nguoi(r.taoBoi) + ' · ' + ngayGio(r.taoLuc) }),
+        duocSua(r) ? h('div', { class: 'nut' }, h('button', { type: 'button', class: 'btn nho', onclick: () => sua(ctId, r) }, ico('edit'), 'Sửa'),
+          h('button', { type: 'button', class: 'btn nho nguy', 'aria-label': 'Xóa ' + r.ten, title: 'Xóa', onclick: () => xoa(ctId, r) }, ico('trash'))) : null));
+  }
+  function oDang(v) {
+    const anh = XEM[v.id];
+    return h('figure', { class: 'an-o dang' },
+      h('div', { class: 'nen' }, anh ? h('img', { src: anh, alt: '' }) : ico(T.loai(v.mime) === 'video' ? 'video' : 'file'),
+        v.tt === 'loi' ? null : h('div', { class: 'pt' }, h('i', { style: 'width:' + Math.max(4, Math.round((v.pt || 0) * 100)) + '%' }))),
+      h('figcaption', null, h('div', { class: 'gc', text: v.ten }),
+        v.tt === 'loi' ? [h('div', { class: 'loi', text: v.loi }), h('div', { class: 'nut' }, h('button', { type: 'button', class: 'btn nho', onclick: () => thuLai(v) }, 'Thử lại'), h('button', { type: 'button', class: 'btn nho', onclick: () => bo(v) }, 'Bỏ'))]
+          : h('div', { class: 'ai', text: trangThaiChu(v) })));
+  }
+
+  // ---------- Tab Ảnh & tệp ----------
+  let root = null, cur = '';
+  const nhomMacDinh = id => {
+    const s = st(id);
+    if (s.loc) return s.loc;
+    if (s.nhomTai) return s.nhomTai;
+    const d = V3.timDong ? V3.timDong(id) : null, b = d ? Number(d.hienTai) || 0 : 0;
+    return b && b <= 2 ? 'khao_sat' : b && b >= 8 ? 'nghiem_thu' : b ? 'thi_cong' : 'khao_sat';
+  };
+  function veTab() {
+    if (!root || !root.isConnected || V3.R.man !== 'ct' || V3.R.tab !== 'anh' || V3.R.ct !== cur) return;
+    const id = cur, s = st(id);
+    if (!s.ds) {
+      root.replaceChildren(s.tt === 'loi'
+        ? h('div', { class: 'loi' }, 'Chưa tải được danh sách ảnh: ' + s.loi + ' ', h('button', { type: 'button', class: 'btn nho', onclick: () => tai(id, true) }, 'Thử lại'))
+        : h('div', { class: 'skel', style: 'height:320px' }));
+      return;
+    }
+    const dem = T.demNhom(s.ds);
+    const ds = s.ds.filter(r => !s.loc || r.nhom === s.loc);
+    const dang = HANG.filter(v => v.ctId === id && (dangTai(v) || v.tt === 'loi') && (!s.loc || v.nhom === s.loc));
+    const chonNhom = h('select', { 'aria-label': 'Nhóm của tệp tải lên', onchange: e => { s.nhomTai = e.target.value; } },
+      T.NHOM.map(([k, t]) => h('option', { value: k, selected: k === nhomMacDinh(id) ? true : null }, t)));
+    const layO = () => ({ nhom: chonNhom.value });
+    const loc = [['', 'Tất cả', dem.tatCa]].concat(T.NHOM.filter(([k]) => dem[k] || s.loc === k).map(([k, t]) => [k, t, dem[k]]));
+    const ct = V3.timCT(id) || {};
+    const the = keoTha(h('section', { class: 'card' },
+      h('div', { class: 'an-dau' }, h('h2', null, 'Ảnh, video, tệp ', h('span', { class: 'muted mono', style: 'font-size:12px;font-weight:500', text: dem.tatCa ? '· ' + dem.tatCa : '' })),
+        coTai() ? h('div', { class: 'act' }, h('label', { class: 'an-nhom' }, 'Lưu vào', chonNhom), nutTai(id, layO)) : null),
+      dem.tatCa ? h('div', { class: 'chips an-the-loc', role: 'group', 'aria-label': 'Lọc theo nhóm' }, loc.map(([k, t, n]) =>
+        h('button', { type: 'button', class: 'chip', 'aria-pressed': String(s.loc === k), onclick: () => { s.loc = k; veTab(); } }, t, h('b', { text: n })))) : null,
+      ds.length || dang.length ? h('div', { class: 'an-luoi' }, dang.map(oDang), ds.map(r => oTep(id, r, ds)))
+        : h('div', { class: 'an-tha' }, h('p', { text: s.loc ? 'Chưa có tệp nhóm ' + T.TEN_NHOM[s.loc] + '.' : 'Chưa có ảnh, video hay tệp nào.' }),
+          h('small', { text: coTai() ? (cham ? 'Bấm Chụp ảnh / Quay video ở trên.' : 'Bấm Tải ảnh / tệp lên, kéo thả tệp vào đây, hoặc dán ảnh (Ctrl V).') : 'Tài khoản Xem không tải tệp lên được.' })),
+      h('div', { class: 'an-chan muted' },
+        s.thuMuc ? h('a', { href: T.urlThuMuc(s.thuMuc), target: '_blank', rel: 'noopener' }, ico('folder'), ' Thư mục Drive của công trình') : h('span', { text: 'Thư mục Drive tạo khi tải tệp đầu tiên.' }),
+        ct.linkDrive ? h('a', { href: ct.linkDrive, target: '_blank', rel: 'noopener' }, ico('link'), ' Link ảnh cũ (ghi ở thông tin khách)') : null,
+        h('span', { class: 'gian', style: 'flex:1' }),
+        h('button', { type: 'button', class: 'btn nho', disabled: !!s.cho, onclick: () => tai(id, true) }, ico('refresh'), 'Tải lại'))), id, layO);
+    root.replaceChildren(the);
+  }
+  NGHE.add(veTab);
+  // Dán ảnh chụp màn hình (Ctrl V) khi đang ở tab Ảnh & tệp.
+  document.addEventListener('paste', e => {
+    if (!root || !root.isConnected || V3.R.tab !== 'anh' || !coTai() || document.querySelector('dialog[open]')) return;
+    if (/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) return;
+    const f = [...((e.clipboardData && e.clipboardData.files) || [])].map((x, i) => (x.name && x.name !== 'image.png' ? x : new File([x], 'Dán ' + T.nhanGio(new Date()).replace(' ', '_') + (i ? '_' + i : '') + '.' + (duoi(x.name) || 'png'), { type: x.type })));
+    if (!f.length) return;
+    e.preventDefault();
+    const s = st(cur);
+    themTep(cur, f, { nhom: s.loc || s.nhomTai || nhomMacDinh(cur) });
+  });
+  V3.TAB['anh'] = { mo(vung, ctx) { root = vung; cur = ctx.id; if (cu(cur)) tai(cur); veTab(); } };
+
+  // ---------- Thẻ nhỏ (Tổng quan, Nghiệm thu) ----------
+  const THE = new Map();
+  function theNho(ctId, nhom, tieuDe, goiY) {
+    const khoa = ctId + '|' + (nhom || '');
+    let el = THE.get(khoa);
+    if (!el) { el = h('section', { class: 'card' }); Object.assign(el, { _ct: ctId, _nhom: nhom || '', _td: tieuDe, _gy: goiY || '' }); THE.set(khoa, el); }
+    keoThaMot(el);
+    if (cu(ctId)) tai(ctId);
+    veThe(el);
+    return el;
+  }
+  function keoThaMot(el) { if (!el._keo) { el._keo = true; keoTha(el, el._ct, () => ({ nhom: el._nhom || nhomMacDinh(el._ct) })); } }
+  function veThe(el) {
+    const s = st(el._ct), ds = (s.ds || []).filter(r => !el._nhom || r.nhom === el._nhom);
+    const dang = HANG.filter(v => v.ctId === el._ct && dangTai(v) && (!el._nhom || v.nhom === el._nhom)).length;
+    const xemHet = V3.aDi({ man: 'ct', ct: el._ct, tab: 'anh' }, { class: 'btn nho', onclick: () => { st(el._ct).loc = el._nhom; } }, 'Xem tất cả', ico('right'));
+    thay(el,
+      h('div', { class: 'hang', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0' }, el._td, ds.length ? h('span', { class: 'muted mono', style: 'font-size:12px;font-weight:500', text: ' · ' + ds.length }) : null), xemHet),
+      !s.ds ? (s.tt === 'loi' ? h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Chưa tải được ảnh: ' + s.loi }) : h('div', { class: 'skel', style: 'height:64px' }))
+        : ds.length ? h('div', { class: 'an-dai' }, ds.slice(0, 8).map(r => h('button', { type: 'button', title: r.ghiChu || r.ten, 'aria-label': 'Xem ' + (r.ghiChu || r.ten), onclick: () => xemLon(el._ct, ds, r) }, hinh(el._ct, r, 200))))
+          : h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: el._gy || 'Chưa có ảnh.' }),
+      ds.length > 8 ? h('small', { class: 'muted', text: 'và ' + (ds.length - 8) + ' tệp khác' }) : null,
+      dang ? h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:13px', text: 'Đang tải lên ' + dang + ' tệp…' }) : null,
+      coTai() ? h('div', { class: 'chips', style: 'margin-top:10px' }, nutTai(el._ct, () => ({ nhom: el._nhom || nhomMacDinh(el._ct) }), true)) : null);
+  }
+  NGHE.add(() => THE.forEach(el => { if (el.isConnected) veThe(el); }));
+
+  // ---------- Ô "Kèm ảnh" trong hộp thoại (Báo sự cố, Đã xử lý) ----------
+  function oKem(nhan) {
+    let ds = [];
+    const kq = h('div', { class: 'an-kem' });
+    const ve = () => thay(kq,...ds.map((f, i) => h('span', { class: 'tag' }, f.name, h('button', { type: 'button', 'aria-label': 'Bỏ ' + f.name, onclick: () => { ds.splice(i, 1); ve(); } }, '×'))),
+      h('button', { type: 'button', class: 'btn nho', onclick: () => chon(cham ? 'anh' : 'tep', f => { ds = ds.concat(f); ve(); }) }, ico(cham ? 'camera' : 'image'), ds.length ? 'Thêm' : cham ? 'Chụp ảnh' : 'Chọn ảnh / tệp'),
+      cham ? h('button', { type: 'button', class: 'btn nho', onclick: () => chon('tep', f => { ds = ds.concat(f); ve(); }) }, ico('upload'), 'Chọn tệp') : null);
+    ve();
+    return { el: h('div', { class: 'fld' }, h('span', { text: nhan || 'Kèm ảnh / video (không bắt buộc)' }), kq), tep: () => ds.slice() };
+  }
+
+  V3.ANH = { st, tai, themTep, theNho, oKem, xemLon, HANG };
+})();
+</script>

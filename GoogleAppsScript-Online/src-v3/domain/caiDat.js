@@ -62,7 +62,7 @@ const DomCaiDat = (function () {
   function quyenFile(vaiTro, an) {
     if (an || !TEN_VAI_TRO[vaiTro]) return { duLieu: null, mauIn: null, hoSo: null, saoLuu: null };
     if (vaiTro === 'xem') return { duLieu: 'xem', mauIn: 'xem', hoSo: 'xem', saoLuu: null };
-    if (vaiTro === 'tho') return { duLieu: 'sua', mauIn: 'xem', hoSo: 'xem', saoLuu: null };
+    if (vaiTro === 'tho') return { duLieu: 'sua', mauIn: 'xem', hoSo: 'sua', saoLuu: null }; // hoSo Sửa: thợ tải ảnh lên (GĐ12)
     if (vaiTro === 'nhan_vien') return { duLieu: 'sua', mauIn: 'xem', hoSo: 'sua', saoLuu: null };
     return { duLieu: 'sua', mauIn: 'sua', hoSo: 'sua', saoLuu: 'sua' };
   }

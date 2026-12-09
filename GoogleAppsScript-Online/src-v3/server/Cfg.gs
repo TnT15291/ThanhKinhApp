@@ -4,7 +4,7 @@
  * thêm cột mới vào cuối mảng là an toàn; KHÔNG đổi tên hay xóa cột đã có dữ liệu.
  */
 const V3 = Object.freeze({
-  phienBan: 'V3 @19',
+  phienBan: 'V3 GĐ12 + GĐ9 bổ sung',
   tenFileDuLieu: 'Thành Kính – Dữ liệu V3 (TEST)',
   tenFileMauIn: 'Thành Kính – Mẫu in V3 (TEST)',
   // Thư mục "Thành Kính V3 (TEST)" trong thư mục TEST. Bản thật sẽ có thư mục riêng (GĐ10).
@@ -41,7 +41,9 @@ const V3_BANG = Object.freeze({
   // GĐ8 · Hồ sơ & lịch sử: bản chụp nội dung một bản ghi (HoSo.gs). d1…d4 = JSON chia 4 ô. Không có cột meta.
   PhienBan: ['id', 'congTrinh', 'bang', 'banGhi', 'banVersion', 'luc', 'boi', 'lyDo', 'chupLuc', 'chupBoi', 'tomTat', 'd1', 'd2', 'd3', 'd4'],
   // GĐ10 · góp ý / báo lỗi khi chạy thử (VanHanh.gs). Tự tạo khi có người gửi góp ý đầu tiên. nguoi = tên người gửi.
-  GopY: ['id', 'loai', 'noiDung', 'man', 'nguoi', 'trangThai', 'traLoi']
+  GopY: ['id', 'loai', 'noiDung', 'man', 'nguoi', 'trangThai', 'traLoi'],
+  // GĐ12 · ảnh, video, tệp của công trình (TaiLieu.gs). Tệp nằm trong Drive (fileId); tự tạo bảng khi tải tệp đầu tiên.
+  TaiLieu: ['id', 'congTrinh', 'fileId', 'ten', 'mime', 'kichThuoc', 'nhom', 'buoc', 'ghiChu', 'trangThai']
 });
 const V3_KHONG_META = ['NhatKy', 'CauHinh', 'PhienBan'];
 

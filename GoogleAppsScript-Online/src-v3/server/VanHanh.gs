@@ -90,7 +90,7 @@ function v3LuuThongBao_(p) {
 }
 
 // ---------- Kiểm tra dữ liệu ----------
-const V3_BANG_KIEM_TRA = ['CongTrinh', 'SoDo', 'Buoc', 'ThanhToan', 'ChiPhi', 'ChungTu', 'VatTu', 'DanhMuc', 'NguoiDung', 'CauHinh', 'GopY'];
+const V3_BANG_KIEM_TRA = ['CongTrinh', 'SoDo', 'Buoc', 'ThanhToan', 'ChiPhi', 'ChungTu', 'VatTu', 'DanhMuc', 'NguoiDung', 'CauHinh', 'GopY', 'TaiLieu'];
 function v3KiemTraDuLieu_() {
   const ss = v3Ss_(), bang = {}, cotCan = {};
   const co = V3_BANG_KIEM_TRA.filter(t => !!ss.getSheetByName(t));

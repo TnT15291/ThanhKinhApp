@@ -107,20 +107,24 @@ V3.BUOC = (function () {
     const loi = h('div', { class: 'err', role: 'alert' });
     const nut = h('button', { type: 'submit', class: 'btn ' + (laSuCo ? 'nguy' : 'pri'), form: 'f-sc' }, laSuCo ? 'Báo sự cố' : 'Lưu');
     const cuGhiChu = giaTri(cu, 'ghiChu');
+    const kem = V3.ANH && V3.coQuyen('tho') ? V3.ANH.oKem(laSuCo ? 'Ảnh / video sự cố (không bắt buộc)' : 'Ảnh sau khi xử lý (không bắt buộc)') : null;
     const form = h('form', { id: 'f-sc', novalidate: true, style: 'display:flex;flex-direction:column;gap:12px', onsubmit: async e => {
       e.preventDefault();
       if (!o.value.trim()) { loi.textContent = laSuCo ? 'Ghi ngắn chuyện gì xảy ra.' : 'Ghi ngắn đã xử lý thế nào.'; o.focus(); return; }
       const td = { trangThai: laSuCo ? 'Sự cố' : sau, ghiChu: DomTienDo.themGhiChu(cuGhiChu, (laSuCo ? 'SỰ CỐ: ' : 'Đã xử lý: ') + o.value.trim(), hn, toiTen()) };
       nut.disabled = true;
       const r = await lam(ctId, ma, td, laSuCo ? 'báo sự cố' : 'xử lý sự cố', (laSuCo ? 'Đã báo sự cố ' : 'Đã ghi xử lý sự cố ') + nhan(ctId, ma) + '.');
-      if (r) d.dong(); else nut.disabled = false;
+      if (r) {
+        d.dong();
+        if (kem && kem.tep().length) V3.ANH.themTep(ctId, kem.tep(), { nhom: 'su_co', buoc: ma, ghiChu: (laSuCo ? 'Sự cố: ' : 'Đã xử lý: ') + o.value.trim() });
+      } else nut.disabled = false;
     } },
       cuGhiChu ? h('div', { class: 'ghichu-cu' }, h('small', { text: 'Ghi chú hiện có' }), h('div', { text: cuGhiChu })) : null,
       h('label', { class: 'fld' }, h('span', { text: laSuCo ? 'Chuyện gì xảy ra?' : 'Đã xử lý thế nào?' }), o),
-      chon ? h('div', { class: 'fld' }, h('span', { text: 'Bước này sau khi xử lý' }), chon) : null, loi);
+      chon ? h('div', { class: 'fld' }, h('span', { text: 'Bước này sau khi xử lý' }), chon) : null, kem ? kem.el : null, loi);
     const d = V3.hop({ tieuDe: (laSuCo ? 'Báo sự cố · ' : 'Đã xử lý sự cố · ') + 'B' + i.so + ' ' + i.ten, than: h('div', null, h('p', { class: 'muted', style: 'margin:0 0 12px;font-size:13px', text: tenCT(ctId) }), form),
       chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Thôi'), nut),
-      hoiTruocKhiDong: () => !o.value.trim() || window.confirm('Bỏ nội dung đang viết?') });
+      hoiTruocKhiDong: () => (!o.value.trim() && !(kem && kem.tep().length)) || window.confirm('Bỏ nội dung đang viết?') });
   }
   const suCo = (ctId, ma) => hopGhiChu(ctId, ma, 'su_co');
   const xuLy = (ctId, ma) => hopGhiChu(ctId, ma, 'xu_ly');

@@ -85,9 +85,10 @@ function v3DocHoSo_(p, nd) {
   const ss = v3Ss_(), id = String((p && p.congTrinh) || '');
   const ct = dbTim_(ss, 'CongTrinh', id);
   if (!ct) return { khongThay: true, id };
-  const d = dbDocNhieu_(ss, ['Buoc', 'ThanhToan', 'ChiPhi', 'ChungTu'], { caDaXoa: true });
+  const coTL = !!ss.getSheetByName('TaiLieu'), bangCt = ['Buoc', 'ThanhToan', 'ChiPhi', 'ChungTu'].concat(coTL ? ['TaiLieu'] : []);
+  const d = dbDocNhieu_(ss, bangCt, { caDaXoa: true });
   const ids = new Set([id]);
-  ['Buoc', 'ThanhToan', 'ChiPhi', 'ChungTu'].forEach(t => d[t].forEach(r => { if (r.congTrinh === id) ids.add(String(r.id)); }));
+  bangCt.forEach(t => d[t].forEach(r => { if (r.congTrinh === id) ids.add(String(r.id)); }));
   // Nhật ký: đọc thô, chỉ giải JSON của các dòng thuộc công trình này.
   const nk = [];
   let tong = 0;

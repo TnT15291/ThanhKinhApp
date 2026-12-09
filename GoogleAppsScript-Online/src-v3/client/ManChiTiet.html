@@ -7,7 +7,7 @@
   'use strict';
   const { h, ico, aDi, S, K } = V3;
   const TAB = [['tong-quan', 'Tổng quan'], ['so-do', 'Số đo'], ['bao-gia', 'Báo giá'], ['dat-kinh', 'Đặt kính'], ['vat-tu', 'Vật tư'],
-    ['nghiem-thu', 'Nghiệm thu'], ['thu-chi', 'Thu chi'], ['ho-so', 'Hồ sơ & lịch sử']];
+    ['nghiem-thu', 'Nghiệm thu'], ['anh', 'Ảnh & tệp'], ['thu-chi', 'Thu chi'], ['ho-so', 'Hồ sơ & lịch sử']];
   // Bản chi tiết mới nhất lấy từ máy chủ (khác bản danh sách: có version mới nhất để sửa).
   const ct = { id: '', du: null, dangTai: false, loi: '', khongThay: false };
   let root = null;
@@ -125,7 +125,7 @@
           sua && V3.VH ? h('button', { type: 'button', class: 'btn', onclick: () => V3.VH.moNhanBan(c), title: 'Tạo công trình mới từ đơn này (chép thông tin, số đo, cách tính báo giá)' }, ico('copy'), 'Tạo mới từ đây') : null,
           sua ? h('button', { type: 'button', class: 'btn nguy', onclick: () => xoa(c), 'aria-label': 'Xóa công trình ' + c.id }, ico('trash')) : null)),
       steps, tabs);
-    if (tab === 'tong-quan') { E.khoa = 'tong-quan'; E.than.replaceChildren(h('div', { class: 'ctgrid' }, h('div', null, now, buocList), h('div', null, khach, tienCard, tiles))); }
+    if (tab === 'tong-quan') { E.khoa = 'tong-quan'; E.than.replaceChildren(h('div', { class: 'ctgrid' }, h('div', null, now, buocList), h('div', null, khach, tienCard, tiles, V3.ANH ? V3.ANH.theNho(c.id, '', 'Ảnh & tệp', 'Chưa có ảnh. Chụp ảnh khảo sát, thi công, sự cố, nghiệm thu: ảnh lưu vào thư mục Drive của công trình.') : null))); }
     else if (E.khoa !== c.id + ':' + tab) { E.khoa = c.id + ':' + tab; V3.TAB[tab].mo(E.than, { id: c.id, congTrinh: c }); }
   }
 

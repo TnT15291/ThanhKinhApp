@@ -114,6 +114,13 @@ const V3_API = {
   chuyenNhap: { quyen: 'quan_tri', fn: p => v3ChuyenNhap_(p) },
   // GĐ11 · Phiếu nhập từ Sheets (PhieuNhap.gs): đọc link Google Sheets; ghi bằng các lệnh ở trên
   phieuDocLink: { quyen: 'tho', fn: p => v3PhieuDocLink_(p) },
+  // GĐ12 · Ảnh, video, tệp của công trình (TaiLieu.gs). Thợ: công trình được giao; sửa / xóa tệp mình tải.
+  docTaiLieu: { quyen: 'xem', fn: (p, nd) => v3DocTaiLieu_(p, nd) },
+  anhNho: { quyen: 'xem', fn: (p, nd) => v3AnhNho_(p, nd) },
+  taiLenBatDau: { quyen: 'tho', fn: (p, nd) => v3TaiLenBatDau_(p, nd) },
+  taiLenPhan: { quyen: 'tho', fn: p => v3TaiLenPhan_(p) },
+  suaTaiLieu: { quyen: 'tho', fn: (p, nd) => v3SuaTaiLieu_(p, nd) },
+  xoaTaiLieu: { quyen: 'tho', fn: (p, nd) => v3XoaTaiLieu_(p, nd) },
   saoLuuNgay: { quyen: 'quan_tri', fn: () => v3SaoLuuNgay_() },
   datSaoLuuTuDong: { quyen: 'quan_tri', fn: p => v3DatSaoLuuTuDong_(p) },
   // Phép thử GĐ0 (trang ?trang=kiem-tra)

@@ -117,7 +117,7 @@ Không có cột mới, nên không cần chạy lại menu Cài đặt.
 
 ## Còn lại / cần làm trên Google thật
 
-0. **Phần bổ sung 09/12 chưa đưa lên Web App** (mới commit git). Đưa lên theo quy trình triển khai (clasp push + deploy giữ link). Không có cột mới.
+0. Phần bổ sung 09/12 đã đưa lên **Web App @21** (09/12/2026, cùng GĐ12; phienBan 'V3 GĐ12 + GĐ9 bổ sung'). Không có cột mới.
 1. Thử với file thật: Cài đặt → Dữ liệu cũ, dán link thư mục khách V2 (hoặc thư mục Test Khách). Tài khoản Quản trị phải xem được các file đó.
 2. **Câu hỏi 7 (mục 7) vẫn chờ sếp:** chuyển những khách nào, từ ngày nào. Màn này cho chọn từng file, nên không chặn GĐ9.
 3. TEST01–08 đã được chép vào V3 bằng tay ngày 08/12 (TK-26-001…008) nhưng chưa có `fileCuId`. Nếu nhập lại các file đó bằng màn này sẽ ra công trình trùng: xóa TK-26-001…008 trước, hoặc bỏ qua các file đó.

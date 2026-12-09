@@ -156,4 +156,87 @@ function giaLapFileCu(D, files) {
   return tep;
 }
 
-module.exports = { moTruong, gieoMau, gieoDongHP, giaLapFileCu, Spreadsheet, Sheet };
+/**
+ * GĐ12 · Drive giả: thư mục, tệp, tải từng phần (Drive resumable upload qua UrlFetchApp), ảnh nhỏ.
+ * Tạo thư mục Hồ sơ gốc và ghi CauHinh thuMucHoSoId. Giữ DriveApp / UrlFetchApp giả có sẵn (file cũ GĐ9, Telegram) cho mã khác.
+ * Trả dr = { tep, thuMuc, phien, chan: Set(email không có quyền ghi), hongPut: số lần PUT tới sẽ lỗi mạng, goc }.
+ */
+function giaLapDrive(D, opts) {
+  opts = opts || {};
+  const ctx = D.ctx, dr = { tep: new Map(), thuMuc: new Map(), phien: new Map(), chan: new Set(), hongPut: 0, so: 0, soPut: 0 };
+  const ma = p => p + String(++dr.so).padStart(14, '0');
+  const kiemQuyen = () => { if (dr.chan.has(D.env.email)) throw Error('Access denied: DriveApp.'); };
+  const khongCo = () => Error('No item with the given ID could be found. Possibly because you have not edited this item or you do not have permission to access it.');
+  const blob = (bytes, mime, ten) => ({ getBytes: () => bytes, getContentType: () => mime, getName: () => ten });
+  if (!ctx.Utilities.base64Decode) {
+    Object.assign(ctx.Utilities, {
+      base64Decode: s => [...Buffer.from(String(s), 'base64')].map(b => (b > 127 ? b - 256 : b)),
+      base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'),
+      newBlob: blob
+    });
+  }
+  function thuMuc(id) {
+    const f = dr.thuMuc.get(id);
+    if (!f) throw khongCo();
+    return {
+      getId: () => id, getName: () => f.ten, isTrashed: () => !!f.rac, setTrashed: v => { f.rac = !!v; },
+      createFolder: ten => { kiemQuyen(); const n = ma('FD'); dr.thuMuc.set(n, { ten, cha: id }); return thuMuc(n); },
+      createFile: b => { kiemQuyen(); const n = ma('FI'); dr.tep.set(n, { ten: b.getName(), mime: b.getContentType(), bytes: b.getBytes().slice(), cha: id, boi: D.env.email }); return tep(n); }
+    };
+  }
+  function tep(id) {
+    const t = dr.tep.get(id);
+    if (!t) throw khongCo();
+    return {
+      getId: () => id, getName: () => t.ten, setDescription: d => { t.moTa = d; },
+      setTrashed: v => { if (t.boi !== D.env.email && D.env.email !== 'chu@gmail.com') throw Error('Access denied: chỉ chủ tệp bỏ vào thùng rác được.'); t.rac = !!v; },
+      getThumbnail: () => (/^image\//.test(t.mime) ? (opts.anhThat ? blob(t.bytes, t.mime, 'thumb') : blob(t.bytes.slice(0, 64), 'image/png', 'thumb.png')) : null)
+    };
+  }
+  const cu = ctx.DriveApp || {};
+  ctx.DriveApp = Object.assign({}, cu, {
+    getFolderById: id => (dr.thuMuc.has(id) || !cu.getFolderById ? thuMuc(id) : cu.getFolderById(id)),
+    getFileById: id => (dr.tep.has(id) || !cu.getFileById ? tep(id) : cu.getFileById(id))
+  });
+  ctx.ScriptApp = Object.assign({}, ctx.ScriptApp, { getOAuthToken: () => 'tok:' + D.env.email });
+  const traLoi = (code, text, headers) => ({ getResponseCode: () => code, getContentText: () => text || '', getAllHeaders: () => headers || {}, getHeaders: () => headers || {} });
+  const fetchCu = ctx.UrlFetchApp && ctx.UrlFetchApp.fetch;
+  ctx.UrlFetchApp = { fetch: (url, o) => {
+    o = o || {};
+    const hd = o.headers || {};
+    if (String(url).indexOf('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable') === 0) {
+      if (hd.Authorization !== 'Bearer tok:' + D.env.email) return traLoi(401, '{"error":{"message":"Invalid Credentials"}}');
+      const meta = JSON.parse(o.payload), cha = meta.parents && meta.parents[0];
+      if (!dr.thuMuc.has(cha)) return traLoi(404, '{"error":{"message":"File not found: ' + cha + '"}}');
+      if (dr.chan.has(D.env.email)) return traLoi(403, '{"error":{"message":"The user does not have sufficient permissions for this file."}}');
+      const u = 'https://upload.gia-lap/phien/' + (++dr.so);
+      dr.phien.set(u, { meta, mime: hd['X-Upload-Content-Type'], tong: Number(hd['X-Upload-Content-Length']), bytes: [], boi: D.env.email });
+      return traLoi(200, '', { Location: u });
+    }
+    if (dr.phien.has(url) || String(url).indexOf('https://upload.gia-lap/') === 0) {
+      dr.soPut++;
+      if (dr.hongPut > 0) { dr.hongPut--; throw Error('Address unavailable: ' + url); }
+      const ph = dr.phien.get(url);
+      if (!ph) return traLoi(404, 'Not Found');
+      if (o.followRedirects !== false) throw Error('Phải đặt followRedirects: false (Drive trả 308 cho phần chưa xong).');
+      if (/^bytes \*\/\d+$/.test(hd['Content-Range'] || '')) return traLoi(308, '', ph.bytes.length ? { Range: 'bytes=0-' + (ph.bytes.length - 1) } : {});
+      const m =/^bytes (\d+)-(\d+)\/(\d+)$/.exec(hd['Content-Range'] || '');
+      if (!m || Number(m[3]) !== ph.tong || Number(m[1]) !== ph.bytes.length || Number(m[2]) - Number(m[1]) + 1 !== o.payload.length) return traLoi(400, 'Content-Range sai: ' + hd['Content-Range']);
+      ph.bytes = ph.bytes.concat(o.payload);
+      if (ph.bytes.length < ph.tong) return traLoi(308, '', { Range: 'bytes=0-' + (ph.bytes.length - 1) });
+      const n = ma('FI');
+      dr.tep.set(n, { ten: ph.meta.name, mime: ph.mime, bytes: ph.bytes, cha: ph.meta.parents[0], boi: ph.boi, moTa: ph.meta.description });
+      dr.phien.delete(url);
+      return traLoi(200, JSON.stringify({ id: n }));
+    }
+    if (fetchCu) return fetchCu(url, o);
+    throw Error('UrlFetchApp giả không biết ' + url);
+  } };
+  const goc = ma('FD');
+  dr.thuMuc.set(goc, { ten: 'Hồ sơ V3' });
+  dr.goc = goc;
+  D.g('v3CauHinhGhi_')(D.ss, 'thuMucHoSoId', goc, 'Thư mục hồ sơ (giả lập)');
+  return dr;
+}
+
+module.exports = { moTruong, gieoMau, gieoDongHP, giaLapFileCu, giaLapDrive, Spreadsheet, Sheet };

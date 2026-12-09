@@ -135,6 +135,10 @@ Khóa–giá trị:
 
 `id`, `loai` (`loi` / `gop_y` / `hoi`), `noiDung`, `man` (màn đang mở khi gửi), `nguoi` (tên người gửi), `trangThai` (`moi` / `dang_xem` / `da_xong` / `bo_qua`), `traLoi`, + 6 cột meta (`taoBoi` = Gmail người gửi). Góp ý / báo lỗi trong thời gian chạy song song. Tự tạo khi có góp ý đầu tiên. Người gửi chỉ đọc được dòng của mình; quản trị đọc và sửa tất cả.
 
+## TaiLieu (GĐ12)
+
+`id` (`AN-…`, trình duyệt tạo để gửi lại không trùng), `congTrinh`, `fileId` (tệp trong Drive), `ten` (tên trong Drive: "TK-26-031 · Sự cố · 2026-12-09 0930 · IMG_1234.jpg"), `mime`, `kichThuoc` (byte, số), `nhom` (`khao_sat` / `thi_cong` / `su_co` / `nghiem_thu` / `giay_to` / `khac`), `buoc` (mã bước, có thể trống), `ghiChu`, `trangThai` (`da_xoa` = xóa mềm, tệp vào thùng rác Drive), + 6 cột meta (`taoBoi` = người tải). Ảnh, video, tệp của công trình. Tệp nằm trong thư mục Drive **Hồ sơ V3 / "<mã> – <tên khách>"**; mã thư mục ghi ở `CongTrinh.thuMucHoSo` (ghi thẳng, không tăng version). Tự tạo bảng khi tải tệp đầu tiên (hoặc khi chạy menu Cài đặt).
+
 ## Ước lượng dung lượng
 
 200 công trình/năm:

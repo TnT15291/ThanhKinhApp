@@ -58,7 +58,7 @@ var DomVanHanh = (function () {
 
     // 2. Mã trùng
     let coTrung = false;
-    ['CongTrinh', 'SoDo', 'Buoc', 'ThanhToan', 'ChiPhi', 'ChungTu', 'VatTu', 'NguoiDung', 'DanhMuc'].forEach(t => {
+    ['CongTrinh', 'SoDo', 'Buoc', 'ThanhToan', 'ChiPhi', 'ChungTu', 'VatTu', 'NguoiDung', 'DanhMuc', 'TaiLieu'].forEach(t => {
       const dem = {};
       dong(t).forEach(r => { const id = String(r.id || ''); if (id) dem[id] = (dem[id] || 0) + 1; });
       const trung = Object.keys(dem).filter(k => dem[k] > 1);
@@ -69,7 +69,7 @@ var DomVanHanh = (function () {
     // 3. Liên kết với công trình
     const ctTatCa = new Set(dong('CongTrinh').map(c => String(c.id))), ctCon = con('CongTrinh');
     let coMoCoi = false;
-    [['SoDo', 'id'], ['Buoc', 'congTrinh'], ['ThanhToan', 'congTrinh'], ['ChiPhi', 'congTrinh'], ['ChungTu', 'congTrinh'], ['VatTu', 'id']].forEach(([t, k]) => {
+    [['SoDo', 'id'], ['Buoc', 'congTrinh'], ['ThanhToan', 'congTrinh'], ['ChiPhi', 'congTrinh'], ['ChungTu', 'congTrinh'], ['VatTu', 'id'], ['TaiLieu', 'congTrinh']].forEach(([t, k]) => {
       const mo = dong(t).filter(r => r[k] && !ctTatCa.has(String(r[k]))).map(r => String(r.id));
       if (mo.length) { coMoCoi = true; them('canh_bao', 'Liên kết', mo.length + ' dòng ' + t + ' không thuộc công trình nào: ' + lietKe(mo) + '.', mo); }
     });

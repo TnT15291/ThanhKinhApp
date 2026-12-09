@@ -10,7 +10,7 @@
  * Hàm đuôi K_ phải được gọi khi ĐÃ giữ khóa (trong dbGiaoDich_); hàm thường tự lấy khóa.
  */
 const V3_KIEU = {
-  so: ['version', 'giaTri', 'buocHienTai', 'soTien', 'tongTam', 'tongM2', 'soTang', 'thuTu', 'giaMacDinh', 'tong', 'phienBan'],
+  so: ['version', 'giaTri', 'buocHienTai', 'soTien', 'tongTam', 'tongM2', 'soTang', 'thuTu', 'giaMacDinh', 'tong', 'phienBan', 'kichThuoc'],
   bool: ['suCo', 'tuDong', 'thuTien', 'an', 'daGui'],
   json: ['json', 'dieuChinh', 'anhChup', 'ketQua', 'xacNhan', 'donVatTu', 'truoc', 'sau']
 };
