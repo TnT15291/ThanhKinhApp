@@ -24,7 +24,7 @@ const DomChuyen = (function () {
   const C = () => DomChung;
   const DONG_DAU = 13, COT_BUOC = 14; // hàng số đo đầu tiên; cột N = Bước 1
   const TRANG_THAI = ['Chưa làm', 'Đang làm', 'Đang chờ', 'Đã xong', 'Sự cố', 'Đã hủy'];
-  const SHEET = { goc: 'Bảng Số Liệu Gốc', bg: 'Bảng Chốt Báo Giá Khách Hàng', nm: 'Bảng Đặt Hàng Nhà Máy', bb: 'Biên Bản', tc: 'Tài chính' };
+  const SHEET = { goc: 'Bảng Số Liệu Gốc', bg: 'Bảng Chốt Báo Giá Khách Hàng', nm: 'Bảng Đặt Hàng Nhà Máy', bb: 'Biên Bản', tc: 'Tài chính', tongHop: 'Tổng Hợp Tháng' };
 
   const o = (m, r, c) => { const row = m && m[r - 1]; const v = row ? row[c - 1] : ''; return v === undefined || v === null ? '' : v; };
   const chu = v => String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim();
@@ -135,9 +135,21 @@ const DomChuyen = (function () {
     return 'thuong';
   }
   function soDo(raw, md, cb) {
-    const goc = raw.goc, bg = raw.bg || [], nm = raw.nm || [], bb = raw.bb || [];
+    const goc = raw.goc;
     const tong = timTong(goc);
     if (!tong) throw Error('Không thấy dòng TỔNG ở cột A của "' + SHEET.goc + '" (từ hàng 13).');
+    // Sheet phụ đã thêm/xóa hàng riêng (dòng TỔNG khác hàng với Gốc): không đọc theo cùng hàng được nữa.
+    // Báo giá → ghép đơn giá theo rộng × cao (bên dưới); Nhà máy, Biên bản → bỏ qua sheet đó.
+    const lechHang = (k, viec) => {
+      const m = raw[k] || [], t = m.length ? timTong(m) : 0;
+      if (!t || t === tong) return false;
+      cb.push('Sheet "' + SHEET[k] + '" đã thêm/xóa hàng riêng (dòng TỔNG ở hàng ' + t + ', Gốc ở hàng ' + tong + '): ' + viec + '.');
+      return true;
+    };
+    const bgLech = lechHang('bg', 'ghép đơn giá và ký hiệu theo rộng × cao');
+    const nmLech = lechHang('nm', 'không suy được kiểu lắp và ghi chú nhà máy, kiểu lắp theo tên nhóm');
+    const bbLech = lechHang('bb', 'không lấy số nghiệm thu thực tế');
+    const bgGoc = raw.bg || [], bg = bgLech ? [] : bgGoc, nm = nmLech ? [] : raw.nm || [], bb = bbLech ? [] : raw.bb || [];
     // Nhóm theo cột B
     const nhom = [];
     for (let r = DONG_DAU; r < tong; r++) { const b = chu(o(goc, r, 2)); if (b) nhom.push({ start: r, ten: b }); }
@@ -147,7 +159,7 @@ const DomChuyen = (function () {
     }
     nhom.forEach((g, i) => { g.end = i + 1 < nhom.length ? nhom[i + 1].start - 1 : tong - 1; g.ho = nhomCua(g.ten); });
 
-    const sd = { tang: [], phuKien: [], nghiemThu: {} }, giaTam = {}, giaPK = {}, tru = {};
+    const sd = { tang: [], phuKien: [], nghiemThu: {} }, giaTam = {}, giaPK = {}, tru = {}, thuTu = [];
     let nTam = 0, nPK = 0, tg = null;
     nhom.forEach(g => {
       const so = (/(\d+)\s*$/.exec(g.ten) || [])[1] || '';
@@ -185,7 +197,12 @@ const DomChuyen = (function () {
         const ghiNM = chu(o(nm, r, 8));
         if (ghiNM) tam.ghiChuNM = ghiNM.slice(0, 200);
         tg.tam.push(tam);
+        thuTu.push({ tam, gocB, kyMacDinh });
         if (bGia !== null) giaTam[id] = bGia;
+        // Thành tiền (I) gõ tay khác m² × đơn giá: tổng V3 sẽ lệch file cũ, báo hàng nào.
+        const bI = soO(o(bg, r, 9)), slT = soO(gSL);
+        if (bGia !== null && bI !== null && rong && cao && slT !== null && Math.abs(bI - rong * cao / 1e6 * slT * bGia) > 1)
+          cb.push('Hàng ' + r + ' (STT ' + stt + '): thành tiền trên Báo giá (' + C().lamTron(bI).toLocaleString('vi-VN') + ' đ) đã sửa tay, khác m² × đơn giá.');
         // Báo giá sửa riêng kích thước/SL: V3 lấy theo số đo, báo để người duyệt biết.
         const bRo = soO(bR), bCa = soO(bC), bS = soO(bSL);
         if (bg.length >= r && ((bRo !== null && bRo !== (rong || 0)) || (bCa !== null && bCa !== (cao || 0))))
@@ -205,6 +222,7 @@ const DomChuyen = (function () {
         }
       }
     });
+    if (bgLech) ghepBaoGia(bgGoc, thuTu, sd, giaTam, giaPK, cb);
     sd.tang = sd.tang.filter(t => t.tam.length);
 
     // Kiểu lắp của từng tầng theo mức trừ ở Nhà Máy
@@ -222,13 +240,42 @@ const DomChuyen = (function () {
         le.forEach(x => { x.truRong = tru[x.id].r; x.truCao = tru[x.id].c; });
         if (le.length) cb.push('Tầng ' + t.ten + ': ' + le.length + ' tấm có mức trừ riêng ở Nhà máy (' + [...new Set(le.map(x => tru[x.id].r + '/' + tru[x.id].c))].join(', ') + ' mm), giữ theo từng tấm.');
         if (t._ho === 'pb' && t.kieuLap !== 'phu_bi') cb.push('Tầng ' + t.ten + ': nhóm Phủ bì nhưng Nhà máy có trừ: theo số Nhà máy.');
-      } else if (coNM || raw.nm && raw.nm.length) {
+      } else if (coNM || nm.length) {
         if (t.tam.some(x => x.rong && x.cao)) cb.push('Tầng ' + t.ten + ': Nhà máy không có số → kiểu lắp theo tên nhóm (' + (t.kieuLap === 'phu_bi' ? 'Phủ bì' : 'Lọt khung') + ').');
       }
       delete t._ho;
     });
     if (!raw.nm || !raw.nm.length) cb.push('Không có sheet "' + SHEET.nm + '": kiểu lắp theo tên nhóm.');
     return { sd, giaTam, giaPK, tong };
+  }
+
+  // Báo giá đã thêm/xóa hàng riêng: ghép từng tấm của Gốc (theo thứ tự) với hàng Báo giá kế tiếp cùng rộng × cao.
+  // Dòng chữ chỉ có trên Báo giá (phí vận chuyển…) có giá hoặc SL → phụ kiện; không có cả hai → dòng ghi chú, bỏ.
+  function ghepBaoGia(bg, thuTu, sd, giaTam, giaPK, cb) {
+    const tBG = timTong(bg), hang = [];
+    for (let r = DONG_DAU; r < tBG; r++) hang.push({ r, B: chu(o(bg, r, 2)), C: o(bg, r, 3), D: soO(o(bg, r, 4)), F: soO(o(bg, r, 6)), H: soO(o(bg, r, 8)), dung: false });
+    let p = 0, n = 0;
+    thuTu.forEach(x => {
+      const t = x.tam;
+      for (let k = p; k < hang.length; k++) {
+        const b = hang[k];
+        if (b.dung || soO(b.C) !== (t.rong || null) || b.D !== (t.cao || null)) continue;
+        b.dung = true; p = k + 1; n++;
+        if (b.H !== null) giaTam[t.id] = b.H;
+        if (b.B && !(x.gocB && fold(b.B) === fold(x.gocB))) t.kyHieu = b.B.slice(0, 30);
+        return;
+      }
+    });
+    hang.filter(b => !b.dung && laChu(b.C)).forEach(b => {
+      const co = sd.phuKien.find(x => fold(x.ten) === fold(b.C));
+      if (co) { if (b.H !== null && giaPK[co.id] === undefined) giaPK[co.id] = b.H; return; }
+      if (b.H === null && b.F === null) { cb.push('Báo giá hàng ' + b.r + ': dòng ghi chú "' + chu(b.C) + '" không chuyển.'); return; }
+      const id = 'p' + (sd.phuKien.length + 1) + 'q' + b.r;
+      sd.phuKien.push({ id, ten: chu(b.C).slice(0, 200), donVi: '', sl: b.F });
+      if (b.H !== null) giaPK[id] = b.H;
+      cb.push('Báo giá hàng ' + b.r + ': "' + chu(b.C) + '" chỉ có trên Báo giá → thêm thành phụ kiện.');
+    });
+    cb.push('Đã ghép đơn giá theo rộng × cao: ' + n + '/' + thuTu.length + ' tấm' + (n < thuTu.length ? ' (' + (thuTu.length - n) + ' tấm không thấy trên Báo giá, dùng đơn giá chung)' : '') + '.');
   }
 
   // Đơn giá: giá gặp nhiều nhất làm đơn giá chung; tầng cùng một giá khác thì ghi đè theo tầng; còn lại theo tấm.
@@ -337,5 +384,101 @@ const DomChuyen = (function () {
     return kq;
   }
 
-  return { SHEET, DONG_DAU, timTong, thongTin, quyTrinh, soDo, dieuChinh, chiPhi, dau, doc };
+  // ---------- Đồng bộ lại công trình đã chuyển (khách còn làm trên file cũ) ----------
+  // Phiếu thu / chi phí do lần chuyển tạo ra (ghi chú kết thúc bằng "(file cũ)"): đồng bộ lại thì sửa/xóa các dòng này,
+  // dòng người dùng tự ghi trên V3 giữ nguyên.
+  const laTuFileCu = ghiChu => /\(file cũ\)$/.test(String(ghiChu || '').trim());
+  // Các trường thông tin đồng bộ từ file cũ. sdt: file cũ không có ô riêng, trống thì giữ số đã có trên V3.
+  const TRUONG_CT = { tenKhach: 'Khách hàng', sdt: 'Điện thoại', diaChi: 'Địa chỉ', loaiKinh: 'Loại kính', loaiSap: 'Loại sập', mauSonNgoai: 'Sơn ngoài',
+    ngayDat: 'Ngày đặt', ngayLap: 'Ngày lắp', luuY: 'Lưu ý', linkDrive: 'Link Drive', trangThai: 'Trạng thái', buocHienTai: 'Bước hiện tại', suCo: 'Sự cố' };
+
+  /**
+   * Giá trị công trình khi nhập/đồng bộ: theo file cũ (Z6) để công nợ khớp Tổng Hợp. Bản chốt báo giá mới nhất trên V3
+   * bằng đúng tổng V3 tính từ file cũ thì giữ theo bản chốt (lệch Z6 tối đa 1 đ do làm tròn), khỏi đổi qua đổi lại.
+   */
+  function giaTriNhap(kq, tongChot) {
+    const cu = kq.doiChieu[2].cu, moi = kq.tomTat.giaTri;
+    if (tongChot !== null && tongChot !== undefined && moi !== null && Number(tongChot) === moi) return moi;
+    return cu === null ? null : C().lamTron(cu);
+  }
+
+  /** Các thay đổi đồng bộ sẽ ghi vào V3. Ghi theo file cũ: mỗi trường khác nhau thành một thay đổi. */
+  function capNhatCT(ctCu, kq, giaTri) {
+    const td = {};
+    Object.keys(TRUONG_CT).forEach(k => {
+      let v = kq.congTrinh[k];
+      if (k === 'sdt' && !v) return;
+      if (v === undefined) return;
+      if (String(ctCu[k] === null || ctCu[k] === undefined ? '' : ctCu[k]) !== String(v === null ? '' : v)) td[k] = v;
+    });
+    const gCu = ctCu.giaTri === '' || ctCu.giaTri === undefined ? null : ctCu.giaTri;
+    if ((gCu === null ? null : Number(gCu)) !== giaTri) td.giaTri = giaTri;
+    return td;
+  }
+
+  /**
+   * So bản V3 đang có với bản mới đọc từ file cũ. hienCo = { congTrinh, soDo (json), buoc: [hàng Buoc], phieu, chiPhi: [chỉ dòng từ file cũ],
+   * dieuChinh (nháp báo giá) }. Trả [{ phan, ten, cu, moi }] để hiện trong hộp Duyệt; rỗng = đã giống file cũ.
+   */
+  function khacBiet(hienCo, kq, giaTri) {
+    const out = [], s = v => (v === null || v === undefined ? '' : typeof v === 'boolean' ? (v ? 'có' : 'không') : String(v));
+    const tien = v => (v === null || v === undefined || v === '' ? '' : C().lamTron(Number(v)).toLocaleString('vi-VN') + ' đ');
+    const td = capNhatCT(hienCo.congTrinh || {}, kq, giaTri);
+    Object.keys(td).forEach(k => out.push({ phan: 'Thông tin', ten: k === 'giaTri' ? 'Giá trị' : TRUONG_CT[k], cu: k === 'giaTri' ? tien(hienCo.congTrinh.giaTri) : s(hienCo.congTrinh[k]), moi: k === 'giaTri' ? tien(td[k]) : s(td[k]) }));
+    if (JSON.stringify(hienCo.soDo || null) !== JSON.stringify(kq.soDo)) {
+      const a = DomSoDo.tinh(hienCo.soDo || { tang: [] }), b = DomSoDo.tinh(kq.soDo);
+      out.push({ phan: 'Số đo', ten: 'Số đo', cu: a.tongTam + ' tấm · ' + a.tongM2 + ' m²', moi: b.tongTam + ' tấm · ' + b.tongM2 + ' m²' + (a.tongTam === b.tongTam && a.tongM2 === b.tongM2 ? ' (sửa ký hiệu / kiểu lắp / ghi chú)' : '') });
+    }
+    if (JSON.stringify(hienCo.dieuChinh || null) !== JSON.stringify(kq.dieuChinh || null))
+      out.push({ phan: 'Báo giá', ten: 'Đơn giá / phụ kiện', cu: hienCo.dieuChinh ? 'đơn giá chung ' + tien(hienCo.dieuChinh.donGia) : 'chưa có', moi: kq.dieuChinh ? 'đơn giá chung ' + tien(kq.dieuChinh.donGia) : 'không có giá' });
+    const TEN_B = { trangThai: 'trạng thái', ngay: 'ngày', nguoi: 'người', ghiChu: 'ghi chú' };
+    const bCu = new Map((hienCo.buoc || []).map(b => [b.buoc, b]));
+    kq.buoc.forEach(b => {
+      const a = bCu.get(b.buoc) || {};
+      Object.keys(TEN_B).forEach(k => { if (s(a[k]) !== s(b[k])) out.push({ phan: 'Tiến độ', ten: b.buoc + ' · ' + TEN_B[k], cu: s(a[k]), moi: s(b[k]) }); });
+      bCu.delete(b.buoc);
+    });
+    bCu.forEach((a, ma) => { if (a.ngay || a.nguoi || a.trangThai || a.ghiChu) out.push({ phan: 'Tiến độ', ten: ma + ' (file cũ không còn dữ liệu)', cu: [a.trangThai, a.ngay, a.nguoi].filter(Boolean).join(' · '), moi: 'xóa trống' }); });
+    const pCu = new Map((hienCo.phieu || []).map(p => [p.buoc, p]));
+    kq.phieuThu.forEach(p => {
+      const a = pCu.get(p.buoc);
+      if (!a || Number(a.soTien) !== p.soTien || s(a.ngay) !== s(p.ngay)) out.push({ phan: 'Thu tiền', ten: 'Phiếu thu ' + p.buoc, cu: a ? tien(a.soTien) + ' · ' + s(a.ngay) : '', moi: tien(p.soTien) + ' · ' + s(p.ngay) });
+      pCu.delete(p.buoc);
+    });
+    pCu.forEach(a => out.push({ phan: 'Thu tiền', ten: 'Phiếu thu ' + (a.buoc || a.id), cu: tien(a.soTien), moi: 'xóa (file cũ không còn khoản này)' }));
+    const cCu = new Map((hienCo.chiPhi || []).map(c => [c.ghiChu, c]));
+    kq.chiPhi.forEach(c => {
+      const a = cCu.get(c.ghiChu);
+      if (!a || Number(a.soTien) !== c.soTien) out.push({ phan: 'Chi phí', ten: c.ghiChu.replace(/ \(file cũ\)$/, ''), cu: a ? tien(a.soTien) : '', moi: tien(c.soTien) });
+      cCu.delete(c.ghiChu);
+    });
+    cCu.forEach(a => out.push({ phan: 'Chi phí', ten: String(a.ghiChu).replace(/ \(file cũ\)$/, ''), cu: tien(a.soTien), moi: 'xóa (file cũ không còn khoản này)' }));
+    return out;
+  }
+
+  // ---------- Bảng Tổng Hợp V2 (sheet "Tổng Hợp Tháng") làm nguồn danh sách ----------
+  /**
+   * rows: giá trị sheet từ hàng 1. Mỗi khách một khối 5 hàng (cột C: Ngày / Tiền liên quan / Người / Trạng thái / Ghi chú),
+   * link file khách ở cột "Link gốc" hàng đầu khối; Tổng giá trị / đã thanh toán / còn nợ ở hàng thứ 2 của khối.
+   * Trả { ds: [{ id, ten, giaTri, daThu, conNo }], loi: [..] }.
+   */
+  function docTongHop(rows) {
+    const loi = [];
+    const tim = (nhan, hang) => { for (const r of hang) { const a = rows[r - 1] || []; for (let c = 0; c < a.length; c++) if (nhan.indexOf(fold(a[c])) >= 0) return c + 1; } return 0; };
+    const cLink = tim(['link goc'], [2, 3]), cGt = tim(['tong gia tri don hang', 'tong gia tri'], [3, 2]), cThu = tim(['tong da thanh toan', 'tong thanh toan'], [3, 2]), cNo = tim(['tong con no', 'con no'], [3, 2]);
+    if (!cLink) return { ds: [], loi: ['Không thấy cột "Link gốc" ở hàng 2–3: đây không phải sheet "' + SHEET.tongHop + '" của V2.'] };
+    const ds = [], da = new Set();
+    for (let r = 4; r <= rows.length; r++) {
+      if (fold(o(rows, r, 3)) !== 'ngay') continue;
+      const ten = chu(o(rows, r, 2)), id = DomCaiDat.idFile(o(rows, r, cLink));
+      if (!id) { if (ten) loi.push('Hàng ' + r + ' (' + ten + '): không có link file khách.'); continue; }
+      if (da.has(id)) { loi.push('Hàng ' + r + ' (' + ten + '): trùng file với khách phía trên, bỏ qua.'); continue; }
+      da.add(id);
+      const so = c => (c ? soO(o(rows, r + 1, c)) : null);
+      ds.push({ id, ten, giaTri: so(cGt), daThu: so(cThu), conNo: so(cNo) });
+    }
+    return { ds, loi };
+  }
+
+  return { SHEET, DONG_DAU, timTong, thongTin, quyTrinh, soDo, dieuChinh, chiPhi, dau, doc, laTuFileCu, giaTriNhap, capNhatCT, khacBiet, docTongHop };
 })();

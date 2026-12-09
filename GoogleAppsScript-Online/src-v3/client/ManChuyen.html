@@ -28,16 +28,19 @@ table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: 
 (function () {
   'use strict';
   const { h, ico } = V3;
-  const st = { links: '', ds: [], conLai: 0, dangLay: false, dangChay: '', loi: '' };
+  const st = { links: '', ds: [], conLai: 0, canhBao: [], dangLay: false, dangChay: '', loi: '' };
   let ve = () => {};
   const KIEU = { lot_khung: 'Lọt khung', phu_bi: 'Phủ bì', tuy_chinh: 'Tùy chỉnh' };
   const so = (n, dv) => (n === null || n === undefined || n === '' ? '—' : (dv === 'đ' ? Math.round(n) : n).toLocaleString('vi-VN') + (dv ? ' ' + dv : ''));
   const ngay = iso => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '');
   const tenBuoc = ma => { const b = V3.dsBuoc().find(x => x.ma === ma); return b ? b.ten : ma; };
   const soBuoc = ma => { const i = V3.dsBuoc().findIndex(x => x.ma === ma); return i >= 0 ? 'B' + (i + 1) : ma; };
+  // Chữ trong bảng khác biệt: mã bước b04 → B4, ngày yyyy-mm-dd → dd/mm/yyyy.
+  const dep = t => String(t || '').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3/$2/$1').replace(/\bb\d{2}\b/g, m => soBuoc(m));
 
   function trangThai(f) {
     if (f.dang) return h('span', { class: 'tag', text: f.dang });
+    if (f.daChuyen && f.kq && f.kq.ok && f.kq.khac) return f.kq.khac.length ? h('span', { class: 'tag vang', text: 'Đã chuyển · file cũ đổi ' + f.kq.khac.length + ' chỗ' }) : h('span', { class: 'tag xanh', text: 'Đã chuyển · giống file cũ' });
     if (f.daChuyen) return h('span', { class: 'tag xanh', text: 'Đã chuyển' });
     if (f.loi && !f.kq) return h('span', { class: 'tag do', text: 'Lỗi' });
     if (!f.kq) return h('span', { class: 'tag', text: 'Chưa đọc' });
@@ -49,7 +52,9 @@ table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: 
     khop: st.ds.filter(f => f.kq && f.kq.ok && f.kq.khop && !f.daChuyen).length,
     lech: st.ds.filter(f => f.kq && f.kq.ok && !f.kq.khop && !f.daChuyen).length,
     loi: st.ds.filter(f => (f.loi && !f.kq) || (f.kq && !f.kq.ok)).length,
-    da: st.ds.filter(f => f.daChuyen).length
+    da: st.ds.filter(f => f.daChuyen).length,
+    daChuaDoc: st.ds.filter(f => f.daChuyen && !f.kq && !f.dang).length,
+    doi: st.ds.filter(f => f.daChuyen && f.kq && f.kq.ok && f.kq.khac && f.kq.khac.length).length
   });
 
   async function layDanhSach(links) {
@@ -58,7 +63,7 @@ table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: 
       const r = await V3.goi('chuyenDanhSach', { links });
       const cu = new Map(st.ds.map(f => [f.id, f]));
       st.ds = r.file.map(f => Object.assign(cu.get(f.id) || {}, f));
-      st.conLai = r.conLai;
+      st.conLai = r.conLai; st.canhBao = r.canhBao || [];
     } catch (e) { st.loi = e.message; }
     st.dangLay = false; ve();
   }
@@ -74,8 +79,9 @@ table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: 
   async function nhap(f) {
     f.dang = 'Đang nhập…'; ve();
     try {
-      const r = await V3.goi('chuyenNhap', { id: f.id, dau: f.kq.dau, chotBaoGia: !!f.chot });
-      f.daChuyen = r.id; f.loiNhap = r.loiChot ? 'Đã nhập, nhưng chưa chốt được báo giá: ' + r.loiChot : '';
+      const r = await V3.goi('chuyenNhap', { id: f.id, dau: f.kq.dau, chotBaoGia: !!f.chot, capNhat: !!f.daChuyen });
+      f.daChuyen = r.id; f.loiNhap = r.loiChot ? (r.capNhat ? 'Đã cập nhật' : 'Đã nhập') + ', nhưng chưa chốt được báo giá: ' + r.loiChot : '';
+      f.kq = null; // kết quả đọc lúc chưa nhập không còn đúng: bấm Kiểm tra để so với bản V3
       f.dang = ''; ve();
       return r;
     } catch (e) {
@@ -97,6 +103,8 @@ table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: 
     return { xong, loi };
   }
   async function docHet() { await chay('Đang đọc', st.ds.filter(f => !f.kq && !f.daChuyen), doc); }
+  // File đã chuyển: đọc lại để xem khách có làm tiếp trên file cũ không (cần đồng bộ lại).
+  async function kiemTraDaChuyen() { await chay('Đang kiểm tra', st.ds.filter(f => f.daChuyen && !f.kq), doc); }
   async function nhapKhop() {
     const ds = st.ds.filter(f => f.kq && f.kq.ok && f.kq.khop && !f.daChuyen);
     if (!ds.length) return;
@@ -115,13 +123,18 @@ table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: 
     const bang = (dau, rows) => h('div', { class: 'tc-cuon' }, h('table', { class: 'tc cd-bang' },
       h('thead', null, h('tr', null, dau.map(x => h('th', { class: x[1] || '', text: x[0] })))), h('tbody', null, rows)));
     const chot = h('input', { type: 'checkbox', checked: !!f.chot, disabled: !k.dieuChinh, onchange: e => { f.chot = e.target.checked; } });
-    const nut = h('button', { type: 'button', class: 'btn pri', disabled: !!f.daChuyen }, f.daChuyen ? 'Đã chuyển sang ' + f.daChuyen : 'Nhập vào V3');
+    const capNhat = !!f.daChuyen, khac = k.khac || [];
+    const nutTen = capNhat ? (khac.length ? 'Cập nhật ' + f.daChuyen + ' theo file cũ' : 'Đã giống file cũ') : 'Nhập vào V3';
+    const nut = h('button', { type: 'button', class: 'btn pri', disabled: capNhat && !khac.length }, nutTen);
     const dc = k.dieuChinh;
     const than = h('div', { class: 'cv-duyet' },
       h('section', null, h('h3', { text: 'Thông tin khách' }), h('dl', { class: 'cv-tt' },
         dong('Khách hàng', ct.tenKhach), dong('Điện thoại', ct.sdt), dong('Địa chỉ', ct.diaChi), dong('Loại kính', ct.loaiKinh), dong('Loại sập', ct.loaiSap),
         dong('Sơn ngoài', ct.mauSonNgoai), dong('Ngày đặt', ngay(ct.ngayDat)), dong('Ngày lắp', ngay(ct.ngayLap)), dong('Lưu ý', ct.luuY), dong('Link Drive', ct.linkDrive),
         dong('Tiến độ', k.tienDo.xongHet ? 'Đã xong ' + k.tienDo.n + ' bước' : 'Bước hiện tại B' + k.tienDo.hienTai + (k.tienDo.suCo ? ' · có sự cố' : '')))),
+      capNhat ? h('section', null, h('h3', { text: khac.length ? 'Đồng bộ lại ' + f.daChuyen + ': file cũ khác V3 ' + khac.length + ' chỗ' : 'Đã chuyển sang ' + f.daChuyen + ', giống file cũ' }),
+        khac.length ? [h('p', { class: 'muted', style: 'margin:0 0 6px;font-size:13px', text: 'Cập nhật sẽ ghi theo file cũ. Phiếu thu, chi phí tự ghi trên V3 giữ nguyên. Bản trước khi cập nhật được lưu ở Hồ sơ & lịch sử.' }),
+          bang([['Phần'], ['Mục'], ['Đang có trên V3'], ['Theo file cũ']], khac.map(x => h('tr', null, h('td', { text: x.phan }), h('td', { text: dep(x.ten) }), h('td', { style: 'white-space:pre-line', text: dep(x.cu) }), h('td', { style: 'white-space:pre-line', text: dep(x.moi) }))))] : null) : null,
       h('section', null, h('h3', { text: 'Đối chiếu với số của file cũ' }), bang([['Mục'], ['File cũ', 'so'], ['V3', 'so'], ['']],
         k.doiChieu.map(d => h('tr', null, h('td', { text: d.ten }), h('td', { class: 'so', text: so(d.cu, d.donVi) }), h('td', { class: 'so', text: so(d.moi, d.donVi) }),
           h('td', null, d.khop === null ? h('span', { class: 'muted', text: 'không so' }) : h('span', { class: 'cv-khop ' + (d.khop ? 'ok' : 'sai'), text: d.khop ? '✓ khớp' : '✗ lệch' })))))),
@@ -134,7 +147,7 @@ table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: 
       h('section', null, h('h3', { text: 'Báo giá' }), dc
         ? h('p', { style: 'margin:0', text: 'Đơn giá chung ' + so(dc.donGia, 'đ') + (dc.giaTang ? ' · ' + Object.keys(dc.giaTang).length + ' tầng giá riêng' : '') + (dc.giaTam ? ' · ' + Object.keys(dc.giaTam).length + ' tấm giá riêng' : '') + (dc.giaPhuKien ? ' · ' + Object.keys(dc.giaPhuKien).length + ' phụ kiện có giá' : '') + '. Tổng V3: ' + so(k.tomTat.giaTri, 'đ') + '.' })
         : h('p', { class: 'muted', style: 'margin:0', text: 'File cũ chưa có đơn giá: V3 tạo công trình chưa có báo giá.' }),
-        h('label', { class: 'cd-tich', style: 'margin-top:8px' }, chot, 'Chốt báo giá v1 ngay khi nhập (giá trị công trình lấy theo bản chốt; in lại được y nguyên)')),
+        h('label', { class: 'cd-tich', style: 'margin-top:8px' }, chot, capNhat ? 'Chốt thêm một bản báo giá nếu tổng khác bản chốt mới nhất' : 'Chốt báo giá v1 ngay khi nhập (giá trị công trình lấy theo bản chốt; in lại được y nguyên)')),
       k.buoc.length ? h('section', null, h('h3', { text: 'Tiến độ (' + k.buoc.length + ' bước có dữ liệu)' }), bang([['Bước'], ['Ngày'], ['Người'], ['Trạng thái'], ['Ghi chú']],
         k.buoc.map(b => h('tr', null, h('td', { title: tenBuoc(b.buoc), text: soBuoc(b.buoc) + ' ' + tenBuoc(b.buoc) }), h('td', { text: ngay(b.ngay) }), h('td', { text: b.nguoi }), h('td', { text: b.trangThai }), h('td', { style: 'white-space:pre-line', text: b.ghiChu })))))
         : h('p', { class: 'muted', style: 'margin:0', text: 'File cũ chưa có dữ liệu bước.' }),
@@ -142,23 +155,24 @@ table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: 
         k.phieuThu.map(p => h('tr', null, h('td', { text: 'Phiếu thu ' + soBuoc(p.buoc) }), h('td', { text: ngay(p.ngay) }), h('td', { class: 'so', text: so(p.soTien, 'đ') }), h('td', { text: p.ghiChu })))
           .concat(k.chiPhi.map(c => h('tr', null, h('td', { text: c.loai === 'kinh_nhap' ? 'Chi phí kính nhập' : 'Chi phí khác' }), h('td', { text: '' }), h('td', { class: 'so', text: so(c.soTien, 'đ') }), h('td', { text: c.ghiChu })))))) : null,
       f.loiNhap ? h('div', { class: 'loi', text: f.loiNhap }) : null);
-    const d = V3.hop({ tieuDe: 'Duyệt trước khi nhập: ' + (f.ten || ct.tenKhach), than,
+    const d = V3.hop({ tieuDe: (capNhat ? 'Đồng bộ lại ' + f.daChuyen + ': ' : 'Duyệt trước khi nhập: ') + (f.ten || ct.tenKhach), than,
       chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Đóng'), nut) });
     nut.addEventListener('click', async () => {
-      nut.disabled = true; nut.textContent = 'Đang nhập…';
+      if (capNhat && !await V3.xacNhan('Cập nhật ' + f.daChuyen + ' theo file cũ', 'Ghi ' + khac.length + ' thay đổi từ file cũ vào công trình ' + f.daChuyen + ' trên V3. Những gì đã sửa trên V3 ở các mục này sẽ bị thay bằng số của file cũ (khôi phục được ở Hồ sơ & lịch sử).', 'Cập nhật')) return;
+      nut.disabled = true; nut.textContent = capNhat ? 'Đang cập nhật…' : 'Đang nhập…';
       try {
         const r = await nhap(f);
         d.dong();
-        V3.bao('Đã chuyển "' + r.tenKhach + '" sang ' + r.id + (r.chot ? ', đã chốt báo giá v1' : '') + '.' + (f.loiNhap ? ' ' + f.loiNhap : ''), { loi: !!f.loiNhap });
+        V3.bao((r.capNhat ? 'Đã cập nhật ' + r.id + ' theo file cũ' + (r.chot ? ', đã chốt thêm bản báo giá mới' : '') : 'Đã chuyển "' + r.tenKhach + '" sang ' + r.id + (r.chot ? ', đã chốt báo giá v1' : '')) + '.' + (f.loiNhap ? ' ' + f.loiNhap : ''), { loi: !!f.loiNhap });
         V3.taiDuLieu();
-      } catch (e) { nut.disabled = false; nut.textContent = 'Nhập vào V3'; V3.bao(e.message, { loi: true }); if (e.ma === 'DA_DOI') d.dong(); }
+      } catch (e) { nut.disabled = false; nut.textContent = nutTen; V3.bao(e.message, { loi: true }); if (e.ma === 'DA_DOI') d.dong(); }
     });
   }
 
   // ---------- Vẽ ----------
   function veChuyen(lai) {
     ve = lai;
-    const o = h('textarea', { class: 'cv-o', rows: 4, placeholder: 'https://drive.google.com/drive/folders/… (thư mục chứa các file khách)\nhttps://docs.google.com/spreadsheets/d/… (mỗi dòng một file)', oninput: e => { st.links = e.target.value; } });
+    const o = h('textarea', { class: 'cv-o', rows: 4, placeholder: 'https://docs.google.com/spreadsheets/d/… (Bảng Tổng Hợp V2: lấy mọi khách trong sheet Tổng Hợp Tháng)\nhttps://drive.google.com/drive/folders/… (thư mục chứa các file khách)\nhttps://docs.google.com/spreadsheets/d/… (từng file khách, mỗi dòng một link)', oninput: e => { st.links = e.target.value; } });
     o.value = st.links;
     const n = dem(), ban = !!st.dangChay || st.ds.some(f => f.dang);
     const nutLay = h('button', { type: 'button', class: 'btn' + (st.ds.length ? '' : ' pri'), disabled: st.dangLay || ban, onclick: () => layDanhSach(o.value) }, st.dangLay ? 'Đang lấy…' : st.ds.length ? 'Lấy lại danh sách' : 'Lấy danh sách file');
@@ -167,23 +181,27 @@ table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: 
       return h('tr', null,
         h('td', { class: 'ten' }, h('b', { text: k ? k.congTrinh.tenKhach : f.ten || f.id }), k && f.ten && f.ten !== k.congTrinh.tenKhach ? h('small', { text: f.ten }) : null),
         h('td', { class: 'so', text: k ? so(k.tomTat.tongTam) + ' tấm · ' + so(k.tomTat.tongM2) + ' m²' : '' }),
-        h('td', { class: 'so', text: k ? so(k.tomTat.giaTri !== null ? k.tomTat.giaTri : k.doiChieu[2].cu, 'đ') : '' }),
+        h('td', { class: 'so', text: k ? so(k.tomTat.giaTri !== null ? k.tomTat.giaTri : k.doiChieu[2].cu, 'đ') : f.v2 ? so(f.v2.giaTri, 'đ') : '' }),
         h('td', null, trangThai(f), f.loi || f.loiNhap ? h('small', { class: 'muted', style: 'display:block;max-width:260px', text: f.loiNhap || f.loi }) : null,
           k && k.canhBao.length && !f.daChuyen ? h('small', { class: 'muted', style: 'display:block', text: k.canhBao.length + ' điều cần biết' }) : null),
         h('td', { class: 'nut' },
-          f.daChuyen ? V3.aDi({ man: 'ct', ct: f.daChuyen }, { class: 'btn' }, 'Mở ' + f.daChuyen)
+          f.daChuyen ? [V3.aDi({ man: 'ct', ct: f.daChuyen }, { class: 'btn' }, 'Mở ' + f.daChuyen),
+            k ? h('button', { type: 'button', class: 'btn', disabled: ban, onclick: () => duyet(f) }, 'Duyệt')
+              : h('button', { type: 'button', class: 'btn', disabled: ban, onclick: () => doc(f), title: 'Đọc lại file cũ, xem có gì khác V3' }, 'Kiểm tra')]
             : !k ? h('button', { type: 'button', class: 'btn', disabled: ban || (!!f.loi && !f.kq && /Không mở được/.test(f.loi)), onclick: () => doc(f) }, f.kq ? 'Đọc lại' : 'Đọc')
               : [h('button', { type: 'button', class: 'btn', disabled: ban, onclick: () => doc(f), title: 'Đọc lại file' }, ico('refresh')), h('button', { type: 'button', class: 'btn', disabled: ban, onclick: () => duyet(f) }, 'Duyệt')]));
     });
     return [
       h('section', { class: 'card' }, h('h2', { text: 'Chuyển dữ liệu file khách cũ' }),
-        h('p', { class: 'muted cd-ghi', text: 'Dán link thư mục chứa các file khách V2 (hoặc link từng file, mỗi dòng một link). App chỉ ĐỌC file cũ, không sửa. Mỗi file được đọc riêng, so với số của file cũ (số tấm, m², tổng giá trị, đã thu, còn nợ), rồi bạn duyệt và nhập. Một file chỉ nhập một lần; muốn nhập lại thì xóa công trình đã chuyển.' }),
+        h('p', { class: 'muted cd-ghi', text: 'Dán link Bảng Tổng Hợp V2, link thư mục chứa các file khách, hoặc link từng file (mỗi dòng một link). App chỉ ĐỌC file cũ, không sửa. Mỗi file được đọc riêng, so với số của file cũ (số tấm, m², tổng giá trị, đã thu, còn nợ), rồi bạn duyệt và nhập. Khách đã chuyển mà còn làm tiếp trên file cũ: bấm Kiểm tra → Duyệt → Cập nhật để đồng bộ lại, không tạo công trình mới.' }),
         o, h('div', { class: 'cv-thanh' }, nutLay,
           st.ds.length ? h('button', { type: 'button', class: 'btn pri', disabled: ban || !n.chuaDoc, onclick: docHet }, ico('refresh'), 'Đọc tất cả (' + n.chuaDoc + ')') : null,
           st.ds.length ? h('button', { type: 'button', class: 'btn' + (n.khop ? ' pri' : ''), disabled: ban || !n.khop, onclick: nhapKhop }, ico('check'), 'Nhập các file khớp (' + n.khop + ')') : null,
+          n.daChuaDoc ? h('button', { type: 'button', class: 'btn', disabled: ban, onclick: kiemTraDaChuyen, title: 'Đọc lại các file đã chuyển, xem khách có làm tiếp trên file cũ không' }, 'Kiểm tra file đã chuyển (' + n.daChuaDoc + ')') : null,
           st.dangChay ? h('span', { class: 'muted', text: st.dangChay + '…' }) : null),
         st.loi ? h('div', { class: 'loi', text: st.loi }) : null,
-        st.ds.length ? h('p', { class: 'muted', style: 'font-size:13px;margin:0 0 8px', text: st.ds.length + ' file · ' + n.da + ' đã chuyển · ' + n.khop + ' khớp · ' + n.lech + ' lệch · ' + n.loi + ' lỗi · ' + n.chuaDoc + ' chưa đọc' + (st.conLai ? ' · còn ' + st.conLai + ' file chưa lấy (tối đa 200 mỗi lần)' : '') }) : null,
+        st.canhBao.length ? h('ul', { class: 'cv-cb', style: 'margin:0 0 8px' }, st.canhBao.map(c => h('li', { text: c }))) : null,
+        st.ds.length ? h('p', { class: 'muted', style: 'font-size:13px;margin:0 0 8px', text: st.ds.length + ' file · ' + n.da + ' đã chuyển' + (n.doi ? ' (' + n.doi + ' file cũ đã đổi)' : '') + ' · ' + n.khop + ' khớp · ' + n.lech + ' lệch · ' + n.loi + ' lỗi · ' + n.chuaDoc + ' chưa đọc' + (st.conLai ? ' · còn ' + st.conLai + ' file chưa lấy (tối đa 200 mỗi lần)' : '') }) : null,
         st.ds.length ? h('div', { class: 'tc-cuon' }, h('table', { class: 'tc cd-bang cv-bang' },
           h('thead', null, h('tr', null, h('th', { text: 'Khách / file' }), h('th', { class: 'so', text: 'Số đo' }), h('th', { class: 'so', text: 'Giá trị' }), h('th', { text: 'Trạng thái' }), h('th', { class: 'nut', text: '' }))),
           h('tbody', null, rows))) : null),
@@ -192,6 +210,8 @@ table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: 
           h('li', { text: 'Thông tin khách (C5:C10, hàng 8 Sập/Sơn), ngày đặt (H4), link Drive (N11); 11 bước N5:X9; "Tiền liên quan" thành phiếu thu gắn bước.' }),
           h('li', { text: 'Số đo lấy ở Bảng Số Liệu Gốc theo nhóm cột B. Ký hiệu, đơn giá và phụ kiện gõ riêng lấy ở Bảng Chốt Báo Giá cùng hàng. Kiểu lắp suy ra từ Bảng Đặt Hàng Nhà Máy (trừ 15 = Lọt khung, không trừ = Phủ bì, khác = Tùy chỉnh).' }),
           h('li', { text: 'Ghi chú nhà máy, số nghiệm thu thực tế (Biên Bản), chi phí ở sheet Tài chính cũng được chuyển.' }),
+          h('li', { text: 'Báo giá đã chèn/xóa hàng riêng: đơn giá ghép theo rộng × cao; dòng chỉ có trên Báo giá (phí vận chuyển…) thành phụ kiện. Thành tiền gõ tay khác m² × đơn giá được báo theo từng hàng.' }),
+          h('li', { text: 'Đồng bộ lại: ghi theo file cũ thông tin, số đo, tiến độ, phiếu thu và chi phí tạo từ file cũ, nháp báo giá. Phiếu thu, chi phí tự ghi trên V3 giữ nguyên.' }),
           h('li', { text: 'File "Lệch": mở Duyệt để xem số nào khác và vì sao; vẫn nhập được nếu chấp nhận. Công trình chuyển sang có nguồn V2 và giữ link file cũ.' })))
     ];
   }

@@ -139,7 +139,7 @@ function gieoDongHP(D, id) {
 // SpreadsheetApp.openById → các sheet có dữ liệu; DriveApp.getFolderById(x) → các file có id cùng 2 ký tự đầu với x.
 function giaLapFileCu(D, files) {
   const tep = files instanceof Map ? files : new Map(Object.entries(files || {}));
-  const S = { goc: 'Bảng Số Liệu Gốc', bg: 'Bảng Chốt Báo Giá Khách Hàng', nm: 'Bảng Đặt Hàng Nhà Máy', bb: 'Biên Bản', tc: 'Tài chính' };
+  const S = { goc: 'Bảng Số Liệu Gốc', bg: 'Bảng Chốt Báo Giá Khách Hàng', nm: 'Bảng Đặt Hàng Nhà Máy', bb: 'Biên Bản', tc: 'Tài chính', tongHop: 'Tổng Hợp Tháng' };
   const sheet = (ten, m) => ({ getName: () => ten, getLastRow: () => m.length, getLastColumn: () => m.reduce((a, r) => Math.max(a, r.length), 0),
     getRange: (r, c, nr, nc) => ({ getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const v = (m[r - 1 + i] || [])[c - 1 + j]; return v === undefined ? '' : v; })) }) });
   D.ctx.SpreadsheetApp.openById = id => {

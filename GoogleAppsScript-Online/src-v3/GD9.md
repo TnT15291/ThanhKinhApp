@@ -62,13 +62,32 @@ So với file cũ:
 Kết quả và quy tắc:
 - Khớp hết → **Khớp**. Có số lệch → **Lệch – xem lại**: vẫn nhập được sau khi duyệt.
 - Gợi ý chốt báo giá v1 khi đủ đơn giá, tổng giá trị không lệch, và file cũ đã có giá trị hoặc bước báo giá đã xong. Người duyệt bỏ tích được.
-- Một file chỉ nhập một lần. Muốn nhập lại thì xóa công trình đã chuyển trước.
+- Mỗi file ứng với một công trình. File đã chuyển thì **đồng bộ lại** (xem phần Bổ sung 09/12), không tạo công trình thứ hai. Muốn nhập lại từ đầu thì xóa công trình đã chuyển trước.
 - Nếu file cũ đổi sau lúc duyệt (dấu FNV-1a của dữ liệu đọc được khác đi) thì báo `DA_DOI`, không ghi gì, phải đọc lại.
 - App không ghi gì vào file cũ.
 
+## Bổ sung (09/12/2026): gộp phần của bản GĐ9 làm song song
+
+Có một bản GĐ9 khác được làm cùng lúc trên máy khác. Bản trên (đang chạy @14) giữ làm gốc. Các phần sau của bản kia được đưa vào:
+
+| Phần | File | Nội dung |
+|---|---|---|
+| Bảng Tổng Hợp làm nguồn | `server/ChuyenDuLieu.gs`, `DomChuyen.docTongHop` | Dán link Bảng Tổng Hợp V2: app đọc sheet "Tổng Hợp Tháng", lấy link file của từng khách kèm Tổng giá trị / đã thanh toán / còn nợ. Chỉ mở file có tên chứa "Tổng Hợp" (mở từng file khách ở bước này thì lệnh quá lâu). Hàng trùng file, hàng thiếu link: báo ở đầu danh sách |
+| Đồng bộ lại khách đã chuyển | `v3ChuyenCapNhat_`, `DomChuyen.khacBiet`, `client/ManChuyen.html` | Khách đã chuyển mà còn làm tiếp trên file cũ: bấm **Kiểm tra** → **Duyệt** thấy bảng "Đang có trên V3 / Theo file cũ" → **Cập nhật**. Ghi theo file cũ: thông tin, số đo, tiến độ, nháp báo giá, phiếu thu và chi phí *tạo từ file cũ* (ghi chú kết thúc bằng "(file cũ)"). Phiếu thu, chi phí tự ghi trên V3 giữ nguyên. Mỗi lần sửa đi qua `dbGhiK_`, nên bản trước được lưu ở Hồ sơ & lịch sử. Tích "chốt" thì chốt thêm một bản báo giá khi tổng khác bản chốt mới nhất |
+| Báo giá thêm hàng riêng | `DomChuyen.soDo` (`ghepBaoGia`) | Dòng TỔNG của Báo giá khác hàng với Gốc → không đọc cùng hàng nữa: ghép đơn giá và ký hiệu theo rộng × cao, theo thứ tự. Dòng chỉ có trên Báo giá (phí vận chuyển…) có giá hoặc SL → phụ kiện; không có cả hai → dòng ghi chú, bỏ. Nhà máy / Biên bản lệch hàng → bỏ qua sheet đó (kiểu lắp theo tên nhóm), có cảnh báo |
+| Thành tiền sửa tay | `DomChuyen.soDo` | Thành tiền (cột I) khác m² × đơn giá quá 1 đ → báo đúng hàng, để người duyệt biết vì sao tổng lệch |
+
+Phần "chỉ nhập file khớp" của bản kia thì bản này đã có (nút "Nhập các file khớp"), nên không đưa thêm.
+
+Giá trị công trình khi đồng bộ: theo Z6 của file cũ. Nếu bản chốt báo giá mới nhất bằng đúng tổng V3 tính từ file cũ thì giữ theo bản chốt, để giá trị không đổi qua đổi lại do làm tròn.
+
+Thử trên máy xem thử: dán `TH999…` (Bảng Tổng Hợp giả, 2 khách). Nhập khách 2, mở `http://localhost:8765/doi-file-cu` (giả làm khách sửa file cũ), rồi bấm Kiểm tra → Duyệt: thấy 9 thay đổi (Lưu ý, bước hiện tại, B4–B6, phiếu thu B6) → Cập nhật → Kiểm tra lại: "giống file cũ", nút cập nhật tự tắt. Không có lỗi console.
+
+Bản GĐ9 làm song song vẫn giữ nguyên ở nhánh git `gd9-may-nay` (chỉ trên máy này) để tra cứu.
+
 ## Kết quả kiểm thử
 
-`node kiem-thu/run-chuyen.js`: **85 phép kiểm đạt**. Các bộ cũ vẫn đạt: run 270, thuchi 53, vattu 70, caidat 124, hoso 60.
+`node kiem-thu/run-chuyen.js`: **115 phép kiểm đạt** (09/12/2026; 85 lúc đầu + 30 cho các phần bổ sung). Các bộ khác vẫn đạt: run 273, caidat 124, hoso 60, thuchi 55, vattu 70, vanhanh 68, telegram 35, phieu 42.
 
 Đồng HP (file xlsx của khách):
 - 57 tấm, 108,671188 m², 2 phụ kiện.
@@ -98,6 +117,7 @@ Không có cột mới, nên không cần chạy lại menu Cài đặt.
 
 ## Còn lại / cần làm trên Google thật
 
+0. **Phần bổ sung 09/12 chưa đưa lên Web App** (mới commit git). Đưa lên theo quy trình triển khai (clasp push + deploy giữ link). Không có cột mới.
 1. Thử với file thật: Cài đặt → Dữ liệu cũ, dán link thư mục khách V2 (hoặc thư mục Test Khách). Tài khoản Quản trị phải xem được các file đó.
 2. **Câu hỏi 7 (mục 7) vẫn chờ sếp:** chuyển những khách nào, từ ngày nào. Màn này cho chọn từng file, nên không chặn GĐ9.
 3. TEST01–08 đã được chép vào V3 bằng tay ngày 08/12 (TK-26-001…008) nhưng chưa có `fileCuId`. Nếu nhập lại các file đó bằng màn này sẽ ra công trình trùng: xóa TK-26-001…008 trước, hoặc bỏ qua các file đó.

@@ -113,7 +113,7 @@ function taoFile(o) {
   return { ten: o.tenFile || o.ten, goc, bg, nm, bb, tc };
 }
 
-const F24 = taoFile({
+const O24 = {
   ten: 'TEST02 Chị Hoa', dc: 'Bần Yên Nhân – Mỹ Hào – Hưng Yên 0912 345 678', kinh: 'Cường lực 10 ly', sap: 'Màu Trắng', son: 'Trắng sứ', lap: '2026-12-20', luuY: 'Có phụ kiện',
   ngay: 'Ngày:15/11/2026', link: 'https://drive.google.com/drive/folders/abc',
   dong: [['T1', 1100, 2100, 3, 650000, [15, 15], 'Mài cạnh'], ['', 'Tay nắm inox', 0, 4, 120000], ['', 1000, 2000, 1, 650000, [15, 15], '', { r: 1005, sl: 1 }],
@@ -124,7 +124,8 @@ const F24 = taoFile({
   buoc: { 1: ['2026-11-15', '', 'Tân', 'Đã xong', ''], 2: ['2026-11-17', '', 'Tuấn', 'Đã xong', 'đo 2 lần'], 3: ['2026-11-20', 5000000, 'Tân', 'Đã xong', ''],
     4: ['', 'đã ứng', '', 'Đang làm', ''], 7: ['2026-12-05', '', 'Hải, Hoàng', 'Sự cố', 'vỡ 1 tấm'], 9: ['hôm sau', '', '', 'Lung tung', ''] },
   tc: { nhap: 6500000, congTrinh: 1200000, ngoai: 300000 }
-});
+};
+const F24 = taoFile(O24);
 phan('V2.4 · thông tin khách, hàng 8 tách ô, số điện thoại', () => {
   const kq = J(CH.doc(F24, OPT)), ct = kq.congTrinh;
   ok(kq.ok, 'đọc được', kq.loi);
@@ -194,6 +195,30 @@ phan('Lỗi và trường hợp lạ', () => {
   ok(CH.dau(F24) === CH.dau(J(F24)) && CH.dau(F24) !== CH.dau(Object.assign({}, F24, { tc: [] })), 'dấu dữ liệu: giống nhau khi dữ liệu giống, đổi khi file đổi');
 });
 
+phan('Báo giá thêm hàng riêng, Nhà máy lệch hàng, thành tiền sửa tay', () => {
+  // Báo giá chèn 2 hàng sau hàng 13: "Phí vận chuyển" (có giá) + một dòng ghi chú → dòng TỔNG Báo giá lệch Gốc 2 hàng.
+  const f = taoFile({ ten: 'Chèn hàng', dong: [['T1', 1000, 2000, 2, 600000], ['', 1100, 2000, 1, 650000], ['T2', 900, 1500, 1, 600000]], giaTri: 5140000 });
+  f.bg.splice(13, 0, ['', '', 'Phí vận chuyển', '', '', 1, '', 500000, 500000], ['', '', 'Giá đã gồm công lắp']);
+  const kq = J(CH.doc(f, OPT)), sd = kq.soDo;
+  ok(kq.ok && kq.canhBao.some(c => /Bảng Chốt Báo Giá.*thêm\/xóa hàng riêng/.test(c)) && kq.canhBao.some(c => /ghép đơn giá theo rộng × cao: 3\/3 tấm/.test(c)), 'phát hiện Báo giá lệch hàng, ghép đủ 3/3 tấm', kq.canhBao);
+  ok(sd.phuKien.length === 1 && sd.phuKien[0].ten === 'Phí vận chuyển' && kq.dieuChinh.giaPhuKien[sd.phuKien[0].id] === 500000, 'dòng chỉ có trên Báo giá → phụ kiện có giá', sd.phuKien);
+  ok(kq.canhBao.some(c => /dòng ghi chú "Giá đã gồm công lắp"/.test(c)), 'dòng không giá không SL → ghi chú, không chuyển');
+  ok(kq.dieuChinh.donGia === 600000 && J(kq.dieuChinh.giaTam)[sd.tang[0].tam[1].id] === 650000, 'giá từng tấm đúng theo rộng × cao (không lệch hàng)', kq.dieuChinh);
+  ok(kq.tomTat.giaTri === 5140000 && kq.khop, 'tổng V3 = 5.140.000 khớp file cũ', [kq.tomTat.giaTri, kq.doiChieu]);
+  const nm = taoFile({ ten: 'NM lệch', dong: [['T3', 1200, 1500, 1, 650000, [10, 10]], ['', 1200, 1500, 1, 650000, [10, 10]]] });
+  nm.nm.splice(13, 0, []);
+  const k2 = J(CH.doc(nm, OPT));
+  ok(k2.ok && k2.soDo.tang[0].kieuLap === 'lot_khung' && k2.canhBao.some(c => /Bảng Đặt Hàng Nhà Máy.*thêm\/xóa hàng riêng/.test(c)), 'Nhà máy lệch hàng → bỏ qua, kiểu lắp theo tên nhóm (không suy sai thành Tùy chỉnh)', k2.canhBao);
+  const bb = taoFile({ ten: 'BB lệch', dong: [['T1', 1000, 1000, 1, 500000, [15, 15], '', { r: 1005 }]] });
+  bb.bb.splice(13, 0, []);
+  ok(!Object.keys(J(CH.doc(bb, OPT)).soDo.nghiemThu).length, 'Biên bản lệch hàng → không lấy nghiệm thu sai hàng');
+  const tay = taoFile({ ten: 'Sửa tay', dong: [['T1', 1000, 1000, 1, 500000]], giaTri: 600000 });
+  tay.bg[12][8] = 600000;
+  const k3 = J(CH.doc(tay, OPT));
+  ok(k3.canhBao.some(c => /Hàng 13.*đã sửa tay/.test(c)) && k3.doiChieu[2].khop === false && !k3.goiYChot, 'thành tiền sửa tay → báo hàng 13, lệch, không gợi ý chốt', k3.canhBao);
+  ok(!J(CH.doc(F24, OPT)).canhBao.some(c => /sửa tay|thêm\/xóa hàng/.test(c)), 'F24 không có cảnh báo lệch hàng / sửa tay');
+});
+
 // ======================= 3. Máy chủ =======================
 function moi(files) {
   const D = moTruong(); gieoMau(D);
@@ -203,6 +228,35 @@ function moi(files) {
   return { D, goi, bang, tep };
 }
 const ID_HP = 'HP' + 'h'.repeat(28), ID_24 = 'V4' + 'v'.repeat(28), ID_LA = 'XX' + 'x'.repeat(28);
+
+/** Sheet "Tổng Hợp Tháng" của Bảng Tổng Hợp V2: khối 5 hàng mỗi khách, link ở cột O (Link gốc), tiền ở hàng 2 của khối. */
+function taoTongHop(ds) {
+  const a = [], dat = (r, c, v) => { while (a.length < r) a.push([]); const row = a[r - 1]; while (row.length < c) row.push(''); row[c - 1] = v; };
+  ['Số TT', 'Khách hàng', 'Thông số'].forEach((v, i) => dat(2, i + 1, v));
+  for (let j = 0; j < 11; j++) dat(2, 4 + j, 'Bước ' + (j + 1));
+  dat(2, 15, 'Link gốc'); dat(3, 16, 'Tổng giá trị đơn hàng'); dat(3, 17, 'Tổng đã thanh toán '); dat(3, 18, 'Tổng còn nợ');
+  ds.forEach((x, i) => {
+    const r = 4 + i * 5;
+    ['Ngày', 'Tiền liên quan', 'Người phụ trách', 'Trạng thái công việc', 'Ghi chú riêng'].forEach((v, q) => { dat(r + q, 1, i + 1); dat(r + q, 2, x.ten); dat(r + q, 3, v); });
+    if (x.id) dat(r, 15, 'https://docs.google.com/spreadsheets/d/' + x.id + '/edit');
+    dat(r + 1, 16, x.gt); dat(r + 1, 17, x.thu); dat(r + 1, 18, x.gt - x.thu);
+  });
+  return a;
+}
+const ID_TH = 'TH' + 't'.repeat(28);
+
+phan('Bảng Tổng Hợp V2 làm nguồn danh sách', () => {
+  const th = taoTongHop([{ ten: 'Đồng Hải Phát', id: ID_HP, gt: 78046340, thu: 0 }, { ten: 'Chị Hoa', id: ID_24, gt: 100, thu: 5000000 }, { ten: 'Trùng', id: ID_HP, gt: 1, thu: 0 }, { ten: 'Không link', gt: 0, thu: 0 }]);
+  const d = J(CH.docTongHop(th));
+  ok(d.ds.length === 2 && d.ds[0].id === ID_HP && d.ds[0].giaTri === 78046340 && d.ds[1].daThu === 5000000 && d.loi.length === 2, 'đọc 2 khách, giá trị / đã thu; báo hàng trùng và hàng thiếu link', d);
+  ok(/Link gốc/.test(CH.docTongHop([['a'], ['b']]).loi[0]), 'sheet khác mẫu → báo rõ');
+  const M = moi({ [ID_HP]: HP, [ID_24]: F24, [ID_TH]: { ten: 'Bảng Tổng Hợp V2.3', tongHop: th }, ['TK' + 'k'.repeat(28)]: Object.assign({}, F24, { ten: 'Khách lẻ Tổng Hợp Hòa' }) });
+  const ds = M.goi('chu@gmail.com', 'chuyenDanhSach', { links: 'https://docs.google.com/spreadsheets/d/' + ID_TH + '/edit' });
+  ok(ds.ok && ds.data.file.length === 2 && ds.data.file[0].id === ID_HP && ds.data.file[0].v2.giaTri === 78046340 && ds.data.canhBao.length === 2, 'link Bảng Tổng Hợp → 2 file khách kèm số V2, 2 cảnh báo', ds);
+  const le = M.goi('chu@gmail.com', 'chuyenDanhSach', { links: 'TK' + 'k'.repeat(28) });
+  ok(le.ok && le.data.file.length === 1 && le.data.file[0].id === 'TK' + 'k'.repeat(28), 'file tên có "Tổng Hợp" nhưng không có sheet Tổng Hợp Tháng → coi là file khách', le);
+});
+
 
 phan('Máy chủ · quyền, danh sách file, đọc để duyệt', () => {
   const M = moi({ [ID_HP]: HP, [ID_24]: F24 });
@@ -263,6 +317,48 @@ phan('Máy chủ · nhập V2.4: bước, phiếu thu, chi phí, nghiệm thu; f
   ok(nk.filter(r => r.banGhi === id || String(r.banGhi).startsWith(id + ':') || r.bang === 'ThanhToan' || r.bang === 'ChiPhi').length >= 12 && nk.some(r => /chuyển từ file cũ/.test(r.ghiChu)), 'nhật ký mỗi bản ghi một dòng, ghi rõ chuyển từ file cũ');
   const tc = M.goi('chu@gmail.com', 'docThuChi', { congTrinh: id });
   ok(tc.ok, 'tab Thu chi đọc được công trình đã chuyển', tc.error);
+});
+
+phan('Máy chủ · đồng bộ lại công trình đã chuyển khi file cũ đổi', () => {
+  const M = moi({ [ID_24]: F24 });
+  const d = M.goi('chu@gmail.com', 'chuyenDoc', { id: ID_24 }).data;
+  const n = M.goi('chu@gmail.com', 'chuyenNhap', { id: ID_24, dau: d.dau, chotBaoGia: true });
+  ok(n.ok && n.data.chot, 'nhập lần đầu + chốt v1', n);
+  const id = n.data.id;
+  const d0 = M.goi('chu@gmail.com', 'chuyenDoc', { id: ID_24 }).data;
+  ok(d0.daChuyen === id && Array.isArray(d0.khac) && !d0.khac.length, 'đọc lại ngay sau khi nhập: không có khác biệt', d0.khac);
+  // Trên V3 có người thu thêm một khoản (không phải từ file cũ): đồng bộ không được đụng.
+  M.D.g('dbGiaoDich_')(() => M.D.g('dbThemNhieuK_')(M.D.ss, 'ThanhToan', [{ congTrinh: id, ngay: '2026-12-01', soTien: 1000000, buoc: 'b06', ghiChu: 'Thu trên V3', trangThai: '' }], 'test'));
+  // Khách còn làm trên file cũ: đổi lưu ý, thêm 1 tấm ở T1, B3 thu 6 triệu (thay 5), B4 xong, tiền nhập 7 triệu, bỏ chi phí ngoài.
+  const dong = J(O24.dong); dong[0][3] = 4;
+  const buoc = Object.assign(J(O24.buoc), { 3: ['2026-11-20', 6000000, 'Tân', 'Đã xong', ''], 4: ['2026-11-25', '', 'Phú', 'Đã xong', ''] });
+  const F24b = taoFile(Object.assign({}, O24, { luuY: 'Có phụ kiện, lắp sau Tết', dong, buoc, tc: { nhap: 7000000, congTrinh: 1200000 } }));
+  M.tep.set(ID_24, F24b);
+  const d1 = M.goi('chu@gmail.com', 'chuyenDoc', { id: ID_24 }).data, phan1 = d1.khac.map(x => x.phan + ':' + x.ten);
+  ok(d1.ok && d1.khac.length >= 6 && ['Thông tin:Lưu ý', 'Số đo:Số đo', 'Tiến độ:b04 · trạng thái', 'Thu tiền:Phiếu thu b03', 'Chi phí:Tổng tiền nhập', 'Chi phí:Chi phí ngoài'].every(x => phan1.indexOf(x) >= 0), 'Duyệt thấy đúng các thay đổi', phan1);
+  const khong = M.goi('chu@gmail.com', 'chuyenNhap', { id: ID_24, dau: d1.dau });
+  ok(!khong.ok && /đã chuyển sang/.test(khong.error), 'không chọn cập nhật → không tạo trùng', khong.error);
+  const cu = M.goi('chu@gmail.com', 'chuyenNhap', { id: ID_24, dau: d.dau, capNhat: true });
+  ok(!cu.ok && cu.ma === 'DA_DOI', 'cập nhật bằng dấu cũ (duyệt trước khi file đổi) → DA_DOI', cu);
+  const c = M.goi('chu@gmail.com', 'chuyenNhap', { id: ID_24, dau: d1.dau, capNhat: true, chotBaoGia: true });
+  ok(c.ok && c.data.id === id && c.data.capNhat && c.data.soDoi > 0 && c.data.chot, 'cập nhật đúng công trình cũ, chốt thêm bản mới vì tổng đổi', c);
+  ok(M.bang('CongTrinh').filter(x => x.fileCuId === ID_24).length === 1, 'vẫn một công trình cho file này');
+  const ct = M.bang('CongTrinh').find(x => x.id === id), z6 = F24b.goc[5][25];
+  ok(ct.luuY === 'Có phụ kiện, lắp sau Tết' && Math.abs(ct.giaTri - z6) <= 1 && ct.buocHienTai === 5, 'thông tin, giá trị (theo bản chốt v2 ≈ Z6 mới), bước hiện tại B5', [ct.luuY, ct.giaTri, z6, ct.buocHienTai]);
+  ok(M.bang('SoDo').find(x => x.id === id).tongTam === 15, 'số đo 15 tấm');
+  ok(M.bang('Buoc').find(b => b.id === id + ':b04').trangThai === 'Đã xong', 'B4 Đã xong');
+  const tt = M.bang('ThanhToan').filter(t => t.congTrinh === id && t.trangThai !== 'da_xoa');
+  ok(tt.length === 2 && tt.some(t => t.buoc === 'b03' && t.soTien === 6000000) && tt.some(t => t.ghiChu === 'Thu trên V3'), 'phiếu B3 sửa thành 6 triệu (không thêm phiếu), phiếu ghi trên V3 giữ nguyên', tt);
+  const cp = M.bang('ChiPhi').filter(x => x.congTrinh === id);
+  ok(cp.find(x => x.id === id + ':kinh_nhap').soTien === 7000000 && cp.find(x => /Chi phí ngoài/.test(x.ghiChu)).trangThai === 'da_xoa' && cp.filter(x => x.trangThai !== 'da_xoa').length === 2, 'kính nhập 7 triệu; chi phí ngoài xóa mềm', cp.map(x => [x.ghiChu, x.soTien, x.trangThai]));
+  ok(M.bang('ChungTu').some(x => x.id === id + ':bao_gia:v2'), 'báo giá v2 đã chốt');
+  ok(M.bang('NhatKy').some(r => /đồng bộ lại từ file cũ/.test(r.ghiChu)), 'nhật ký ghi rõ đồng bộ lại');
+  const d2 = M.goi('chu@gmail.com', 'chuyenDoc', { id: ID_24 }).data;
+  ok(!d2.khac.length, 'đọc lại sau khi đồng bộ: hết khác biệt', d2.khac);
+  const lai = M.goi('chu@gmail.com', 'chuyenNhap', { id: ID_24, dau: d2.dau, capNhat: true, chotBaoGia: true });
+  ok(lai.ok && lai.data.soDoi === 0 && !lai.data.chot && !M.bang('ChungTu').some(x => x.id === id + ':bao_gia:v3'), 'đồng bộ khi không có gì đổi: không ghi, không chốt thêm', lai);
+  const moiCT = moi({ [ID_24]: F24 }), dm = moiCT.goi('chu@gmail.com', 'chuyenDoc', { id: ID_24 }).data;
+  ok(/chưa chuyển/.test(moiCT.goi('chu@gmail.com', 'chuyenNhap', { id: ID_24, dau: dm.dau, capNhat: true }).error), 'cập nhật file chưa chuyển → báo dùng "Nhập vào V3"');
 });
 
 // ======================= 4. E2E-08: 50 file =======================

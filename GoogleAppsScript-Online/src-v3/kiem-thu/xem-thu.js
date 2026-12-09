@@ -16,14 +16,31 @@ gieoMau(D);
 // GĐ5: có sẵn số đo Đồng HP để thử Báo giá / Đặt kính / Nghiệm thu. Thêm --trong để giữ TK-26-031 trống (kịch bản GĐ4).
 if (process.argv.indexOf('--trong') < 0) gieoDongHP(D, 'TK-26-031');
 // GĐ9 · Cài đặt → Dữ liệu cũ: dán link thư mục https://drive.google.com/drive/folders/CUxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-// (hoặc mã từng file CU111…, CU222…, CU333…). 1 = Đồng HP thật (khớp), 2 = bản sửa (lệch tổng giá trị, có tiến độ + tiền), 3 = không phải file khách.
+// (hoặc mã từng file CU111…, CU222…, CU333…, hoặc Bảng Tổng Hợp TH999…). 1 = Đồng HP thật (khớp), 2 = bản sửa (lệch tổng giá trị, có tiến độ + tiền), 3 = không phải file khách.
+// Thử đồng bộ lại: nhập file 2, mở http://localhost:8765/doi-file-cu, rồi bấm Kiểm tra.
 (function () {
   const HP = require('./du-lieu/dong-hp-v2.json'), hp2 = JSON.parse(JSON.stringify(HP));
   hp2.ten = 'Anh Bình, Văn Lâm (thử lệch)'; hp2.goc[4][2] = 'Anh Bình 0912 345 678';
   [[13, '2026-11-02', '', 'Tân', 'Đã xong'], [14, '2026-11-04', '', 'Tuấn', 'Đã xong'], [15, '2026-11-06', 20000000, 'Tân', 'Đã xong'], [16, '2026-12-10', '', 'Tuấn', 'Đang làm']]
     .forEach(([c, ngay, tien, nguoi, tt]) => { hp2.goc[4][c] = ngay; hp2.goc[5][c] = tien; hp2.goc[6][c] = nguoi; hp2.goc[7][c] = tt; });
   hp2.goc[5][25] = 80000000; hp2.goc[5][26] = 20000000; hp2.goc[5][27] = 60000000;
-  giaLapFileCu(D, { ['CU' + '1'.repeat(28)]: HP, ['CU' + '2'.repeat(28)]: hp2, ['CU' + '3'.repeat(28)]: { ten: 'Bảng chấm công tháng 11', goc: [['Họ tên'], [], [], [], ['Nguyễn Văn A']] } });
+  // Bảng Tổng Hợp giả (dán TH999…): liệt kê file 1 và 2 kèm số V2.
+  const th = [[], ['Số TT', 'Khách hàng', 'Thông số'], []];
+  th[1][14] = 'Link gốc'; th[2][15] = 'Tổng giá trị đơn hàng'; th[2][16] = 'Tổng đã thanh toán'; th[2][17] = 'Tổng còn nợ';
+  [['Đồng Hải Phát', 'CU' + '1'.repeat(28), 78046340, 0], ['Anh Bình, Văn Lâm', 'CU' + '2'.repeat(28), 80000000, 20000000]].forEach(([ten, id, gt, thu], i) => {
+    const r = 3 + i * 5;
+    ['Ngày', 'Tiền liên quan', 'Người phụ trách', 'Trạng thái công việc', 'Ghi chú riêng'].forEach((v, q) => { th[r + q] = [i + 1, ten, v]; });
+    th[r][14] = 'https://docs.google.com/spreadsheets/d/' + id + '/edit'; th[r + 1][15] = gt; th[r + 1][16] = thu; th[r + 1][17] = gt - thu;
+  });
+  const tep = giaLapFileCu(D, { ['CU' + '1'.repeat(28)]: HP, ['CU' + '2'.repeat(28)]: hp2, ['CU' + '3'.repeat(28)]: { ten: 'Bảng chấm công tháng 11', goc: [['Họ tên'], [], [], [], ['Nguyễn Văn A']] },
+    ['TH' + '9'.repeat(28)]: { ten: 'Bảng Tổng Hợp V2.3 (thử)', tongHop: th } });
+  // Thử đồng bộ lại: mở /doi-file-cu → file 2 "khách làm tiếp trên file cũ" (đổi lưu ý, B4 xong, thu thêm 10 triệu ở B6).
+  D.doiFileCu = () => {
+    const f = JSON.parse(JSON.stringify(tep.get('CU' + '2'.repeat(28))));
+    f.goc[9][2] = 'Khách hẹn lắp sau Tết'; f.goc[4][17] = '2026-12-12'; f.goc[6][17] = 'Phú'; f.goc[7][16] = 'Đã xong'; f.goc[7][17] = 'Đã xong';
+    f.goc[4][18] = '2026-12-14'; f.goc[5][18] = 10000000; f.goc[7][18] = 'Đang làm'; f.goc[5][26] += 10000000; f.goc[5][27] -= 10000000;
+    tep.set('CU' + '2'.repeat(28), f);
+  };
 })();
 // GĐ8 · Hồ sơ: coi như dữ liệu mẫu được sửa lần cuối 2 giờ trước → lần sửa đầu tiên khi xem thử tạo một phiên bản để thử khôi phục.
 (function () {
@@ -90,6 +107,7 @@ http.createServer((req, res) => {
       });
       return;
     }
+    if (u.pathname === '/doi-file-cu') { D.doiFileCu(); res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Đã sửa file cũ số 2 (CU222…). Quay lại Cài đặt → Dữ liệu cũ, bấm Kiểm tra.'); return; }
     if (u.pathname !== '/') { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(trang(q));
