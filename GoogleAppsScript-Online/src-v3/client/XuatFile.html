@@ -7,6 +7,7 @@
  *  - Excel: ExcelJS dựng bảng giống bản in (gộp ô, kẻ khung, định dạng tiền, khổ A4, lặp tiêu đề khi in). Ghi SỐ, không ghi công thức,
  *    để khớp đúng cách làm tròn của báo giá.
  *  - Telegram: máy chủ (Telegram.gs) chuyển tiếp từng phần: tài liệu trước, ảnh sau (album ≤ 10 ảnh).
+ *  - Lưu Drive: PDF / Excel vào thư mục Hồ sơ của công trình, nhóm Giấy tờ, qua hàng tải lên của Anh.html (V3.ANH.themTep).
  * Thư viện nạp khi bấm lần đầu từ jsDelivr.
  */
 (function () {
@@ -322,7 +323,75 @@
     if (bXl) bXl.onclick = () => lam(bXl, async () => { const { a, meta } = lay(); taiVe(await taoExcel(a, meta), tenTep(a, meta) + '.xlsx'); });
     const bTg = V3.coQuyen('nhan_vien') ? h('button', { type: 'button', class: 'btn' + nho, title: 'Gửi vào nhóm Telegram' }, ico('send'), 'Telegram') : null;
     if (bTg) bTg.onclick = () => { const { a, meta } = lay(); guiTelegram(a, meta, ctId); };
-    return [bPdf, bXl, bTg].filter(Boolean);
+    const bDr = V3.coQuyen('nhan_vien') && V3.ANH ? h('button', { type: 'button', class: 'btn' + nho, title: 'Lưu tệp vào thư mục Hồ sơ của công trình trên Google Drive (tab Ảnh & tệp, nhóm Giấy tờ)' }, ico('folder'), 'Lưu Drive') : null;
+    if (bDr) bDr.onclick = () => { const { a, meta } = lay(); luuDrive(a, meta, ctId); };
+    return [bPdf, bXl, bDr, bTg].filter(Boolean);
+  }
+
+  // ---------- Lưu vào Drive (thư mục Hồ sơ của công trình) ----------
+  // Dùng hàng tải lên của tab Ảnh & tệp (Anh.html): tệp vào nhóm Giấy tờ, có tiến độ, mất mạng thì Thử lại, gửi lại không trùng.
+  const KHOA_DR = 'v3:drive:kieu';
+  const NHOM_DR = 'giay_to';
+  const MIME_DR = { pdf: 'application/pdf', xlsx: XLSX_MIME };
+  const ghiChuDr = (tenLoai, v) => tenLoai + (v ? ' – bản chốt v' + v : ' – bản nháp') + ' · ';
+  // Bản chốt này đã lưu (hoặc đang lưu) chưa: so đầu ghi chú + loại tệp (tên trên Drive có thể bị cắt khi tên khách dài).
+  function daLuu(ctId, dau, kieu) {
+    const s = V3.ANH.st(ctId), m = MIME_DR[kieu], khop = x => String(x.ghiChu || '').indexOf(dau) === 0 && x.mime === m;
+    const co = (s.ds || []).filter(r => r.nhom === NHOM_DR && khop(r));
+    const dang = V3.ANH.HANG.some(v => v.ctId === ctId && khop(v) && ['cho', 'nen', 'tai'].indexOf(v.tt) >= 0);
+    return { co, dang };
+  }
+  async function luuDrive(a, meta, ctId) {
+    const v = phienBan(a, meta), coX = !!MAU[a.loai], ten = tenTep(a, meta), tenLoai = DomChungTu.LOAI[a.loai] || a.tieuDe || 'Chứng từ';
+    let nho = {};
+    try { nho = JSON.parse(localStorage.getItem(KHOA_DR) || 'null') || {}; } catch (e) { nho = {}; }
+    const hop = (k, nhan, mo) => { const i = h('input', { type: 'checkbox', checked: mo ? true : null }); return { k, i, el: h('label', { class: 'tg-chon' }, i, h('span', { text: nhan })) }; };
+    const chon = [hop('pdf', 'PDF', nho.pdf !== false), coX ? hop('xlsx', 'Excel', !!nho.xlsx) : null].filter(Boolean);
+    const canhBao = h('div', { role: 'status' });
+    const tienDo = h('p', { class: 'muted', role: 'status', style: 'margin:0;font-size:13px;min-height:1.3em' });
+    const nutLuu = h('button', { type: 'button', class: 'btn pri' }, ico('folder'), 'Lưu');
+    let dangLam = false;
+    const d = V3.hop({ tieuDe: 'Lưu vào Drive · ' + tenLoai + (v ? ' v' + v : ' (bản nháp)'),
+      hoiTruocKhiDong: () => !dangLam,
+      than: h('div', { class: 'form', style: 'display:flex;flex-direction:column;gap:12px' },
+        v ? null : h('div', { class: 'bao' }, h('b', { text: 'Đây là bản nháp, chưa chốt.' }), ' Số trên tệp là số đang xem, có thể còn đổi.'),
+        h('p', { style: 'margin:0', text: 'Tệp vào thư mục Hồ sơ của ' + ctId + ' trên Google Drive, nhóm Giấy tờ. Xem lại ở tab Ảnh & tệp.' }),
+        h('div', { class: 'fld' }, h('span', { text: 'Lưu' }), h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, chon.map(x => x.el))),
+        canhBao, tienDo),
+      chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.thuDong() }, 'Thôi'), nutLuu) });
+    // Báo nếu bản chốt này đã lưu rồi (cần danh sách tệp của công trình: tải nếu chưa có).
+    const veCanhBao = () => {
+      const ds = chon.map(x => ({ x, kq: daLuu(ctId, ghiChuDr(tenLoai, v), x.k) }));
+      const daCo = ds.filter(o => o.kq.co.length || o.kq.dang);
+      if (!v || !daCo.length) { canhBao.replaceChildren(); canhBao.className = ''; return; }
+      canhBao.className = 'bao';
+      canhBao.replaceChildren(h('b', { text: 'Bản v' + v + ' đã có trong Drive: ' }),
+        daCo.map(o => (o.x.k === 'pdf' ? 'PDF' : 'Excel') + (o.kq.dang ? ' (đang lưu)' : ' lúc ' + new Date(o.kq.co[0].taoLuc).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }))).join(', '),
+        '. Lưu nữa sẽ có thêm một tệp giống hệt.');
+    };
+    if (!V3.ANH.st(ctId).ds) { tienDo.textContent = 'Đang xem các tệp đã lưu…'; V3.ANH.tai(ctId).then(() => { if (!dangLam) tienDo.textContent = ''; veCanhBao(); }); }
+    else veCanhBao();
+    nutLuu.onclick = async () => {
+      const k = {}; chon.forEach(x => { k[x.k] = x.i.checked; });
+      if (!k.pdf && !k.xlsx) { tienDo.textContent = 'Chọn ít nhất một loại tệp.'; return; }
+      try { localStorage.setItem(KHOA_DR, JSON.stringify(k)); } catch (e) { /* bỏ qua */ }
+      dangLam = true; nutLuu.disabled = true; chon.forEach(x => { x.i.disabled = true; });
+      try {
+        tienDo.textContent = 'Đang tạo tệp…';
+        const tep = [];
+        if (k.pdf) tep.push(new File([await taoPdf(a, meta)], ten + '.pdf', { type: 'application/pdf' }));
+        if (k.xlsx) tep.push(new File([await taoExcel(a, meta)], ten + '.xlsx', { type: XLSX_MIME }));
+        const ghiChu = ghiChuDr(tenLoai, v) + String((window.BOOT && window.BOOT.email) || '').split('@')[0] + ' lưu từ app';
+        const n = V3.ANH.themTep(ctId, tep, { nhom: NHOM_DR, ghiChu });
+        dangLam = false; d.dong();
+        if (n) V3.bao('Đang lưu ' + tep.map(f => (/\.pdf$/.test(f.name) ? 'PDF' : 'Excel')).join(' + ') + ' vào Drive (xem tiến độ ở góc dưới).');
+      } catch (e) {
+        dangLam = false; nutLuu.disabled = false; chon.forEach(x => { x.i.disabled = false; });
+        tienDo.textContent = '';
+        V3.bao('Chưa tạo được tệp: ' + e.message, { loi: true, giay: 12 });
+      }
+    };
+    chon.forEach(x => x.i.addEventListener('change', veCanhBao));
   }
 
   // ---------- Telegram ----------
@@ -424,7 +493,7 @@
   }
   let o_daGui = null; // ChungTu.html đăng ký để đánh dấu "đã gửi" trong danh sách bản chốt
 
-  V3.XUAT = { nut, taoPdf, taoExcel, anhTrang, tenTep, guiTelegram, coExcel: loai => !!MAU[loai], khiDaGui: fn => { o_daGui = fn; },
+  V3.XUAT = { nut, taoPdf, taoExcel, anhTrang, tenTep, guiTelegram, luuDrive, coExcel: loai => !!MAU[loai], khiDaGui: fn => { o_daGui = fn; },
     napTV, taiVe, XLSX_MIME }; // napTV/taiVe: Phiếu nhập (PhieuNhap.html) dùng chung
 })();
 </script>

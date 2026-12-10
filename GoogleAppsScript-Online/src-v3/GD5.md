@@ -71,8 +71,14 @@ Kịch bản GĐ4 chạy lại vẫn đạt (`xem-thu.js --trong` giữ TK-26-03
   - Excel theo bố cục bản in từng loại (`MAU` trong XuatFile.html): đặt kính 8 cột (không có giá nhập, như bản in), biên bản 12 cột (chênh lệch có dấu, 0 để trống), bảng kê như báo giá + chữ ký 2 bên.
   - `V3.CTU.banXuat(id, loai)`: dùng bản chốt mới nhất khi khớp cả dòng lẫn phần đầu/chân bản in (khách, lưu ý, nhà cung cấp, ngày hẹn giao, tổng); khác → bản nháp.
   - Chú thích Telegram theo loại (khung màu như V2); đặt kính không ghi tiền hàng nhập.
+- **Lưu Drive (09/12/2026, Web App @24):** nút **Lưu Drive** cạnh PDF / Excel / Telegram (nhân viên trở lên; thanh trên các tab và hộp bản đã chốt).
+  - Hộp thoại: chọn PDF và/hoặc Excel (nhớ lựa chọn lần trước); bản nháp có cảnh báo; bản chốt đã lưu rồi thì báo "Bản vN đã có trong Drive: PDF lúc …" (so đầu ghi chú + loại tệp, vì tên trên Drive có thể bị cắt khi tên khách dài).
+  - Tệp tạo trên trình duyệt như nút PDF / Excel, rồi đưa vào hàng tải lên của tab Ảnh & tệp (`V3.ANH.themTep`, GĐ12): nhóm **Giấy tờ**, ghi chú "Báo giá – bản chốt v1 · <người> lưu từ app", có tiến độ ở góc dưới, mất mạng thì Thử lại. Máy chủ không thêm lệnh mới (dùng `taiLenBatDau` / `taiLenPhan`).
+  - Đây cũng là đường thay thế nếu tải tệp thẳng về máy bị chặn trong khung Apps Script.
+  - Thử trình duyệt: 11/11 bước (nháp PDF + Excel → tab Ảnh & tệp nhóm Giấy tờ; chốt v1 → lưu → lần 2 báo "đã có"; vai trò Xem không có nút; Đặt kính, Nghiệm thu có nút; điện thoại).
+  - Thợ thấy các tệp này ở tab Ảnh & tệp (và trong Drive, vì thư mục Hồ sơ V3 chia sẻ quyền Sửa cho thợ từ GĐ12). Không lộ thêm gì: thợ vốn xem được tab Báo giá (chỉ đọc). Nếu sau này ẩn giá với thợ thì phải ẩn cả nhóm Giấy tờ.
 - **Chờ phép thử d:**
-  - File Mẫu in V3 (Google Sheets) và `InAn.gs`: chép mẫu, ghi số, xuất PDF/xlsx vào thư mục Hồ sơ của công trình.
+  - File Mẫu in V3 (Google Sheets) và `InAn.gs`: chép mẫu, ghi số, xuất PDF/xlsx từ Google Sheets (lưu PDF/Excel vào thư mục Hồ sơ đã có bằng nút Lưu Drive ở trên).
   - "Mở bản Google Sheets".
   - Cột `pdfId`.
 - **Chờ câu 5:** so bố cục bản in với sếp trên 2 công trình khác ngoài Đồng HP.
