@@ -59,8 +59,11 @@ phan('Đồng HP · báo giá, nhà máy, biên bản khớp file cũ từng dò
 phan('Đồng HP · vật tư trên số đo đã chuyển (44 cây, 22 keo, V inox 14)', () => {
   const kq = CH.doc(HP, OPT);
   const ct = Object.assign({ id: 'TK-26-031' }, kq.congTrinh);
-  const r = DomVatTu.tatCa({ congTrinh: ct, soDo: kq.soDo, vt: {} });
+  // Sập ghi "(sơn)" → mặc định sơn ngoài (cắt phôi, câu 10); chọn màu có sẵn để so với số bàn giao GĐ7.
+  const r = DomVatTu.tatCa({ congTrinh: ct, soDo: kq.soDo, vt: { xacNhan: { KIEU_SAP: 'Màu có sẵn' } } });
   ok(r.plan.bars.length === 44 && r.kq.keo === 22 && r.kq.vInox === 14, '**44 cây sập, 22 chai keo, V inox 14** như bộ test GĐ7', [r.plan.bars.length, r.kq.keo, r.kq.vInox]);
+  const rs = DomVatTu.tatCa({ congTrinh: ct, soDo: kq.soDo, vt: {} });
+  ok(rs.kq.sonNgoai && rs.kq.phoi.phoi.length === 168 && rs.kq.phoi.loai.length <= 5 && rs.plan.bars.length === 47, 'mặc định sơn ngoài: 168 phôi ≤ 5 loại, 47 cây', [rs.plan.bars.length, rs.kq.phoi.loai.map(l => l.len)]);
 });
 
 // ======================= 2. File V2.4 tự dựng (taoFile dùng lại ở xem-thu.js) =======================

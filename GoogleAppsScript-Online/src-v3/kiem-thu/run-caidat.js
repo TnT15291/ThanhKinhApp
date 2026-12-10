@@ -289,6 +289,33 @@ phan('Danh mục, công ty, mức trừ, nhập file cũ', () => {
   ok(/Không đọc được link/.test(goi('chu@gmail.com', 'nhapFileCu', { links: 'abc' }).error), 'không có link hợp lệ');
 });
 
+phan('Câu 12 (chốt 11/12/2026): danh mục Vật tư (giá + NCC mặc định), Nhà cung cấp có SĐT, tự thêm cột', () => {
+  ok(CD.LOAI.vat_tu && CD.LOAI.vat_tu.gia && CD.LOAI.vat_tu.donVi && CD.LOAI.vat_tu.them[0][0] === 'nhaCungCap' && CD.LOAI.nha_cung_cap.them.map(t => t[0]).join() === 'sdt,ghiChu', 'loại Vật tư (giá, đơn vị, NCC); Nhà cung cấp (SĐT, vật tư cung cấp)');
+  const ds = J(CD.dsVatTu([{ ma: 'KEO', ten: 'Keo Apollo A500', giaMacDinh: 65000, donVi: 'chai' }, { ma: 'm001', ten: 'Hộp 40×40', giaMacDinh: 50000 }]));
+  ok(ds.length === 10 && ds[0].ma === 'SAP' && ds[0].chuaLuu && ds[2].ten === 'Keo Apollo A500' && !ds[2].chuaLuu && ds[2].coDinh && ds[9].ma === 'm001' && !ds[9].coDinh, '9 vật tư cố định theo thứ tự đơn (chưa lưu = chỗ trống) + mục tự thêm', ds.map(x => x.ma));
+  const nc = J(CD.phanTichDan('Nhôm Việt\t0912 345 678\tSập nhôm, V inox\nKeo Apollo, 0987.654.321, keo silicone\nSắt Hùng', 'nha_cung_cap'));
+  ok(nc.length === 3 && nc[0].sdt === '0912 345 678' && nc[0].ghiChu === 'Sập nhôm, V inox' && nc[1].ten === 'Keo Apollo' && nc[1].sdt === '0987.654.321' && nc[1].ghiChu === 'keo silicone' && nc[2].sdt === '', 'dán nhà cung cấp: Tên / SĐT / vật tư (Tab hoặc dấu phẩy)', nc);
+  ok(!CD.kiemTraMuc('nha_cung_cap', { ten: 'A', sdt: 'abc' }, [], null).ok && CD.kiemTraMuc('nha_cung_cap', { ten: 'A', sdt: '+84 912 345 678' }, [], null).ok, 'SĐT sai dạng bị báo');
+
+  const { D, goi } = moi();
+  // Giả lập bảng DanhMuc cũ (chưa có 3 cột mới): bỏ hẳn 3 cột khỏi sheet.
+  const b0 = D.g('dbBang_')(D.ss, 'DanhMuc'), bo = ['sdt', 'nhaCungCap', 'ghiChu'].map(c => b0.viTri[c]).sort((x, y) => y - x);
+  b0.sh.data.forEach(r => bo.forEach(i => r.splice(i, 1))); D.cache.clear();
+  ok(D.g('dbBang_')(D.ss, 'DanhMuc').viTri.sdt === undefined, '(giả lập bảng cũ thiếu cột)');
+  const l1 = goi('chu@gmail.com', 'luuDanhMuc', { loai: 'vat_tu', ma: 'SAP', du: { ten: 'Sập nhôm 25mm', giaMacDinh: '90k', donVi: 'cây', nhaCungCap: 'Nhôm Việt' } });
+  const bm = D.g('dbBang_')(D.ss, 'DanhMuc');
+  ok(l1.ok && l1.data.muc.ma === 'SAP' && l1.data.muc.giaMacDinh === 90000 && l1.data.muc.nhaCungCap === 'Nhôm Việt' && bm.viTri.sdt !== undefined && bm.viTri.ghiChu !== undefined, 'lưu vật tư cố định lần đầu: tạo dòng mã SAP, tự thêm cột thiếu', l1.error || l1.data.muc);
+  ok(/Không thấy/.test(goi('chu@gmail.com', 'luuDanhMuc', { loai: 'vat_tu', ma: 'XYZ', du: { ten: 'x' } }).error), 'mã lạ không tạo được');
+  ok(/quản trị/i.test(goi('nv@gmail.com', 'luuDanhMuc', { loai: 'vat_tu', ma: 'KEO', du: { ten: 'Keo' } }).error), 'chỉ quản trị sửa danh mục');
+  const l2 = goi('chu@gmail.com', 'luuDanhMuc', { loai: 'vat_tu', ma: 'SAP', du: { giaMacDinh: 95000 }, version: l1.data.muc.version, goc: { giaMacDinh: 90000 } });
+  ok(l2.ok && l2.data.muc.giaMacDinh === 95000 && l2.data.muc.nhaCungCap === 'Nhôm Việt', 'sửa giá giữ nguyên NCC', l2.error);
+  const tn = goi('chu@gmail.com', 'themNhieuDanhMuc', { loai: 'nha_cung_cap', muc: J(CD.phanTichDan('Nhôm Việt\t0912345678\tSập', 'nha_cung_cap')) });
+  ok(tn.ok && tn.data.them === 1 && J(D.g('v3DmCua_')(D.ss, 'nha_cung_cap')).some(x => x.ten === 'Nhôm Việt' && x.sdt === '0912345678' && x.ghiChu === 'Sập'), 'thêm nhà cung cấp từ dán nhiều dòng (SĐT, vật tư)', tn.error || tn.data);
+  const kd = goi('nv@gmail.com', 'khoiDong').data, kt = goi('tho@gmail.com', 'khoiDong').data;
+  ok(kd.danhMuc.vat_tu[0].giaMacDinh === 95000 && kd.danhMuc.vat_tu[0].nhaCungCap === 'Nhôm Việt' && kd.danhMuc.nha_cung_cap.some(x => x.sdt === '0912345678'), 'khởi động gửi giá + NCC mặc định cho nhân viên');
+  ok(kt.danhMuc.vat_tu[0].giaMacDinh === undefined && kt.danhMuc.vat_tu[0].nhaCungCap === 'Nhôm Việt', 'Thợ không nhận giá vật tư (giá vốn)', kt.danhMuc.vat_tu[0]);
+});
+
 phan('Telegram: lưu nhóm (token không xuống trình duyệt), mặc định, gửi thử, xóa', () => {
   const { G, goi } = moi();
   const tk = '123456789:AAH' + 'a'.repeat(32);

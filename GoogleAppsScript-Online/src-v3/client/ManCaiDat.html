@@ -175,21 +175,24 @@ table.tc.cd-bang .tag { margin-left: 4px; }
 
   // ================= Danh mục =================
   function veDanhMuc() {
-    const loai = st.loaiDm, L = CD.LOAI[loai], ds = st.du.danhMuc[loai] || [];
+    const loai = st.loaiDm, L = CD.LOAI[loai], ds = loai === 'vat_tu' ? CD.dsVatTu(st.du.danhMuc[loai]) : st.du.danhMuc[loai] || [];
     const dung = ds.filter(x => !x.an), an = ds.filter(x => x.an);
     const chip = h('div', { class: 'chips', role: 'group', 'aria-label': 'Loại danh mục' }, CD.LOAI_DM.map(l => h('button', { type: 'button', class: 'chip', 'aria-pressed': l[0] === loai ? 'true' : 'false',
       onclick: () => { st.loaiDm = l[0]; lai(); } }, l[1], h('b', { text: String((st.du.danhMuc[l[0]] || []).filter(x => !x.an).length) }))));
     const hang = (x, i, mang) => h('tr', { class: x.an ? 'an' : '' },
       h('td', null, h('b', { text: x.ten })),
       L.donVi ? h('td', { text: x.donVi || '' }) : null,
-      L.gia ? h('td', { class: 'so mono', text: tienO(x.giaMacDinh) }) : null,
+      L.gia ? h('td', { class: 'so mono', text: x.chuaLuu ? '—' : tienO(x.giaMacDinh) }) : null,
+      L.them.map(t => h('td', { class: t[0] === 'sdt' ? 'mono' : null, text: x[t[0]] || '' })),
       h('td', { class: 'nut' },
-        x.an ? null : h('button', { type: 'button', class: 'btn nho', 'aria-label': 'Lên', disabled: i === 0, onclick: () => doiCho(loai, mang, i, -1) }, ico('up')),
-        x.an ? null : h('button', { type: 'button', class: 'btn nho', 'aria-label': 'Xuống', disabled: i === mang.length - 1, onclick: () => doiCho(loai, mang, i, 1) }, ico('down')),
-        h('button', { type: 'button', class: 'btn nho', onclick: () => suaMuc(loai, x) }, ico('edit'), 'Sửa'),
-        h('button', { type: 'button', class: 'btn nho', onclick: () => anMuc(loai, x) }, x.an ? 'Hiện lại' : 'Ẩn')));
+        // Vật tư cố định giữ đúng thứ tự dòng của đơn: không sắp xếp, không ẩn.
+        x.an || x.coDinh ? null : h('button', { type: 'button', class: 'btn nho', 'aria-label': 'Lên', disabled: i === 0 || !!(mang[i - 1] && mang[i - 1].coDinh), onclick: () => doiCho(loai, mang.filter(y => !y.coDinh), i - mang.filter(y => y.coDinh).length, -1) }, ico('up')),
+        x.an || x.coDinh ? null : h('button', { type: 'button', class: 'btn nho', 'aria-label': 'Xuống', disabled: i === mang.length - 1, onclick: () => doiCho(loai, mang.filter(y => !y.coDinh), i - mang.filter(y => y.coDinh).length, 1) }, ico('down')),
+        h('button', { type: 'button', class: 'btn nho', onclick: () => suaMuc(loai, x) }, ico('edit'), x.chuaLuu ? 'Đặt giá' : 'Sửa'),
+        x.coDinh ? null : h('button', { type: 'button', class: 'btn nho', onclick: () => anMuc(loai, x) }, x.an ? 'Hiện lại' : 'Ẩn')));
     const bang = rows => h('div', { class: 'tc-cuon' }, h('table', { class: 'tc cd-bang' },
-      h('thead', null, h('tr', null, h('th', { text: 'Tên' }), L.donVi ? h('th', { text: 'Đơn vị' }) : null, L.gia ? h('th', { class: 'so', text: 'Giá mặc định' }) : null, h('th'))),
+      h('thead', null, h('tr', null, h('th', { text: 'Tên' }), L.donVi ? h('th', { text: 'Đơn vị' }) : null, L.gia ? h('th', { class: 'so', text: 'Giá mặc định' }) : null,
+        L.them.map(t => h('th', { text: t[1] })), h('th'))),
       h('tbody', null, rows.map(hang))));
     const coNhap = ['loai_kinh', 'phu_kien', 'loai_sap'].indexOf(loai) >= 0;
     return [h('section', { class: 'card' },
@@ -201,6 +204,8 @@ table.tc.cd-bang .tag { margin-left: 4px; }
       chip,
       h('p', { class: 'muted cd-ghi', text: loai === 'loai_kinh' ? 'Giá mặc định là đơn giá/m² gợi ý khi làm báo giá; báo giá từng công trình vẫn sửa được. Ẩn mục không dùng nữa: công trình cũ vẫn giữ chữ đã ghi.'
         : loai === 'trang_thai' ? 'Trạng thái thêm vào 6 trạng thái gốc của bước (Chưa làm, Đang làm, Đang chờ, Đã xong, Sự cố, Đã hủy). Trạng thái lạ được tính như Đang làm.'
+        : loai === 'vat_tu' ? 'Giá nhập và nhà cung cấp mặc định điền sẵn vào Đơn đặt vật tư của mọi công trình (ô sửa ở từng đơn vẫn thắng). 9 dòng đầu là vật tư tự tính của đơn; vật tư khác (hộp 40×40, vít…) thêm bằng nút Thêm, đơn khớp theo tên. Thợ không thấy giá.'
+        : loai === 'nha_cung_cap' ? 'Tên nhà cung cấp hiện trong ô gợi ý ở Đặt kính và Vật tư. Dán nhiều dòng: Tên<Tab>Số điện thoại<Tab>Vật tư cung cấp.'
         : 'Các mục hiện trong ô gợi ý khi nhập. Ẩn mục không dùng nữa: dữ liệu cũ vẫn giữ chữ đã ghi.' }),
       dung.length ? bang(dung) : h('p', { class: 'trong', text: 'Chưa có mục nào. Bấm Thêm, Dán nhiều dòng' + (coNhap ? ' hoặc Nhập từ file khách cũ.' : '.') }),
       an.length ? h('details', { class: 'cd-ngung' }, h('summary', { text: 'Đã ẩn (' + an.length + ')' }), bang(an)) : null)];
@@ -210,18 +215,30 @@ table.tc.cd-bang .tag { margin-left: 4px; }
     const ten = oChu(x && x.ten, { maxlength: 120, autofocus: true });
     const gia = oChu(x && x.giaMacDinh !== null && x.giaMacDinh !== undefined ? x.giaMacDinh : '', { inputmode: 'numeric', placeholder: 'Vd: 850000 hoặc 850k' });
     const dv = oChu(x && x.donVi, { maxlength: 20, placeholder: 'Vd: cây, bộ, m' });
-    const truong = [{ k: 'ten', nhan: 'Tên', el: ten, full: !L.gia }];
+    const truong = [{ k: 'ten', nhan: 'Tên', el: ten, full: !L.gia && !L.them.length }];
     if (L.donVi) truong.push({ k: 'donVi', nhan: 'Đơn vị', el: dv });
-    if (L.gia) truong.push({ k: 'giaMacDinh', nhan: loai === 'loai_kinh' ? 'Đơn giá mặc định (đ/m²)' : 'Giá mặc định (đ)', el: gia });
+    if (L.gia) truong.push({ k: 'giaMacDinh', nhan: loai === 'loai_kinh' ? 'Đơn giá mặc định (đ/m²)' : loai === 'vat_tu' ? 'Giá nhập mặc định (đ/đơn vị)' : 'Giá mặc định (đ)', el: gia });
+    const them = {};
+    L.them.forEach(([k, nhan, dai]) => {
+      them[k] = oChu(x && x[k], { maxlength: dai, list: k === 'nhaCungCap' ? 'dl-cd-ncc' : null, inputmode: k === 'sdt' ? 'tel' : null });
+      // Nhà cung cấp mặc định: gợi ý từ danh mục Nhà cung cấp (datalist nằm cùng ô).
+      const el = k === 'nhaCungCap' ? h('div', null, them[k], h('datalist', { id: 'dl-cd-ncc' }, (st.du.danhMuc.nha_cung_cap || []).filter(n => !n.an).map(n => h('option', { value: n.ten })))) : them[k];
+      truong.push({ k, nhan, el, full: k === 'ghiChu', goiY: k === 'nhaCungCap' ? 'Chọn trong danh mục Nhà cung cấp hoặc gõ tên.' : null });
+    });
+    const moi = !x || x.chuaLuu;
     moForm({
-      tieuDe: (x ? 'Sửa · ' : 'Thêm ') + L.ten.toLowerCase(), truong,
+      tieuDe: (moi && !(x && x.coDinh) ? 'Thêm ' : 'Sửa · ') + (x && x.coDinh ? x.ten : L.ten.toLowerCase()), truong,
       luu: () => {
         const du = { ten: ten.value };
         if (L.gia) du.giaMacDinh = gia.value;
         if (L.donVi) du.donVi = dv.value;
-        const kt = CD.kiemTraMuc(loai, du, ds, x ? x.ma : null);
+        L.them.forEach(([k]) => { du[k] = them[k].value; });
+        const kt = CD.kiemTraMuc(loai, du, ds.filter(y => !y.chuaLuu), x ? x.ma : null);
         if (!kt.ok) throw Object.assign(Error('Dữ liệu chưa đúng.'), { ma: 'DU_LIEU', chiTiet: kt.loi });
-        return V3.goi('luuDanhMuc', x ? { loai, ma: x.ma, du, version: x.version, goc: { ten: x.ten, giaMacDinh: x.giaMacDinh, donVi: x.donVi } } : { loai, du });
+        if (x && x.chuaLuu) return V3.goi('luuDanhMuc', { loai, ma: x.ma, du }); // vật tư cố định: lưu lần đầu tạo dòng với mã này
+        const goc = { ten: x && x.ten, giaMacDinh: x && x.giaMacDinh, donVi: x && x.donVi };
+        L.them.forEach(([k]) => { goc[k] = x ? x[k] || '' : ''; });
+        return V3.goi('luuDanhMuc', x ? { loai, ma: x.ma, du, version: x.version, goc } : { loai, du });
       },
       xong: () => sauGhi((x ? 'Đã lưu ' : 'Đã thêm ') + ten.value.trim() + '.')
     });
@@ -238,11 +255,12 @@ table.tc.cd-bang .tag { margin-left: 4px; }
   }
   function danNhieu(loai) {
     const L = CD.LOAI[loai];
-    const o = h('textarea', { rows: 8, autofocus: true, placeholder: L.gia ? (L.donVi ? 'V inox<Tab>cây<Tab>270000\nSơn sập<Tab>2000000' : 'Kính cường lực 10mm<Tab>850000\nKính 8.38 trà - 665.000') : 'Mỗi dòng một mục' });
+    const o = h('textarea', { rows: 8, autofocus: true, placeholder: loai === 'nha_cung_cap' ? 'Nhôm Việt<Tab>0912 345 678<Tab>Sập nhôm, V inox\nKeo Apollo, 0987 654 321, keo silicone'
+      : L.gia ? (L.donVi ? 'V inox<Tab>cây<Tab>270000\nSơn sập<Tab>2000000' : 'Kính cường lực 10mm<Tab>850000\nKính 8.38 trà - 665.000') : 'Mỗi dòng một mục' });
     const xem = h('div', { class: 'cd-xem' });
     const capNhat = h('input', { type: 'checkbox' });
-    const doc = () => CD.phanTichDan(o.value).filter(x => x.ten);
-    const veXem = () => { const ds = doc(); xem.replaceChildren(ds.length ? h('ul', null, ds.slice(0, 50).map(x => h('li', null, h('b', { text: x.ten }), x.donVi ? ' · ' + x.donVi : '', L.gia ? h('span', { class: 'mono', text: ' · ' + tienO(x.giaMacDinh) }) : null))) : h('small', { class: 'muted', text: 'Dán từ Excel/Zalo: mỗi dòng một mục' + (L.gia ? ', giá ở cột cuối.' : '.') })); };
+    const doc = () => CD.phanTichDan(o.value, loai).filter(x => x.ten);
+    const veXem = () => { const ds = doc(); xem.replaceChildren(ds.length ? h('ul', null, ds.slice(0, 50).map(x => h('li', null, h('b', { text: x.ten }), x.donVi ? ' · ' + x.donVi : '', x.sdt ? ' · ' + x.sdt : '', x.ghiChu ? ' · ' + x.ghiChu : '', L.gia ? h('span', { class: 'mono', text: ' · ' + tienO(x.giaMacDinh) }) : null))) : h('small', { class: 'muted', text: 'Dán từ Excel/Zalo: mỗi dòng một mục' + (L.gia ? ', giá ở cột cuối.' : '.') })); };
     o.addEventListener('input', veXem); veXem();
     moForm({
       tieuDe: 'Dán nhiều dòng · ' + L.ten.toLowerCase(), nut: 'Thêm',

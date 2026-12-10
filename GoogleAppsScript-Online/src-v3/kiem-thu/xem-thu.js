@@ -4,10 +4,13 @@
  *  - Trang ghép từ client/*.html giống HtmlService (include_, boot), domain/ ghép thành DomainJs.
  *  - google.script.run → POST /api → api() chạy trong Google giả lập (kiem-thu/gia-lap.js), có dữ liệu mẫu.
  *  - ?email= chọn người dùng (chu@ quản trị, nv@ nhân viên, xem@ chỉ xem, người khác = chưa có quyền); ?tre=ms giả độ trễ mạng.
- * Chạy: node kiem-thu/xem-thu.js [cổng]
+ * Chạy: node kiem-thu/xem-thu.js [cổng] [--app]
+ *  --app: lấy giao diện từ app/ (bản build.js đã nén, đúng thứ đẩy lên Google) thay vì client/ + domain/.
+ *  --app=<thư mục>: như trên nhưng từ thư mục khác (vd. bản `clasp clone` một version). Máy chủ giả vẫn chạy server/ + domain/.
+ *  Trang được nén gzip như Google khi trình duyệt chấp nhận.
  */
 'use strict';
-const http = require('http'), fs = require('fs'), path = require('path');
+const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { moTruong, gieoMau, gieoDongHP, giaLapFileCu, giaLapDrive } = require('./gia-lap');
 const ROOT = path.resolve(__dirname, '..'), CONG = Number(process.argv.slice(2).find(x => /^\d+$/.test(x))) || 8765;
 
@@ -75,7 +78,14 @@ function domainJs() {
   const ds = fs.readdirSync(path.join(ROOT, 'domain')).filter(f => f.endsWith('.js')).sort((a, b) => (a === 'chung.js' ? -1 : b === 'chung.js' ? 1 : a.localeCompare(b)));
   return '<script>\n' + ds.map(f => fs.readFileSync(path.join(ROOT, 'domain', f), 'utf8')).join('\n') + '\n</script>\n';
 }
-function include(ten) { return ten === 'DomainJs' ? domainJs() : fs.readFileSync(path.join(ROOT, 'client', ten + '.html'), 'utf8'); }
+const TU_APP = (function () {
+  const a = process.argv.find(x => x === '--app' || x.indexOf('--app=') === 0);
+  return !a ? null : a === '--app' ? path.join(ROOT, 'app') : path.resolve(a.slice(6));
+})();
+function include(ten) {
+  if (TU_APP) return fs.readFileSync(path.join(TU_APP, ten + '.html'), 'utf8');
+  return ten === 'DomainJs' ? domainJs() : fs.readFileSync(path.join(ROOT, 'client', ten + '.html'), 'utf8');
+}
 function trang(q) {
   let tpl = null;
   D.ctx.HtmlService = {
@@ -112,7 +122,13 @@ http.createServer((req, res) => {
     }
     if (u.pathname === '/doi-file-cu') { D.doiFileCu(); res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Đã sửa file cũ số 2 (CU222…). Quay lại Cài đặt → Dữ liệu cũ, bấm Kiểm tra.'); return; }
     if (u.pathname !== '/') { res.writeHead(404); res.end(); return; }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(trang(q));
+    const html = trang(q);
+    if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'gzip' });
+      res.end(zlib.gzipSync(html));
+    } else {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(html);
+    }
   } catch (e) { res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' }); res.end(e.stack); }
-}).listen(CONG, () => console.log('Xem thử V3: http://localhost:' + CONG + '/?email=nv@gmail.com'));
+}).listen(CONG, () => console.log('Xem thử V3' + (TU_APP ? ' (giao diện từ ' + TU_APP + ')' : '') + ': http://localhost:' + CONG + '/?email=nv@gmail.com'));

@@ -10,7 +10,9 @@
  * dieuChinh theo loại:
  *   bao_gia  : xem DomBaoGia (donGia, giaTang, giaTam, giaPhuKien, chietKhau, vat, lamTron) + ngay, ghiChuIn
  *   dat_kinh : giaNhap (đ/m² nhà máy), giaNhapTang {id tầng: đ/m²}, nhaCungCap, ngay, ngayHenGiao, trangThai, ghiChuIn
- *   bang_ke, bien_ban : ngay, ghiChuIn
+ *   bang_ke, bien_ban : ngay, ghiChuIn, noiDung (phần chữ tự do trên bản in), anCongNo ('1' = không in khối công nợ)
+ * Câu 1 (chốt 11/12/2026): bản in giữ y bố cục 5 sheet cũ; Bảng kê và Biên bản thêm phần đánh chữ (noiDung, lưu trong bản chốt)
+ * và khối công nợ tính THEO LÚC XEM / IN (congNoIn: giá trị, các lần đã thu kèm ngày, còn nợ), không lưu cứng trong bản chốt.
  */
 const DomChungTu = (function () {
   'use strict';
@@ -31,7 +33,7 @@ const DomChungTu = (function () {
    */
   const KHOA = /^[\w\-]{1,40}$/;
   const SO_DON = ['donGia', 'giaNhap', 'chietKhau.giaTri', 'vat.phanTram'], SO_NHOM = ['giaTang', 'giaTam', 'giaPhuKien', 'giaNhapTang'];
-  const DAI = { ghiChuIn: 500, nhaCungCap: 80 };
+  const DAI = { ghiChuIn: 500, nhaCungCap: 80, noiDung: 3000 };
   const laSo = duong => SO_DON.indexOf(duong) >= 0 || (duong.indexOf('.') > 0 && SO_NHOM.indexOf(duong.split('.')[0]) >= 0);
   function giaTri(duong, v) {
     if (v === null || v === undefined || (typeof v === 'string' && !v.trim())) return ''; // trống luôn là trống (kể cả ô chọn)
@@ -46,6 +48,7 @@ const DomChungTu = (function () {
     if (duong === 'lamTron') return v === 'dong' ? 'dong' : 'tong';
     if (duong === 'trangThai') return TRANG_THAI_DON.some(t => t[0] === v) ? v : 'nhap';
     if (duong === 'ngay' || duong === 'ngayHenGiao') return C().isoNgay(v);
+    if (duong === 'anCongNo') return v === true || v === '1' || v === 'true' ? '1' : '';
     return String(v).replace(/\r/g, '').slice(0, DAI[duong] || 200);
   }
   const gion = (a, b) => String(a === null || a === undefined ? '' : a) === String(b === null || b === undefined ? '' : b);
@@ -116,6 +119,36 @@ const DomChungTu = (function () {
     let rieng = 0;
     (o.soDo && o.soDo.tang || []).forEach(t => { if (t.kieuLap !== 'phu_bi') t.tam.forEach(x => { if (C().so(x.truRong) !== null || C().so(x.truCao) !== null) rieng++; }); });
     if (rieng) out.push({ muc: 'thong_tin', cau: rieng + ' tấm có mức trừ riêng (khác mức của tầng).' });
+    // Câu 9 (chốt 11/12/2026): chỉ tấm thuộc nhóm "Tr" (Phủ bì) hoặc tùy chỉnh mới không trừ; mọi tấm khác trừ theo mức mặc định.
+    const lech = kiemTraNhomTr(o.soDo);
+    if (lech.trTru.length) out.push({ muc: 'canh_bao', cau: 'Tấm ký hiệu Tr nằm ở tầng Lọt khung nên đang bị trừ: ' + lech.trTru.slice(0, 5).join(', ') + (lech.trTru.length > 5 ? '…' : '') + '. Nhóm Tr không trừ: chuyển sang tầng Phủ bì hoặc đặt mức trừ tấm 0.' });
+    if (lech.khongTr.length) out.push({ muc: 'canh_bao', cau: 'Tấm ký hiệu lọt khung nằm ở tầng Phủ bì nên không bị trừ: ' + lech.khongTr.slice(0, 5).join(', ') + (lech.khongTr.length > 5 ? '…' : '') + '. Theo quy tắc chỉ nhóm Tr không trừ: chuyển sang tầng Lọt khung, hoặc giữ nếu đây là trường hợp tùy chỉnh.' });
+    return out;
+  }
+  /**
+   * Quy tắc trừ kích thước nhà máy (câu 9): ký hiệu tấm (để trống = theo tấm trước cùng tầng, như ô gộp cột B) so với kiểu lắp tầng.
+   * Trả { trTru: ['Tr3 (tấm 12)'], khongTr: ['T8 (tấm 50)'] }. Tầng Tùy chỉnh và tấm có mức trừ riêng là "tùy chỉnh": không báo.
+   * Tầng Phủ bì = ô gộp "Tr" của file cũ: tấm ký hiệu khác (vd "M" của Đồng HP, nằm trong ô gộp Tr ở Bảng Đặt Hàng Nhà Máy) vẫn không trừ;
+   * chỉ báo khi ký hiệu rõ là nhóm lọt khung (T1, T2…, "Mặt…", "Lọt khung…").
+   */
+  function kiemTraNhomTr(soDo) {
+    const K = C(), out = { trTru: [], khongTr: [] };
+    let stt = 0;
+    const laTr = ky => /^tr\s*\d*\b|phu ?bi|phu ?khung/.test(K.fold(ky));
+    const laLot = ky => /^t\s*\d+$|^mat\b|lot ?khung/.test(K.fold(ky));
+    (soDo && soDo.tang || []).forEach(t => {
+      let ky = '';
+      (t.tam || []).forEach(x => {
+        const go = v => v !== null && v !== undefined && String(v).trim() !== '';
+        if (!go(x.rong) && !go(x.cao)) return; // tấm trống: không đánh số (như DomSoDo.tinh)
+        stt++;
+        if (String(x.kyHieu || '').trim()) ky = String(x.kyHieu).trim();
+        if (!ky || t.kieuLap === 'tuy_chinh' || K.so(x.truRong) !== null || K.so(x.truCao) !== null) return;
+        const nhan = ky + ' (tấm ' + stt + ')';
+        if ((t.kieuLap || 'lot_khung') === 'lot_khung' && laTr(ky)) out.trTru.push(nhan);
+        else if (t.kieuLap === 'phu_bi' && laLot(ky)) out.khongTr.push(nhan);
+      });
+    });
     return out;
   }
 
@@ -166,13 +199,33 @@ const DomChungTu = (function () {
       if (o.chotBaoGia && o.chotBaoGia.bg) { s.bg = o.chotBaoGia.bg; s.nguon = 'v' + o.chotBaoGia.phienBan; }
       else { s.bg = gonBaoGia(DomBaoGia.tinh(kq, o.dcBaoGia || {})); s.nguon = 'nhap'; }
       s.tong = s.bg.tong;
+      s.noiDung = String(dc.noiDung || ''); s.anCongNo = dc.anCongNo === '1';
     } else if (o.loai === 'bien_ban') {
       const nt = DomSoDo.nghiemThu(o.soDo, kq);
       s.nt = { dong: nt.dong.map(d => ({ stt: d.stt, tamId: d.tamId, kyHieu: d.kyHieu, dat: d.dat, thucTe: d.thucTe, daNhap: d.daNhap, chenhSL: d.chenhSL, chenhM2: d.chenhM2 })),
         datTam: nt.datTam, thucTam: nt.thucTam, datM2: nt.datM2, thucM2: nt.thucM2, chenhM2: nt.chenhM2, chenhSL: nt.chenhSL, soDaNhap: nt.soDaNhap };
       s.tong = null;
+      s.noiDung = String(dc.noiDung || ''); s.anCongNo = dc.anCongNo === '1';
     } else throw Error('Không có loại chứng từ ' + o.loai);
     return s;
+  }
+
+  /**
+   * Khối công nợ in kèm Bảng kê / Biên bản (câu 1), tính từ phiếu thu ĐANG CÓ lúc xem / in.
+   * ct = { id, giaTri } (giá trị công trình, = báo giá đã chốt); thanhToan: phiếu thu (lọc theo công trình ở đây);
+   * duPhong: giá trị dùng khi công trình chưa có giá trị (bảng kê: tổng bảng kê). Trả null nếu ẩn / không áp dụng.
+   * → { tinhDen, giaTri, daThu, conNo, tatToan, traThua, phieu: [{ ngay, soTien, hinhThuc }] (theo ngày), bangChuConNo }.
+   */
+  function congNoIn(a, ct, thanhToan, homNay) {
+    if (!a || (a.loai !== 'bang_ke' && a.loai !== 'bien_ban') || a.anCongNo) return null;
+    const K = C(), id = (ct && ct.id) || (a.thongTin && a.thongTin.id) || '';
+    const giaTriCT = K.so(ct && ct.giaTri), giaTri = giaTriCT !== null ? giaTriCT : a.loai === 'bang_ke' ? K.so(a.tong) : null;
+    const tt = (thanhToan || []).filter(r => r && r.congTrinh === id && r.trangThai !== 'da_xoa' && K.so(r.soTien) !== null);
+    const tinh = DomCongNo.tinh({ id, giaTri }, tt, []);
+    const phieu = tt.map(r => ({ ngay: K.isoNgay(r.ngay) || '', soTien: K.lamTron(K.so(r.soTien)), hinhThuc: r.hinhThuc || '' }))
+      .sort((x, y) => (x.ngay || '9').localeCompare(y.ngay || '9'));
+    return { tinhDen: homNay || '', giaTri: tinh.giaTri, daThu: tinh.daThu, conNo: tinh.conNo, tatToan: tinh.tatToan, traThua: tinh.traThua, phieu,
+      bangChuConNo: tinh.conNo !== null && tinh.conNo > 0 ? DomBaoGia.bangChu(tinh.conNo) : '' };
   }
 
   /** Khác biệt giữa ảnh chụp đã chốt và bản đang xem (cùng loại). Báo giá/bảng kê so từng dòng; đặt kính so kích thước nhà máy. */
@@ -190,5 +243,5 @@ const DomChungTu = (function () {
     return null;
   }
 
-  return { LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, soSanh };
+  return { LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, congNoIn, kiemTraNhomTr, soSanh };
 })();

@@ -10,7 +10,13 @@
   let cur = null, root = null, hen = 0;
   const dangMo = () => !!root && root.isConnected && V3.R.man === 'ct' && V3.R.ct === cur && V3.R.tab === 'bao-gia';
   const veSau = () => { cancelAnimationFrame(hen); hen = requestAnimationFrame(() => { if (dangMo()) C.veGiu(root, ve); }); };
-  C.nghe(id => { if (id === cur) veSau(); });
+  // Chỉ trạng thái lưu đổi: thay dòng trạng thái, khỏi vẽ lại cả bảng và bản in.
+  let ttFn = null;
+  C.nghe((id, chiTT) => {
+    if (id !== cur) return;
+    const x = chiTT && ttFn && dangMo() && root.querySelector('.sd-thanh > .sync');
+    if (x) x.replaceWith(ttFn()); else veSau();
+  });
   const m2 = n => V3.IN.so(n, 3);
 
   function ve() { root.replaceChildren(C.khung(cur, L, noiDung)); }
@@ -32,7 +38,7 @@
       title: !coDong ? 'Chưa có số đo' : !anh.duGia ? 'Còn dòng chưa có đơn giá' : null,
       onclick: () => C.chot(id, L, (a, v) => 'Báo giá v' + v + ': ' + a.bg.tongTam + ' tấm, ' + m2(a.bg.tongM2) + ' m², tổng ' + V3.tien(a.tong) + '. Giá trị công trình (công nợ) sẽ theo số này. Bản chốt được giữ nguyên để in lại.') },
     ico('lock'), 'Chốt báo giá v' + n) : null;
-    const thanh = h('div', { class: 'sd-thanh' }, C.trangThai(id, L), h('span', { class: 'gian' }),
+    const thanh = h('div', { class: 'sd-thanh' }, (ttFn = () => C.trangThai(id, L))(), h('span', { class: 'gian' }),
       h('button', { type: 'button', class: 'btn', onclick: () => V3.IN.inRa(anh) }, ico('print'), 'In'), coDong ? V3.XUAT.nut(() => C.banXuat(id, L)) : null, nutChot);
 
     const thongBao = [];
@@ -109,7 +115,7 @@
   V3.TAB['bao-gia'] = {
     mo(vung, ctx) {
       root = vung; cur = ctx.id;
-      C.tai(cur); // mỗi lần mở tab lấy bản mới nhất (giá, bản chốt); số đo dùng chung với tab Số đo
+      C.taiNeuCu(cur); // mở tab lấy bản mới nhất (giá, bản chốt) nếu bản đang có cũ hơn 20 giây; số đo dùng chung với tab Số đo
       ve();
     }
   };

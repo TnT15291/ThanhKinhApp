@@ -72,7 +72,7 @@ function v3ChotVatTu_(p) {
     if (p.soDoVersion !== undefined && p.soDoVersion !== null && Number(p.soDoVersion) !== Number(sdRow ? sdRow.version : 0)) throw daDoi('Số đo');
     if (p.version !== undefined && p.version !== null && Number(p.version) !== Number(r ? r.version : 0)) throw daDoi('Vật tư');
     const vt = DomVatTu.chuanVT(r ? { xacNhan: r.xacNhan, don: r.donVatTu } : null);
-    const kq = DomVatTu.tatCa({ congTrinh: ct, soDo: sdRow ? sdRow.json : null, truMacDinh: v3TruMacDinh_(ss), vt });
+    const kq = DomVatTu.tatCa({ congTrinh: ct, soDo: sdRow ? sdRow.json : null, truMacDinh: v3TruMacDinh_(ss), vt, vatTuMD: v3DmCua_(ss, 'vat_tu') });
     if (!kq.q.kinh.length) throw Error('Chưa có số đo kính để tính vật tư.');
     const cu = r && r.ketQua && !r.ketQua._loiJson ? r.ketQua : null;
     const lan = ((cu && Number(cu.lanChot)) || 0) + 1, luc = dbBay_();

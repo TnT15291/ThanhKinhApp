@@ -1,0 +1,8 @@
+{
+  "name": "thanh-kinh-v3",
+  "private": true,
+  "description": "Công cụ build V3 (chỉ dùng trên máy, không đẩy lên Google). Cài: npm install",
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

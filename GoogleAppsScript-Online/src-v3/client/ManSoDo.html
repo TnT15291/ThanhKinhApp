@@ -18,7 +18,7 @@
   // Tab Số đo đang hiện đúng công trình cur (các tab Báo giá, Đặt kính… dùng chung vùng thân nên phải kiểm tra trước khi vẽ).
   const dangMo = () => !!root && root.isConnected && V3.R.man === 'ct' && V3.R.ct === cur && V3.R.tab === 'so-do';
   const NGHE = [];
-  const baoDoi = id => NGHE.forEach(f => { try { f(id); } catch (e) { console.error(e); } });
+  const baoDoi = (id, chiTT) => NGHE.forEach(f => { try { f(id, !!chiTT); } catch (e) { console.error(e); } }); // chiTT: chỉ trạng thái lưu đổi
   const lsDoc = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const lsGhi = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* đầy: bỏ qua */ } };
   const coSua = () => V3.coQuyen('nhan_vien') || (V3.toi && V3.toi.vaiTro === 'tho' && V3.S.du && V3.S.du.buoc.some(b => b.congTrinh === cur && DomTienDo.laNguoi(b.nguoi, V3.toi.tenTho)));
@@ -59,7 +59,7 @@
     guiSom(id, o.ngay ? 0 : 700);
     if (o.cau) V3.bao(o.cau, { hoanTac: async () => { lamCho(id, nguoc, { veLai: true }); } });
   }
-  function guiSom(id, ms) { const s = st(id); clearTimeout(s.hen); s.hen = setTimeout(() => gui(id), ms); s.tt = 'cho'; veTT(); baoDoi(id); }
+  function guiSom(id, ms) { const s = st(id); clearTimeout(s.hen); s.hen = setTimeout(() => gui(id), ms); s.tt = 'cho'; veTT(); baoDoi(id, true); }
   function gui(id) {
     const s = st(id);
     if (s.dangGui.length || !s.cho.length) return;
@@ -74,13 +74,13 @@
       if (r.xungDot && r.xungDot.length) baoXungDot(r.xungDot, id);
       s.tt = s.cho.length ? 'cho' : 'da_luu';
       if (id === cur) { if (khac) ve(); else veTT(); }
-      baoDoi(id);
+      baoDoi(id, !khac && !(r.xungDot && r.xungDot.length));
       if (s.cho.length) gui(id);
     }).catch(e => {
       const mang = e.google || /mạng|kết nối|network/i.test(e.message);
       if (mang) {
         s.cho = s.dangGui.concat(s.cho); s.dangGui = []; luuQ(id);
-        s.tt = 'mat_mang'; s.loi = e.message; veTT(); baoDoi(id);
+        s.tt = 'mat_mang'; s.loi = e.message; veTT(); baoDoi(id, true);
         clearTimeout(s.thuLai); s.thuLai = setTimeout(() => gui(id), 15000);
       } else {
         // Máy chủ từ chối (quyền, dữ liệu sai): bỏ các thao tác này, lấy lại bản trên máy chủ.

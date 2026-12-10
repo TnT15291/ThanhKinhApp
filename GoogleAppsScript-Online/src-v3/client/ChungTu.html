@@ -11,8 +11,9 @@
   const { h, ico, K } = V3;
   const ST = {}, NGHE = [];
   const LOAI = DomChungTu.LOAI;
-  const baoDoi = id => NGHE.forEach(f => { try { f(id); } catch (e) { console.error(e); } });
-  V3.SODO.nghe(id => baoDoi(id));
+  // chiTT = chỉ trạng thái lưu đổi (Chưa lưu → Đang lưu → Đã lưu), số liệu không đổi: tab chỉ cần vẽ lại dòng trạng thái.
+  const baoDoi = (id, chiTT) => NGHE.forEach(f => { try { f(id, !!chiTT); } catch (e) { console.error(e); } });
+  V3.SODO.nghe((id, chiTT) => baoDoi(id, chiTT));
 
   function st(id) { return ST[id] || (ST[id] = { du: null, tt: 'tai', loi: '', nhap: {}, cho: {}, dangGui: {}, hen: {}, ttLuu: {}, luc: {}, henTai: null }); }
   function tai(id) {
@@ -22,13 +23,15 @@
     if (s.henTai) return s.henTai;
     s.henTai = V3.goi('docChungTu', { congTrinh: id }).then(r => {
       if (r.khongThay) { s.tt = 'loi'; s.loi = 'Không thấy công trình.'; return; }
-      s.du = r; s.tt = 'san'; s.loi = '';
+      s.du = r; s.tt = 'san'; s.loi = ''; s.lucTai = Date.now();
       Object.keys(r.nhap).forEach(l => { s.nhap[l] = { dc: r.nhap[l].dieuChinh || {}, version: r.nhap[l].version }; s.luc[l] = r.nhap[l].capNhatLuc ? new Date(r.nhap[l].capNhatLuc) : null; });
       if (r.congTrinh) V3.apCongTrinh(r.congTrinh);
     }).catch(e => { s.tt = s.du ? 'san' : 'loi'; s.loi = e.message; if (s.du) V3.bao('Chưa tải lại được chứng từ: ' + e.message, { loi: true }); })
       .finally(() => { s.henTai = null; baoDoi(id); });
     return s.henTai;
   }
+  // Mở tab / mở công trình: tải lại nếu bản đang có đã cũ hơn 20 giây (chuyển qua lại giữa các tab không gọi máy chủ liên tục).
+  function taiNeuCu(id) { const s = st(id); if (s.du && s.lucTai && Date.now() - s.lucTai < 20000) { const sd = V3.SODO.st(id); if (!sd.local && !sd.henTai) V3.SODO.tai(id); return s.henTai || Promise.resolve(); } return tai(id); }
   const sanSang = id => st(id).tt === 'san' && !!V3.SODO.st(id).local;
 
   // ---------- Bản nháp ----------
@@ -55,12 +58,14 @@
   function gui(id, loai) {
     const s = st(id), c = s.cho[loai];
     if (s.dangGui[loai] || !c || !Object.keys(c.doi).length) return;
-    s.dangGui[loai] = c; delete s.cho[loai]; s.ttLuu[loai] = 'dang'; baoDoi(id);
+    s.dangGui[loai] = c; delete s.cho[loai]; s.ttLuu[loai] = 'dang'; baoDoi(id, true);
     V3.goi('luuChungTu', { congTrinh: id, loai, doi: c.doi, goc: c.goc }).then(r => {
+      const truoc = JSON.stringify(dc(id, loai));
       s.nhap[loai] = { dc: r.dieuChinh, version: r.version }; s.dangGui[loai] = null; s.luc[loai] = new Date();
+      const chiTT = !(r.xungDot && r.xungDot.length) && JSON.stringify(dc(id, loai)) === truoc;
       if (r.xungDot && r.xungDot.length) V3.bao('Người khác vừa sửa trước bạn ' + r.xungDot.length + ' ô (' + r.xungDot.slice(0, 3).map(x => tenO(x.duong) + ' giữ ' + (x.hienTai === '' ? 'trống' : x.hienTai)).join('; ') + '). Kiểm tra lại.', { loi: true, giay: 12 });
       s.ttLuu[loai] = s.cho[loai] ? 'cho' : 'da_luu';
-      baoDoi(id);
+      baoDoi(id, chiTT);
       if (s.cho[loai]) gui(id, loai);
     }).catch(e => {
       const sent = s.dangGui[loai]; s.dangGui[loai] = null;
@@ -74,7 +79,7 @@
       baoDoi(id);
     });
   }
-  const TEN_O = { donGia: 'Đơn giá', giaNhap: 'Giá nhập', ghiChuIn: 'Lưu ý trên bản in', ngay: 'Ngày', ngayHenGiao: 'Ngày hẹn giao', nhaCungCap: 'Nhà cung cấp', trangThai: 'Trạng thái đơn', lamTron: 'Làm tròn', 'chietKhau.giaTri': 'Chiết khấu', 'chietKhau.kieu': 'Kiểu chiết khấu', 'vat.phanTram': 'VAT' };
+  const TEN_O = { donGia: 'Đơn giá', giaNhap: 'Giá nhập', ghiChuIn: 'Lưu ý trên bản in', noiDung: 'Nội dung thêm trên bản in', anCongNo: 'In kèm công nợ', ngay: 'Ngày', ngayHenGiao: 'Ngày hẹn giao', nhaCungCap: 'Nhà cung cấp', trangThai: 'Trạng thái đơn', lamTron: 'Làm tròn', 'chietKhau.giaTri': 'Chiết khấu', 'chietKhau.kieu': 'Kiểu chiết khấu', 'vat.phanTram': 'VAT' };
   const tenO = k => TEN_O[k] || (/^giaTang\./.test(k) ? 'Giá tầng' : /^giaTam\./.test(k) ? 'Giá tấm' : /^giaPhuKien\./.test(k) ? 'Giá phụ kiện' : /^giaNhapTang\./.test(k) ? 'Giá nhập tầng' : k);
   async function guiHet(id, loai) {
     const s = st(id);
@@ -130,7 +135,7 @@
    * Bản để tải / gửi lúc bấm: bản đang xem khớp bản chốt mới nhất (cùng các dòng và cùng phần đầu/chân bản in)
    * → dùng chính bản chốt (tệp ghi "vN", gửi xong đánh dấu đã gửi); khác → bản nháp đang xem.
    */
-  const DAU_IN = a => JSON.stringify([a.thongTin, a.ghiChuIn, a.nhaCungCap || '', a.ngayHenGiao || '', a.tong === undefined ? null : a.tong]);
+  const DAU_IN = a => JSON.stringify([a.thongTin, a.ghiChuIn, a.nhaCungCap || '', a.ngayHenGiao || '', a.tong === undefined ? null : a.tong, a.noiDung || '', !!a.anCongNo]);
   function banXuat(id, loai) {
     const anh = xem(id, loai), chot = chotMoi(id, loai), khac = chot ? DomChungTu.soSanh(chot, anh) : null;
     if (chot && khac && !khac.coKhac && DAU_IN(chot) === DAU_IN(anh)) return { a: chot, meta: st(id).du.moiNhat[loai] };
@@ -247,8 +252,31 @@
         (phai || []).map(x => dong(x[0], x[1], x[2])), dong('Lưu ý:', t.luuY)))];
   }
   const benB = a => { const c = DomCaiDat.dongCongTy(a.congTy); return c.nguoiDaiDien ? c.nguoiDaiDien + (c.chucVu ? ' – ' + c.chucVu : '') : ''; };
+  /**
+   * Công nợ in kèm Bảng kê / Biên bản (câu 1, chốt 11/12/2026): tính từ phiếu thu ĐANG CÓ lúc xem / in, cả khi mở bản đã chốt
+   * (bản chốt giữ nguyên bảng số, còn công nợ là số hiện tại kèm "tính đến ngày"). Thợ không có tiền → không in.
+   */
+  function congNo(a) {
+    if (!a || !a.thongTin || (V3.toi && V3.toi.vaiTro === 'tho')) return null;
+    const id = a.thongTin.id, ct = V3.timCT(id) || { id };
+    return DomChungTu.congNoIn(a, { id, giaTri: ct.giaTri }, (V3.S.du && V3.S.du.thanhToan) || [], V3.homNay());
+  }
+  function khoiThem(a) {
+    const cn = congNo(a), HT = DomCongNo.TEN_HINH_THUC;
+    return [
+      a.noiDung ? h('div', { class: 'a4-noidung', text: a.noiDung }) : null,
+      cn ? h('table', { class: 'a4-congno' }, h('caption', { text: 'Công nợ (tính đến ngày ' + K.ngayVN(cn.tinhDen) + ')' }), h('tbody', null,
+        h('tr', null, h('th', { text: 'Giá trị công trình' }), td(cn.giaTri === null ? 'chưa xác định' : tien(cn.giaTri) + ' đ', { class: 's' })),
+        cn.phieu.length ? cn.phieu.map((p, i) => h('tr', null, h('th', { text: 'Thanh toán lần ' + (i + 1) + (p.ngay ? ' – ngày ' + K.ngayVN(p.ngay) : '') + (p.hinhThuc ? ' (' + (HT[p.hinhThuc] || p.hinhThuc).toLowerCase() + ')' : '') }), td(tien(p.soTien) + ' đ', { class: 's' })))
+          : h('tr', null, h('th', { text: 'Đã thanh toán' }), td('chưa có', { class: 's' })),
+        cn.phieu.length > 1 ? h('tr', null, h('th', { text: 'Tổng đã thanh toán' }), td(tien(cn.daThu) + ' đ', { class: 's' })) : null,
+        h('tr', { class: 'tong' }, h('th', { text: cn.traThua ? 'Trả thừa' : 'Còn nợ' }), td(cn.conNo === null ? 'chưa xác định' : cn.tatToan && !cn.traThua ? 'Đã thanh toán đủ' : tien(cn.traThua || cn.conNo) + ' đ', { class: 's' })),
+        cn.bangChuConNo ? h('tr', { class: 'chu' }, td('Bằng chữ (còn nợ): ' + cn.bangChuConNo + '.', { colspan: 2 })) : null)) : null
+    ].filter(Boolean);
+  }
   function chan(a, meta, kyTen) {
     return [
+      ...khoiThem(a),
       a.ghiChuIn ? h('p', { class: 'a4-luuy', text: 'Lưu ý: ' + a.ghiChuIn }) : null,
       kyTen ? h('div', { class: 'a4-ky' }, kyTen.map(x => h('div', null, h('b', { text: x[0] }), h('i', { text: x[1] }),
         x[2] ? h('div', { style: 'margin-top:22mm;font-weight:bold', text: x[2] }) : null))) : null,
@@ -313,7 +341,7 @@
     setTimeout(() => { try { window.print(); } catch (e) { V3.bao('Trình duyệt không mở được hộp in: ' + e.message, { loi: true }); } setTimeout(() => { if (!matchMedia('print').matches) xong(); }, 1000); }, 50);
   }
 
-  V3.CTU = { st, tai, sanSang, dc, sua, guiHet, xem, banXuat, chot, chotMoi, moBan, o, veGiu, trangThai, dsBan, xemTruoc, khung, congTrinh, nghe: fn => NGHE.push(fn), tenO };
-  V3.IN = { ve, inRa, so, tien, td, dau, chan, them: (loai, fn) => { VE_THEM[loai] = fn; } };
+  V3.CTU = { st, tai, taiNeuCu, sanSang, dc, sua, guiHet, xem, banXuat, chot, chotMoi, moBan, o, veGiu, trangThai, dsBan, xemTruoc, khung, congTrinh, nghe: fn => NGHE.push(fn), tenO };
+  V3.IN = { ve, inRa, so, tien, td, dau, chan, congNo, them: (loai, fn) => { VE_THEM[loai] = fn; } };
 })();
 </script>

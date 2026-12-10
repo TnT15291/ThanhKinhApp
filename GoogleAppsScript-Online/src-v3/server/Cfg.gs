@@ -4,7 +4,7 @@
  * thêm cột mới vào cuối mảng là an toàn; KHÔNG đổi tên hay xóa cột đã có dữ liệu.
  */
 const V3 = Object.freeze({
-  phienBan: 'V3 · Tự đọc lại khi Google chậm (10/12/2026)',
+  phienBan: 'V3 · Chốt câu hỏi: phôi sơn, vai tấm, vật tư mặc định, công nợ trên bản in (11/12/2026)',
   tenFileDuLieu: 'Thành Kính – Dữ liệu V3 (TEST)',
   tenFileMauIn: 'Thành Kính – Mẫu in V3 (TEST)',
   // Thư mục "Thành Kính V3 (TEST)" trong thư mục TEST. Bản thật sẽ có thư mục riêng (GĐ10).
@@ -33,7 +33,8 @@ const V3_BANG = Object.freeze({
   // ketQua2: phần sau của bản tóm tắt dài (GĐ7, công trình rất lớn). Chạy lại menu Cài đặt để có cột này.
   VatTu: ['id', 'ketQua', 'xacNhan', 'donVatTu', 'tinhLuc', 'ketQua2'],
   // GĐ8: lich = nhóm trên Lịch thi công (bước); apDungTu = bước mới chỉ áp cho công trình tạo từ ngày này; donVi của phụ kiện.
-  DanhMuc: ['id', 'loai', 'ma', 'ten', 'thuTu', 'giaMacDinh', 'thuTien', 'an', 'lich', 'apDungTu', 'donVi'],
+  // 11/12/2026 (câu 12): sdt + ghiChu (vật tư cung cấp) của nhà cung cấp; nhaCungCap mặc định của vật tư. Tự thêm cột khi lưu lần đầu.
+  DanhMuc: ['id', 'loai', 'ma', 'ten', 'thuTu', 'giaMacDinh', 'thuTien', 'an', 'lich', 'apDungTu', 'donVi', 'sdt', 'nhaCungCap', 'ghiChu'],
   // tenTho = TÊN của người (mọi vai trò, không riêng thợ; giữ tên cột cũ). id = Gmail, hoặc ND-… với thợ không có Gmail (GĐ8).
   NguoiDung: ['id', 'email', 'vaiTro', 'tenTho', 'an', 'sdt', 'thuTu', 'chiaSe'],
   NhatKy: ['luc', 'boi', 'bang', 'banGhi', 'hanhDong', 'truoc', 'sau', 'ghiChu'],

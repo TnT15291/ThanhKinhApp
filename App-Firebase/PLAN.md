@@ -1,5 +1,7 @@
 # Kế hoạch làm App-Firebase
 
+> **Đã thay bằng [KE-HOACH.md](KE-HOACH.md) (11/12/2026)**, dựng trên bộ khung V3. Phần dưới đây là kế hoạch cũ theo dữ liệu V2, chỉ giữ để tham khảo.
+
 ## Cách làm
 
 1. **Chia theo lát dọc.** Mỗi giai đoạn làm ra một phần dùng được trọn vẹn, từ dữ liệu tới màn hình, và vừa trong một buổi làm. Không làm kiểu "xong hết giao diện rồi mới nối dữ liệu".

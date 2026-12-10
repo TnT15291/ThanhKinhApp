@@ -1,2 +1,4 @@
 # app/ do build.js sinh ra (thư mục clasp). .clasp.json chứa Script ID, không đưa lên git.
 app/
+# Công cụ build (esbuild) cài bằng npm install.
+node_modules/

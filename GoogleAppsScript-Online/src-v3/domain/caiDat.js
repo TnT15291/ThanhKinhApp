@@ -85,9 +85,29 @@ const DomCaiDat = (function () {
     ['loai_sap', 'Loại sập', false, false],
     ['mau_son', 'Màu sơn', false, false],
     ['nha_cung_cap', 'Nhà cung cấp', false, false],
+    ['vat_tu', 'Vật tư', true, true],
     ['trang_thai', 'Trạng thái thêm của bước', false, false]
   ];
-  const LOAI = {}; LOAI_DM.forEach(l => { LOAI[l[0]] = { ten: l[1], gia: l[2], donVi: l[3] }; });
+  // Ô thêm theo loại (câu 12, chốt 11/12/2026): [cột DanhMuc, nhãn, dài tối đa].
+  const TRUONG_THEM = {
+    nha_cung_cap: [['sdt', 'Số điện thoại', 20], ['ghiChu', 'Vật tư cung cấp', 200]],
+    vat_tu: [['nhaCungCap', 'Nhà cung cấp mặc định', 120]]
+  };
+  const LOAI = {}; LOAI_DM.forEach(l => { LOAI[l[0]] = { ten: l[1], gia: l[2], donVi: l[3], them: TRUONG_THEM[l[0]] || [] }; });
+  /**
+   * Vật tư cố định của đơn vật tư (mã = khóa dòng tự tính của DomVatTu.dongDon): luôn hiện trong danh mục Vật tư, đặt giá / nhà cung cấp
+   * mặc định cho từng mục. Vật tư khác (hộp 40×40, vít…) thêm như mục thường, đơn khớp theo tên.
+   */
+  const VAT_TU_CO_DINH = [['SAP', 'Sập nhôm (cây 6 m)', 'cây'], ['SON', 'Sơn sập (cắt phôi + sơn)', 'cây'], ['KEO', 'Keo silicone', 'chai'],
+    ['BAT_TO', 'Bát to', 'cái'], ['BAT_NHO', 'Bát nhỏ', 'cái'], ['KEP', 'Kẹp thay bát', 'cái'], ['DINH_VI', 'Cặp định vị', 'cặp'],
+    ['V_INOX', 'V inox', 'cây'], ['THANH_GIANG', 'Thanh giằng', 'cái']];
+  const laVatTuCoDinh = ma => VAT_TU_CO_DINH.some(v => v[0] === ma);
+  /** Danh mục Vật tư để hiện: mục cố định chưa lưu thì thêm chỗ trống (chuaLuu) theo đúng thứ tự, rồi các mục tự thêm. */
+  function dsVatTu(ds) {
+    const co = new Map((ds || []).map(x => [x.ma, x]));
+    return VAT_TU_CO_DINH.map(v => co.get(v[0]) || { ma: v[0], ten: v[1], donVi: v[2], giaMacDinh: null, nhaCungCap: '', chuaLuu: true, coDinh: true })
+      .map(x => Object.assign({ coDinh: true }, x)).concat((ds || []).filter(x => !laVatTuCoDinh(x.ma)));
+  }
 
   // Đọc tiền gõ tay: "850000", "850.000", "850k", "1,2tr". Có DomCongNo.docTien thì dùng (cùng cách với phiếu thu).
   function docGia(v) {
@@ -111,6 +131,12 @@ const DomCaiDat = (function () {
       else sach.giaMacDinh = g;
     }
     if (L.donVi) sach.donVi = String(o.donVi || '').trim().slice(0, 20);
+    L.them.forEach(([k, , dai]) => {
+      if (o[k] === undefined) return;
+      const v = String(o[k] === null ? '' : o[k]).replace(/\s+/g, ' ').trim();
+      if (k === 'sdt' && v && !/^[\d+][\d .\-]{5,19}$/.test(v)) loi.sdt = 'Số điện thoại chưa đúng.';
+      sach[k] = v.slice(0, dai);
+    });
     if (o.an !== undefined) sach.an = !!o.an;
     return { ok: !Object.keys(loi).length, loi, sach };
   }
@@ -127,11 +153,18 @@ const DomCaiDat = (function () {
    * Dán nhiều dòng vào danh mục: "Kính cường lực 10mm<TAB>850000" hoặc "Kính 8.38 trà - 665.000". Trả [{ ten, giaMacDinh, donVi }].
    * Phụ kiện có thể có đơn vị ở cột giữa: "V inox<TAB>cây<TAB>270000".
    */
-  function phanTichDan(text) {
+  function phanTichDan(text, loai) {
     const out = [];
     String(text || '').replace(/\r/g, '').split('\n').forEach(raw => {
       const line = raw.trim();
       if (!line) return;
+      // Nhà cung cấp: "Tên<TAB>SĐT<TAB>vật tư cung cấp" (hoặc cách nhau dấu phẩy khi không có TAB: "Nhôm Việt, 0912 345 678, sập").
+      if (loai === 'nha_cung_cap') {
+        const c = (line.indexOf('\t') >= 0 ? line.split('\t') : line.split(/\s*[,;|]\s*/)).map(x => x.trim()).filter(x => x !== '');
+        const i = c.findIndex((x, j) => j > 0 && /^[\d+][\d .\-]{5,19}$/.test(x));
+        out.push({ ten: c[0], sdt: i > 0 ? c[i] : '', ghiChu: c.filter((x, j) => j > 0 && j !== i).join(', ') });
+        return;
+      }
       let cot = line.split('\t').map(x => x.trim()).filter(x => x !== '');
       if (cot.length === 1) { const m = /^(.*?)\s*(?:[-–:=|]\s*)?(\d[\d.,]*\s*(?:k|tr|triệu|nghìn|đ|vnđ)?)\s*$/i.exec(line); if (m && m[1]) cot = [m[1].replace(/[-–:=|]\s*$/, '').trim(), m[2]]; }
       const giaO = cot.length > 1 ? cot[cot.length - 1] : '', gia = giaO ? docGia(giaO) : null;
@@ -305,6 +338,6 @@ const DomCaiDat = (function () {
   }
 
   return { VAI_TRO, TEN_VAI_TRO, laEmail, kiemTraNguoi, kiemTraQuanTri, quyenFile, viecChiaSe,
-    LOAI_DM, LOAI, docGia, kiemTraMuc, maMoi, phanTichDan, kiemTraBuoc, datThuTu,
+    LOAI_DM, LOAI, TRUONG_THEM, VAT_TU_CO_DINH, laVatTuCoDinh, dsVatTu, docGia, kiemTraMuc, maMoi, phanTichDan, kiemTraBuoc, datThuTu,
     TRUONG_CTY, kiemTraCongTy, dongCongTy, laToken, cheToken, kiemTraNhomTG, docBaoGiaCu, gopGoiY, idFile, laThuMuc, chonXoaSaoLuu };
 })();

@@ -17,7 +17,7 @@ function v3DanhMucTuDong_(rows) {
     if (!r.loai) return;
     const o = { ma: r.ma, ten: r.ten, thuTu: r.thuTu, thuTien: !!r.thuTien, giaMacDinh: r.giaMacDinh, an: !!r.an };
     // Cột thêm ở GĐ8 (chỉ gửi khi có): lich = nhóm trên Lịch thi công; apDungTu = bước mới chỉ áp cho công trình tạo từ ngày này; donVi của phụ kiện.
-    ['lich', 'apDungTu', 'donVi'].forEach(k => { if (r[k]) o[k] = r[k]; });
+    ['lich', 'apDungTu', 'donVi', 'sdt', 'nhaCungCap', 'ghiChu'].forEach(k => { if (r[k]) o[k] = r[k]; });
     (out[r.loai] = out[r.loai] || []).push(o);
   });
   Object.keys(out).forEach(k => out[k].sort((a, b) => (Number(a.thuTu) || 0) - (Number(b.thuTu) || 0)));
@@ -71,6 +71,8 @@ function v3LocChoTho_(ds, ten) {
   const cua = new Set(ds.buoc.filter(b => DomTienDo.laNguoi(b.nguoi, ten)).map(b => b.congTrinh));
   return Object.assign({}, ds, {
     congTrinh: ds.congTrinh.filter(c => cua.has(c.id)).map(c => { const x = Object.assign({}, c); delete x.giaTri; return x; }),
+    // Giá vật tư mặc định (câu 12) là giá vốn: không gửi cho thợ.
+    danhMuc: Object.assign({}, ds.danhMuc, { vat_tu: (ds.danhMuc.vat_tu || []).map(x => { const y = Object.assign({}, x); delete y.giaMacDinh; return y; }) }),
     buoc: ds.buoc.filter(b => cua.has(b.congTrinh)),
     thanhToan: []
   });

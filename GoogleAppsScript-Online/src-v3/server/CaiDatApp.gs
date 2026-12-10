@@ -12,7 +12,7 @@ function v3DmDayDu_(rows) {
   rows.forEach(r => {
     if (!r.loai) return;
     (out[r.loai] = out[r.loai] || []).push({ ma: r.ma, ten: r.ten, thuTu: r.thuTu, giaMacDinh: r.giaMacDinh, thuTien: !!r.thuTien, an: !!r.an,
-      lich: r.lich || '', apDungTu: r.apDungTu || '', donVi: r.donVi || '', version: r.version });
+      lich: r.lich || '', apDungTu: r.apDungTu || '', donVi: r.donVi || '', sdt: r.sdt || '', nhaCungCap: r.nhaCungCap || '', ghiChu: r.ghiChu || '', version: r.version });
   });
   Object.keys(out).forEach(k => out[k].sort((a, b) => (Number(a.thuTu) || 0) - (Number(b.thuTu) || 0)));
   return out;
@@ -153,15 +153,34 @@ function v3KiemLoai_(loai) {
 }
 function v3LoiDuLieu_(kt) { const e = Error(Object.keys(kt.loi).map(k => kt.loi[k]).join(' ')); e.ma = 'DU_LIEU'; e.chiTiet = kt.loi; return e; }
 
-/** p = { loai, ma (trống = thêm), du: { ten, giaMacDinh, donVi, an }, version, goc }. Trả { muc }. */
+// Bảng DanhMuc chưa có cột mới (sdt, nhaCungCap, ghiChu – câu 12): tự thêm vào cuối (như menu Cài đặt), không cần chạy lại menu.
+function v3DmDamBaoCot_(ss, sach) {
+  const b = dbBang_(ss, 'DanhMuc');
+  const thieu = v3Cot_('DanhMuc').filter(c => b.viTri[c] === undefined);
+  if (!thieu.length || !Object.keys(sach || {}).some(k => thieu.indexOf(k) >= 0)) return;
+  const cuoi = b.cot.length; // chỉ thêm tên cột vào cuối hàng 1, không đổi chỗ cột cũ (như v3DamBaoBang_)
+  // Cột A:Z đã định dạng chữ từ menu Cài đặt (giữ số 0 đầu của SĐT); DanhMuc có 23 cột nên cột mới vẫn trong A:Z.
+  b.sh.getRange(1, cuoi + 1, 1, thieu.length).setValues([thieu]).setFontWeight('bold').setBackground('#E3F2EF');
+}
+
+/**
+ * p = { loai, ma (trống = thêm), du: { ten, giaMacDinh, donVi, an, sdt, ghiChu, nhaCungCap }, version, goc }. Trả { muc }.
+ * Vật tư cố định (SAP, KEO…: DomCaiDat.VAT_TU_CO_DINH) chưa có dòng thì lần lưu đầu tạo dòng với đúng mã đó.
+ */
 function v3LuuDanhMuc_(p) {
   const ss = v3Ss_(), loai = v3KiemLoai_(String(p.loai || ''));
   if (loai === 'buoc') return v3LuuBuoc_(p);
   return dbGiaoDich_(() => {
     const ds = v3DmCua_(ss, loai), ma = p.ma ? String(p.ma) : null;
-    if (ma && !ds.some(x => x.ma === ma)) throw Error('Không thấy mục này. Tải lại Cài đặt.');
+    const taoCoDinh = !!ma && loai === 'vat_tu' && DomCaiDat.laVatTuCoDinh(ma) && !ds.some(x => x.ma === ma);
+    if (ma && !taoCoDinh && !ds.some(x => x.ma === ma)) throw Error('Không thấy mục này. Tải lại Cài đặt.');
     const kt = DomCaiDat.kiemTraMuc(loai, Object.assign({}, ma ? ds.find(x => x.ma === ma) : {}, p.du || {}), ds, ma);
     if (!kt.ok) throw v3LoiDuLieu_(kt);
+    v3DmDamBaoCot_(ss, kt.sach);
+    if (taoCoDinh) {
+      dbThemK_(ss, 'DanhMuc', Object.assign({ id: loai + ':' + ma, loai, ma, thuTu: DomCaiDat.VAT_TU_CO_DINH.findIndex(v => v[0] === ma) + 1 }, kt.sach), 'thêm ' + loai);
+      return { muc: v3DmCua_(ss, loai).find(x => x.ma === ma) };
+    }
     if (!ma) {
       const m = DomCaiDat.maMoi(loai, ds);
       dbThemK_(ss, 'DanhMuc', Object.assign({ id: loai + ':' + m, loai, ma: m, thuTu: ds.length + 1 }, kt.sach), 'thêm ' + loai);
@@ -197,6 +216,7 @@ function v3ThemNhieuDanhMuc_(p) {
       }
       const kt = DomCaiDat.kiemTraMuc(loai, o, ds, null);
       if (!kt.ok) { kq.boQua.push({ ten: String((o && o.ten) || '(trống)'), ly: Object.keys(kt.loi).map(k => kt.loi[k]).join(' ') }); return; }
+      v3DmDamBaoCot_(ss, kt.sach);
       const m = DomCaiDat.maMoi(loai, ds);
       dbThemK_(ss, 'DanhMuc', Object.assign({ id: loai + ':' + m, loai, ma: m, thuTu: ds.length + 1 }, kt.sach), 'thêm ' + loai);
       ds.push(Object.assign({ ma: m, thuTu: ds.length + 1 }, kt.sach));

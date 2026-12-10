@@ -6,6 +6,8 @@
  *   domain/*.js  → app/Domain.gs (server) + app/DomainJs.html (trình duyệt), chung.js đứng đầu
  *   dữ liệu thử Đồng HP → app/ThuDuLieu.gs (hằng THU_BAO_GIA, cho phép thử d)
  *   appsscript.json → app/appsscript.json
+ *   Giao diện (*.html trong app/) được NÉN: mã trong <script>/<style> rút gọn bằng esbuild (cần `npm install` một lần).
+ *   Phía máy chủ (.gs) giữ nguyên để lỗi trên Google còn đọc được. `node build.js --khong-nen` để build không nén.
  * Chạy: node kiem-thu/run.js && node build.js   (rồi `clasp push` trong app/)
  */
 'use strict';
@@ -20,6 +22,22 @@ const list = (dir, ext) => fs.existsSync(path.join(ROOT, dir)) ? fs.readdirSync(
 const copy = (from, to) => fs.copyFileSync(path.join(ROOT, from), path.join(APP, to));
 const out = [];
 
+// ---------- Nén giao diện (nen.js) ----------
+const NEN = require('./nen');
+let nen = process.argv.indexOf('--khong-nen') < 0;
+if (nen && !NEN.coNen()) {
+  nen = false;
+  console.warn('\n!! CHƯA NÉN: thiếu esbuild. Chạy `npm install` trong src-v3 rồi build lại (app vẫn chạy được, chỉ nặng hơn).\n');
+}
+const daNen = { truoc: 0, sau: 0 };
+function nenHtml(ten, html) {
+  if (!nen) return html;
+  const kq = NEN.nenHtml(html, ten);
+  daNen.truoc += Buffer.byteLength(html); daNen.sau += Buffer.byteLength(kq);
+  return kq;
+}
+const ghiHtml = (ten, html) => fs.writeFileSync(path.join(APP, ten), nenHtml(ten, html));
+
 // Apps Script không cho .gs và .html trùng tên (ChungTu.gs + ChungTu.html → "A file with this name already exists").
 // Tên file .gs không ảnh hưởng gì khi chạy, nên đổi phía máy chủ thành <Tên>May.gs.
 const tenHtml = new Set(list('client', '.html').map(f => f.replace(/\.html$/, '')));
@@ -27,7 +45,7 @@ for (const f of list('server', '.gs')) {
   const dich = tenHtml.has(f.replace(/\.gs$/, '')) ? f.replace(/\.gs$/, 'May.gs') : f;
   copy('server/' + f, dich); out.push(dich);
 }
-for (const f of list('client', '.html')) { copy('client/' + f, f); out.push(f); }
+for (const f of list('client', '.html')) { ghiHtml(f, fs.readFileSync(path.join(ROOT, 'client', f), 'utf8')); out.push(f); }
 copy('appsscript.json', 'appsscript.json'); out.push('appsscript.json');
 
 // chung.js trước: các file khác dùng DomChung.
@@ -35,7 +53,7 @@ const domain = list('domain', '.js').sort((a, b) => (a === 'chung.js' ? -1 : b =
 if (domain.length) {
   const src = domain.map(f => '// ===== domain/' + f + ' =====\n' + fs.readFileSync(path.join(ROOT, 'domain', f), 'utf8')).join('\n');
   fs.writeFileSync(path.join(APP, 'Domain.gs'), '// SINH TỰ ĐỘNG từ src-v3/domain bởi build.js. Không sửa tay.\n' + src);
-  fs.writeFileSync(path.join(APP, 'DomainJs.html'), '<script>\n// SINH TỰ ĐỘNG từ src-v3/domain bởi build.js.\n' + src + '\n</script>\n');
+  ghiHtml('DomainJs.html', '<script>\n// SINH TỰ ĐỘNG từ src-v3/domain bởi build.js.\n' + src + '\n</script>\n');
   out.push('Domain.gs', 'DomainJs.html');
 }
 
@@ -50,3 +68,4 @@ fs.writeFileSync(path.join(APP, 'ThuDuLieu.gs'),
 out.push('ThuDuLieu.gs (' + rows.length + '×' + w + ')');
 
 console.log('build → app/: ' + out.join(', '));
+if (nen) console.log('nén giao diện: ' + Math.round(daNen.truoc / 1024) + ' KB → ' + Math.round(daNen.sau / 1024) + ' KB');

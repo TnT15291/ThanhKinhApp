@@ -11,7 +11,13 @@
   let cur = null, root = null, hen = 0;
   const dangMo = () => !!root && root.isConnected && V3.R.man === 'ct' && V3.R.ct === cur && V3.R.tab === 'nghiem-thu';
   const veSau = () => { cancelAnimationFrame(hen); hen = requestAnimationFrame(() => { if (dangMo()) C.veGiu(root, ve); }); };
-  C.nghe(id => { if (id === cur) veSau(); });
+  // Chỉ trạng thái lưu đổi: thay dòng trạng thái, khỏi vẽ lại cả bảng và bản in.
+  let ttFn = null;
+  C.nghe((id, chiTT) => {
+    if (id !== cur) return;
+    const x = chiTT && ttFn && dangMo() && root.querySelector('.sd-thanh > .sync');
+    if (x) x.replaceWith(ttFn()); else veSau();
+  });
   const m2 = n => V3.IN.so(n, 3);
   const LS = 'v3:nt:xem';
   const phan = () => { try { return localStorage.getItem(LS) === 'bang_ke' ? 'bang_ke' : 'bien_ban'; } catch (e) { return 'bien_ban'; } };
@@ -52,12 +58,18 @@
       onclick: () => C.chot(id, p, (a, v) => p === 'bang_ke'
         ? 'Bảng kê v' + v + ' lấy từ báo giá đã chốt ' + a.nguon + ': tổng ' + V3.tien(a.tong) + '.'
         : 'Biên bản v' + v + ': ' + a.nt.soDaNhap + ' tấm có số thực tế, chênh ' + ch(a.nt.chenhSL) + ' tấm, ' + (ch(a.nt.chenhM2) || '0') + ' m².') }, ico('lock'), 'Chốt ' + (p === 'bang_ke' ? 'bảng kê' : 'biên bản') + ' v' + n) : null;
-    const thanh = h('div', { class: 'sd-thanh' }, chon, C.trangThai(id, p, p === 'bien_ban'), h('span', { class: 'gian' }),
+    const thanh = h('div', { class: 'sd-thanh' }, chon, (ttFn = () => C.trangThai(id, p, p === 'bien_ban'))(), h('span', { class: 'gian' }),
       h('button', { type: 'button', class: 'btn', onclick: () => V3.IN.inRa(anh) }, ico('print'), 'In'),
       (p === 'bang_ke' ? anh.bg.dong.length || anh.bg.phuKien.length : anh.nt.dong.length) ? V3.XUAT.nut(() => C.banXuat(id, p)) : null, nutChot);
     const form = h('section', { class: 'card' }, h('h2', { text: 'Thông tin trên bản in' }), h('div', { class: 'form' },
       fld('Ngày', C.o(id, p, 'ngay', { kieu: 'date' }), 'Trống = ngày chốt.'),
-      h('label', { class: 'fld full' }, h('span', { text: 'Lưu ý' }), C.o(id, p, 'ghiChuIn', { kieu: 'area' }))));
+      h('label', { class: 'fld full' }, h('span', { text: 'Nội dung thêm trên bản in' }), C.o(id, p, 'noiDung', { kieu: 'area', placeholder: 'Gõ chữ tự do: điều khoản, hạn thanh toán, ghi nhận khi bàn giao… (in dưới bảng)' })),
+      h('label', { class: 'fld full' }, h('span', { text: 'Lưu ý' }), C.o(id, p, 'ghiChuIn', { kieu: 'area' })),
+      V3.toi && V3.toi.vaiTro === 'tho' ? null : (() => {
+        const an = DomChungTu.lay(C.dc(id, p), 'anCongNo') === '1';
+        return h('label', { class: 'chip chon full' }, h('input', { type: 'checkbox', checked: !an, disabled: !sua, onchange: e => C.sua(id, p, { anCongNo: e.target.checked ? '' : '1' }) }),
+          'In kèm công nợ (giá trị, các lần đã thu kèm ngày, còn nợ — lấy theo phiếu thu lúc in)');
+      })()));
 
     if (p === 'bang_ke') {
       const nguon = chotBG ? h('p', { class: 'khop' }, ico('check'), 'Lấy từ báo giá đã chốt v' + chotBG.phienBan + ' (' + V3.tien(chotBG.tong) + '). Sửa số đo sau đó không làm đổi bảng kê, tới khi chốt báo giá mới.')
@@ -86,6 +98,6 @@
     return h('div', { class: 'ctu' }, thanh, h('div', { class: 'ctgrid' }, h('div', null, bang), h('div', null, tong, V3.ANH ? V3.ANH.theNho(id, 'nghiem_thu', 'Ảnh nghiệm thu', 'Chưa có ảnh nghiệm thu. Chụp ảnh công trình đã lắp, chỗ chênh lệch so với đơn.') : null, form, C.dsBan(id, p))), C.xemTruoc(anh));
   }
 
-  V3.TAB['nghiem-thu'] = { mo(vung, ctx) { root = vung; cur = ctx.id; C.tai(cur); ve(); } };
+  V3.TAB['nghiem-thu'] = { mo(vung, ctx) { root = vung; cur = ctx.id; C.taiNeuCu(cur); ve(); } };
 })();
 </script>

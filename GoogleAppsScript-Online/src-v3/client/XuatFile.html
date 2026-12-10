@@ -273,6 +273,30 @@
 
     mau.bang(X, a2);
 
+    // Câu 1 (chốt 11/12/2026): phần chữ tự do + công nợ tính theo phiếu thu lúc xuất (Bảng kê, Biên bản), như bản in.
+    if (a2.noiDung) {
+      X.r++;
+      X.o(X.r, 1, X.r, N, a2.noiDung, { al: { vertical: 'top', wrapText: true } });
+      ws.getRow(X.r).height = 13.5 * soDongChu(a2.noiDung, 85); X.r++;
+    }
+    const cn = V3.IN.congNo(a2);
+    if (cn) {
+      X.r++;
+      const c1 = Math.max(1, N - 5), HT = DomCongNo.TEN_HINH_THUC;
+      X.o(X.r, c1, X.r, N, 'Công nợ (tính đến ngày ' + K.ngayVN(cn.tinhDen) + ')', { font: { bold: true } }); X.r++;
+      const dong = (nhan, v, dam) => {
+        X.o(X.r, c1, X.r, N - 2, nhan, { vien: true, font: dam ? { bold: true } : {} });
+        X.o(X.r, N - 1, X.r, N, typeof v === 'number' ? v : v, { vien: true, fmt: typeof v === 'number' ? FMT.tien : undefined, al: PHAI, font: dam ? { bold: true } : {} });
+        X.r++;
+      };
+      dong('Giá trị công trình', cn.giaTri === null ? 'chưa xác định' : cn.giaTri);
+      if (cn.phieu.length) cn.phieu.forEach((p, i) => dong('Thanh toán lần ' + (i + 1) + (p.ngay ? ' – ngày ' + K.ngayVN(p.ngay) : '') + (p.hinhThuc ? ' (' + (HT[p.hinhThuc] || p.hinhThuc).toLowerCase() + ')' : ''), p.soTien));
+      else dong('Đã thanh toán', 'chưa có');
+      if (cn.phieu.length > 1) dong('Tổng đã thanh toán', cn.daThu);
+      dong(cn.traThua ? 'Trả thừa' : 'Còn nợ', cn.conNo === null ? 'chưa xác định' : cn.tatToan && !cn.traThua ? 'Đã thanh toán đủ' : (cn.traThua || cn.conNo), true);
+      if (cn.bangChuConNo) { X.o(X.r, c1, X.r, N, 'Bằng chữ (còn nợ): ' + cn.bangChuConNo + '.', { font: { italic: true }, al: { wrapText: true } }); X.r++; }
+    }
+
     // Chân trang: lưu ý, chữ ký, mã chứng từ
     if (a2.ghiChuIn) {
       X.r++;

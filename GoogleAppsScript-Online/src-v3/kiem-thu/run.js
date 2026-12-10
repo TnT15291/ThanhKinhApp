@@ -741,5 +741,35 @@ phan('GĐ5 · Máy chủ: nháp, chốt báo giá (giá trị công trình), kh�
   ok(goi('nv@gmail.com', 'docChungTu', { congTrinh: 'TK-99-999' }).data.khongThay, 'công trình không có');
 });
 
+phan('Câu 1 & 9 (chốt 11/12/2026): Bảng kê / Biên bản có phần chữ + công nợ lúc in; quy tắc trừ nhóm Tr', () => {
+  const CTU = T.g('DomChungTu'), { sd, dc } = dongHP();
+  const ct = { id: 'TK-26-031', tenKhach: 'Đồng Hải Phát' };
+  const bk = J(CTU.anhChup({ loai: 'bang_ke', congTrinh: ct, soDo: sd, dcBaoGia: dc, dieuChinh: { noiDung: 'Bên A thanh toán phần còn lại trong 7 ngày.\nBảo hành 12 tháng.' }, homNay: '2026-12-11' }));
+  ok(bk.noiDung === 'Bên A thanh toán phần còn lại trong 7 ngày.\nBảo hành 12 tháng.' && bk.anCongNo === false && bk.tong === 78046340, 'bảng kê: phần chữ tự do lưu trong ảnh chụp (in lại y nguyên)', [bk.noiDung, bk.tong]);
+  const tt = [{ congTrinh: 'TK-26-031', ngay: '2026-12-01', soTien: 30000000, hinhThuc: 'chuyen_khoan' }, { congTrinh: 'TK-26-031', ngay: '2026-11-20', soTien: 20000000, hinhThuc: 'tien_mat' },
+    { congTrinh: 'TK-26-031', ngay: '2026-12-05', soTien: 5000000, trangThai: 'da_xoa' }, { congTrinh: 'TK-26-099', ngay: '2026-12-01', soTien: 1 }];
+  const cn = J(CTU.congNoIn(bk, { id: 'TK-26-031', giaTri: 78046340 }, tt, '2026-12-11'));
+  ok(cn.giaTri === 78046340 && cn.daThu === 50000000 && cn.conNo === 28046340 && cn.phieu.length === 2 && cn.phieu[0].ngay === '2026-11-20' && cn.phieu[1].hinhThuc === 'chuyen_khoan' && cn.tinhDen === '2026-12-11',
+    'công nợ: giá trị, các lần thu theo ngày (bỏ phiếu đã xóa, công trình khác), còn nợ', cn);
+  ok(/^Hai mươi tám triệu không trăm bốn mươi sáu nghìn ba trăm bốn mươi đồng$/.test(cn.bangChuConNo), 'bằng chữ số còn nợ', cn.bangChuConNo);
+  ok(J(CTU.congNoIn(bk, { id: 'TK-26-031', giaTri: null }, [], '2026-12-11')).giaTri === 78046340, 'công trình chưa có giá trị: bảng kê lấy tổng bảng kê');
+  const bb = J(CTU.anhChup({ loai: 'bien_ban', congTrinh: ct, soDo: sd, dieuChinh: { anCongNo: '1', noiDung: 'Đã bàn giao đủ.' }, homNay: '2026-12-11' }));
+  ok(bb.noiDung === 'Đã bàn giao đủ.' && bb.anCongNo === true && CTU.congNoIn(bb, { id: 'TK-26-031', giaTri: 1 }, tt, '2026-12-11') === null, 'biên bản: tắt "In kèm công nợ" → không in khối công nợ');
+  const bb2 = J(CTU.congNoIn(Object.assign({}, bb, { anCongNo: false }), { id: 'TK-26-031', giaTri: 50000000 }, tt, '2026-12-11'));
+  ok(bb2.tatToan && bb2.conNo === 0 && bb2.bangChuConNo === '', 'đã thu đủ → tất toán, không có bằng chữ');
+  ok(CTU.congNoIn(J(CTU.anhChup({ loai: 'bao_gia', congTrinh: ct, soDo: sd, dieuChinh: dc, homNay: '2026-12-11' })), ct, tt, '2026-12-11') === null, 'báo giá không có khối công nợ');
+  const ap = J(CTU.apDieuChinh({}, { noiDung: 'x'.repeat(4000), anCongNo: true }));
+  ok(ap.dieuChinh.noiDung.length === 3000 && ap.dieuChinh.anCongNo === '1' && J(CTU.apDieuChinh(ap.dieuChinh, { anCongNo: '' })).dieuChinh.anCongNo === undefined, 'phần chữ tối đa 3000 ký tự; bật/tắt công nợ lưu theo đường dẫn');
+  // Câu 9: chỉ nhóm Tr (Phủ bì) hoặc tùy chỉnh mới không trừ.
+  ok(JSON.stringify(J(CTU.kiemTraNhomTr(sd))) === '{"trTru":[],"khongTr":[]}', 'Đồng HP (8 tấm "M" trong nhóm Phủ bì = ô gộp Tr): không báo');
+  const sai = { tang: [{ id: 'a', ten: 'T1', kieuLap: 'lot_khung', tam: [{ id: 'x1', kyHieu: 'T1', rong: 1000, cao: 2000, sl: 1 }, { id: 'x2', kyHieu: 'Tr1', rong: 600, cao: 400, sl: 1 }, { id: 'x3', rong: 600, cao: 400, sl: 1 }, { id: 'x4', kyHieu: 'Tr2', rong: 500, cao: 400, sl: 1, truRong: 0, truCao: 0 }] },
+    { id: 'b', ten: 'Phủ bì', kieuLap: 'phu_bi', tam: [{ id: 'y1', kyHieu: 'Tr3', rong: 600, cao: 400, sl: 1 }, { id: 'y2', kyHieu: 'T8', rong: 900, cao: 2000, sl: 1 }, { id: 'y3', kyHieu: 'M', rong: 466, cao: 2300, sl: 1 }] },
+    { id: 'c', ten: 'Riêng', kieuLap: 'tuy_chinh', truRong: 5, truCao: 5, tam: [{ id: 'z1', kyHieu: 'Tr9', rong: 600, cao: 400, sl: 1 }] }] };
+  const k9 = J(CTU.kiemTraNhomTr(sai));
+  ok(JSON.stringify(k9) === '{"trTru":["Tr1 (tấm 2)","Tr1 (tấm 3)"],"khongTr":["T8 (tấm 6)"]}', 'Tr ở tầng lọt khung bị trừ (cả tấm để trống ký hiệu theo tấm trên); T8 ở tầng Phủ bì; mức trừ riêng / tầng tùy chỉnh / "M" không báo', k9);
+  const cb = J(CTU.canhBaoDatKinh({ kq: DomSoDo.tinh(sai), soDo: sai, chotBaoGia: null, dk: null }));
+  ok(cb.some(c => c.muc === 'canh_bao' && /Tr1 \(tấm 2\)/.test(c.cau)) && cb.some(c => c.muc === 'canh_bao' && /T8 \(tấm 6\)/.test(c.cau)), 'cảnh báo ở tab Đặt kính', cb.map(c => c.cau));
+});
+
 console.log('\n' + (soLoi ? '✗ ' + soLoi + ' lỗi, ' : '✓ 0 lỗi, ') + soDat + ' phép kiểm đạt.');
 process.exit(soLoi ? 1 : 0);

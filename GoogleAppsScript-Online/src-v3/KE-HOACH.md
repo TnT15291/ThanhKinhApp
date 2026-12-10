@@ -233,6 +233,18 @@ Checklist 107 YC: nhóm 01, 02, 04, 05, 06, 09 được đáp ứng trực tiế
 | Quy trình bước | Thêm, sửa tên, sắp xếp, ẩn bước. Đánh dấu bước thu tiền. Bước chỉ ẩn chứ không xóa, mã bước (`b01`…) không đổi, nên dữ liệu cũ không lệch. Bước mới thêm vào công trình đang làm ở trạng thái Chưa làm |
 | Lịch thi công | Đo: B1–B2. Giao kính: B6. Lắp: B7. Hẹn thu tiền: B9–B11 và các bước được đánh dấu thu tiền. Lọc theo người. Thợ chỉ thấy lịch của mình |
 
+### 7.2 Sếp đã chốt 12 câu hỏi (11/12/2026, [TRA-LOI-CAU-HOI-CHOT.md](TRA-LOI-CAU-HOI-CHOT.md))
+
+| Câu | Chốt | Đã làm (Web App @28) |
+|---|---|---|
+| 1 | A: giữ 5 sheet; **Biên bản, Bảng kê thêm phần đánh chữ + công nợ, ngày, real time** | Ô "Nội dung thêm trên bản in" (lưu trong bản chốt) và bảng **Công nợ (tính đến ngày …)** tính lúc in từ phiếu thu hiện tại (không đóng băng trong bản chốt); tắt được bằng ô "In kèm công nợ"; có trong PDF/Excel; Thợ không thấy |
+| 2–7 | A | Đúng như đang làm |
+| 8 | B: chuyển **tất cả** khách đang làm | Dữ liệu cũ: mặc định bỏ khách **đã xong**, có ô "Chuyển cả khách đã xong". **Ngày bắt đầu: sếp chưa ghi** |
+| 9 | Chỉ ô gộp có chữ **Tr** (hoặc Tùy chỉnh) mới không trừ bì | Bộ chuyển đã đọc mức trừ ở Nhà Máy nên khớp; Đặt kính cảnh báo khi tấm trong nhóm Tr bị trừ / tấm lọt khung không trừ |
+| 10 | Phôi sơn ≤ 3 m, ≤ 5 loại dài, dài hơn kích thước thật ≥ 1 cm | `VT.phoi`, `chiaPhoi` (chia nhóm ít hao nhất); sập sơn ngoài: Phiếu Cắt Phôi Sơn gửi xưởng, dòng "Sơn sập" trong đơn, sơ đồ cắt theo phôi; cảnh báo tấm > 3 m |
+| 11 | Trán: rộng ≈ mặt sau, cao 300–1200; Sườn: rộng 250–800, cao > 2000; ≥ 4 tấm cùng rộng là 2 bên | `VT.vai`, `doanVai` gợi ý vai trò tấm ở mục Cần xác nhận (vẫn chọn tay) |
+| 12 | A: danh sách NCC + giá mặc định, không tồn kho | Danh mục **Vật tư** (9 mục cố định: giá + NCC mặc định) và **Nhà cung cấp** (SĐT, vật tư cung cấp, ghi chú); đơn vật tư lấy mặc định khi ô trống (chữ xám). **Chờ sếp gửi danh sách NCC** |
+
 ## 8. Rủi ro và cách giảm
 
 | Rủi ro | Cách giảm |
@@ -271,3 +283,4 @@ Checklist 107 YC: nhóm 01, 02, 04, 05, 06, 09 được đáp ứng trực tiế
 | Sửa lỗi | Xong (09/12/2026) | (1) Bước mới thêm vào quy trình: công trình tạo lúc 0h–7h sáng cùng ngày bị thiếu bước, vì `taoLuc` giờ UTC so với `apDungTu` giờ VN; nay đổi `taoLuc` sang ngày VN (`DomTienDo.buocCua`). (2) Phiếu thu / khoản chi chuyển từ file cũ (mã `TH-`/`CH-`) bấm Sửa báo "mã không hợp lệ"; nay chỉ bắt dạng `PT-`/`CP-` khi tạo mới. 845 phép kiểm (9 bộ). Web App @19 |
 | 12 | Xong mã + thử trên máy (09/12/2026) | **Ảnh, video, tệp** (YC-090; phần ảnh của YC-066, 092): tab **Ảnh & tệp** cho mọi vai trò (chụp ảnh / quay video / chọn tệp, kéo thả, dán; nhóm Khảo sát · Thi công · Sự cố · Nghiệm thu · Giấy tờ · Khác; xem lớn, sửa, xóa có Hoàn tác); thẻ ảnh ở Tổng quan và Nghiệm thu; Báo sự cố kèm ảnh. Tệp vào Drive **Hồ sơ V3 / "mã – tên khách"**, bảng `TaiLieu`. Ảnh nén trên máy (2048 px); video tải từng phần 4 MB (Drive resumable), mất mạng thì tiếp được, gửi lại không trùng. Thợ được quyền Sửa thư mục Hồ sơ (thợ cũ: bấm Chia sẻ lại). 68 phép kiểm (10 bộ: 880) + 34 bước trình duyệt. Web App @20. Xem [GD12.md](GD12.md) |
 | Lưu Drive | Xong (09/12/2026) | Nút **Lưu Drive** cạnh PDF / Excel / Telegram (Báo giá, Đặt kính, Bảng kê, Biên bản, hộp bản đã chốt): PDF và/hoặc Excel vào thư mục Hồ sơ của công trình, nhóm Giấy tờ, qua hàng tải lên của GĐ12; báo khi bản chốt đã lưu rồi. Bảng nghiệm thu cập nhật sau GĐ12 (YC-054, 055, 102). 11 bước trình duyệt; 9 bộ kiểm thử 868 đạt. Web App @24 (@22, @23 là hai lần đẩy trước khi sửa nhãn phiên bản). Xem [GD5.md](GD5.md) |
+| Chốt câu hỏi | Xong (11/12/2026) | Làm theo 12 câu sếp chốt (mục 7.2). 10 bộ kiểm thử 995 đạt + 11 bước trình duyệt. Web App @28 (@27 là lần đẩy bị clasp bỏ qua, có thể còn mã cũ). Cột mới `sdt`, `nhaCungCap`, `ghiChu` ở DanhMuc tự thêm khi lưu danh mục lần đầu. Còn chờ: ngày bắt đầu chuyển (câu 8), danh sách NCC (câu 12) |

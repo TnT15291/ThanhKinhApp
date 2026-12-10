@@ -31,7 +31,7 @@
     V3.goi('chiTiet', { id }).then(r => {
       if (ct.id !== id) return;
       if (r.khongThay) { ct.khongThay = true; ct.daXoa = r.daXoa; ct.khongGiao = !!r.khongGiao; ct.du = null; }
-      else { ct.du = r; ct.khongThay = false; V3.apCongTrinh(r.congTrinh); V3.apBuoc(r.buoc); }
+      else { ct.du = r; ct.khongThay = false; ct.lucTai = Date.now(); V3.apCongTrinh(r.congTrinh); V3.apBuoc(r.buoc); }
     }).catch(e => { if (ct.id === id) ct.loi = e.message; })
       .finally(() => { if (ct.id !== id) return; ct.dangTai = false; if (root && V3.R.man === 'ct') ve(); });
   }
@@ -248,8 +248,12 @@
     tieuDe: r => { const c = V3.timCT(r.ct); return (c && c.tenKhach) || r.ct; },
     ve(el, r) {
       root = el;
-      if (ct.id !== r.ct) { ct.id = r.ct; ct.du = null; ct.khongThay = false; ct.loi = ''; }
-      tai();
+      const moi = ct.id !== r.ct;
+      if (moi) { ct.id = r.ct; ct.du = null; ct.khongThay = false; ct.loi = ''; ct.lucTai = 0; ct.dangTai = false; }
+      // Đổi tab trong cùng công trình: chỉ tải lại phần đầu nếu bản đang có cũ hơn 30 giây (trước đây mỗi lần bấm tab là một lần gọi máy chủ).
+      if (!ct.dangTai && (!ct.du || Date.now() - (ct.lucTai || 0) > 30000)) tai();
+      // Vừa mở công trình: tải sẵn số đo + chứng từ ở nền, để sang tab Số đo / Báo giá / Đặt kính… là có ngay (khỏi chờ máy chủ).
+      if (moi && V3.CTU && V3.coQuyen('nhan_vien')) setTimeout(() => { if (ct.id === r.ct) V3.CTU.taiNeuCu(r.ct); }, 0);
       ve();
     },
     capNhat() { if (root && V3.R.man === 'ct') ve(); }

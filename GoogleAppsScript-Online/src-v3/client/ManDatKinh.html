@@ -10,7 +10,13 @@
   let cur = null, root = null, hen = 0;
   const dangMo = () => !!root && root.isConnected && V3.R.man === 'ct' && V3.R.ct === cur && V3.R.tab === 'dat-kinh';
   const veSau = () => { cancelAnimationFrame(hen); hen = requestAnimationFrame(() => { if (dangMo()) C.veGiu(root, ve); }); };
-  C.nghe(id => { if (id === cur) veSau(); });
+  // Chỉ trạng thái lưu đổi: thay dòng trạng thái, khỏi vẽ lại cả bảng và bản in.
+  let ttFn = null;
+  C.nghe((id, chiTT) => {
+    if (id !== cur) return;
+    const x = chiTT && ttFn && dangMo() && root.querySelector('.sd-thanh > .sync');
+    if (x) x.replaceWith(ttFn()); else veSau();
+  });
   const m2 = n => V3.IN.so(n, 3);
   const fld = (nhan, o, goiY) => h('label', { class: 'fld' }, h('span', { text: nhan }), o, goiY ? h('small', { class: 'muted', text: goiY }) : null);
   const MUC = { chan: ['do', 'alert', 'Nên sửa'], canh_bao: ['vang', 'alert', 'Lưu ý'], thong_tin: ['', 'check', 'Thông tin'] };
@@ -49,7 +55,7 @@
     const nutChot = sua ? h('button', { type: 'button', class: 'btn pri', disabled: !dk.dong.length,
       onclick: () => C.chot(id, L, (a, v) => (soChan ? '⚠ Còn ' + soChan + ' mục nên sửa trước khi đặt (xem "Cảnh báo trước khi đặt"). ' : '') + 'Đơn đặt kính v' + v + ': ' + a.dk.tongTam + ' tấm, ' + m2(a.dk.tongM2) + ' m² nhà máy' + (a.dk.coGia ? ', tiền hàng nhập ' + V3.tien(a.dk.tienNhap) + ' (ghi vào chi phí kính nhập)' : '') + '.') },
     ico('lock'), 'Chốt đơn đặt kính v' + n) : null;
-    const thanh = h('div', { class: 'sd-thanh' }, C.trangThai(id, L, true), h('span', { class: 'gian' }),
+    const thanh = h('div', { class: 'sd-thanh' }, (ttFn = () => C.trangThai(id, L, true))(), h('span', { class: 'gian' }),
       h('button', { type: 'button', class: 'btn', onclick: () => V3.IN.inRa(anh) }, ico('print'), 'In'), dk.dong.length ? V3.XUAT.nut(() => C.banXuat(id, L)) : null, nutChot);
 
     const cb = h('section', { class: 'card canhbao' + (soChan ? ' co' : '') }, h('h2', { text: 'Cảnh báo trước khi đặt' + (canhBao.length ? ' (' + canhBao.length + ')' : '') }),
@@ -103,6 +109,6 @@
       C.xemTruoc(anh));
   }
 
-  V3.TAB['dat-kinh'] = { mo(vung, ctx) { root = vung; cur = ctx.id; C.tai(cur); ve(); } };
+  V3.TAB['dat-kinh'] = { mo(vung, ctx) { root = vung; cur = ctx.id; C.taiNeuCu(cur); ve(); } };
 })();
 </script>
