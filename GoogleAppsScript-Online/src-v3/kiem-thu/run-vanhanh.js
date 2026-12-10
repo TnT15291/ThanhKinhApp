@@ -15,7 +15,8 @@ const g = D.g, ss = D.ss, VH = g('DomVanHanh');
 const goi = (email, lenh, p) => { D.env.email = email; D.cache.delete('v3:nd'); return J(g('api')(lenh, p ? JSON.stringify(p) : '')); };
 const doc = (t, o) => J(g('dbDocBang_')(ss, t, o));
 // Sao lưu giả: Drive/trigger không có trong giả lập.
-let saoLuu = { ds: [{ ngay: '2026-12-07' }], tuDong: { bat: true }, loi: '' };
+// Sao lưu "hôm qua" theo giờ VN, để phép kiểm không hỏng khi chạy vào ngày khác.
+let saoLuu = { ds: [{ ngay: new Date(Date.now() + 7 * 3600e3 - 86400e3).toISOString().slice(0, 10) }], tuDong: { bat: true }, loi: '' };
 vm('v3ThongTinSaoLuu_ = function () { return JSON.parse(SAO_LUU_GIA); }');
 function vm(code) { D.ctx.SAO_LUU_GIA = JSON.stringify(saoLuu); return require('vm').runInContext(code, D.ctx); }
 const datSaoLuu = s => { saoLuu = s; D.ctx.SAO_LUU_GIA = JSON.stringify(s); };
@@ -178,6 +179,36 @@ phan('Kiểm tra dữ liệu: bắt được lỗi', () => {
   shCT.data[0][iNguon] = 'nguonCu';
   ok(goi('chu@gmail.com', 'kiemTraDuLieu').data.muc.some(m => m.muc === 'loi' && /CongTrinh thiếu cột nguon/.test(m.cau)), 'thiếu cột');
   shCT.data[0][iNguon] = 'nguon';
+});
+
+phan('Lỗi Google thoáng qua (DEADLINE_EXCEEDED): lệnh đọc tự đọc lại, lệnh ghi không', () => {
+  const LOI = 'Rất tiếc, máy chủ đã gặp phải lỗi trong quá trình đọc từ bộ nhớ. Mã lỗi DEADLINE_EXCEEDED.';
+  // Bọc một hàm máy chủ: n lần đầu ném lỗi Google, sau đó chạy thật. Trả số lần đã gọi.
+  const hong = (ten, n, loi) => {
+    D.ctx.__LOI = loi || LOI; D.ctx.__N = n; D.ctx.__DEM = 0;
+    require('vm').runInContext(`var __goc_${ten} = typeof __goc_${ten} === 'undefined' ? ${ten} : __goc_${ten};
+      ${ten} = function () { __DEM++; if (__DEM <= __N) throw Error(__LOI); return __goc_${ten}.apply(this, arguments); }`, D.ctx);
+  };
+  const tra = ten => require('vm').runInContext(`${ten} = __goc_${ten}`, D.ctx);
+  D.env.ngu = 0;
+  hong('v3DocChungTu_', 2);
+  let r = goi('chu@gmail.com', 'docChungTu', { congTrinh: 'TK-26-031' });
+  ok(r.ok && D.ctx.__DEM === 3 && D.env.ngu > 0, 'đọc lỗi 2 lần → lần 3 được', { ok: r.ok, dem: D.ctx.__DEM, ngu: D.env.ngu });
+  hong('v3DocChungTu_', 5);
+  r = goi('chu@gmail.com', 'docChungTu', { congTrinh: 'TK-26-031' });
+  ok(!r.ok && r.ma === 'GOOGLE_BAN' && D.ctx.__DEM === 3 && /Đợi khoảng một phút/.test(r.error) && /DEADLINE_EXCEEDED/.test(r.error), 'lỗi mãi → dừng sau 3 lần, câu báo dễ hiểu', r);
+  hong('v3DocChungTu_', 5, 'Không thấy công trình X');
+  r = goi('chu@gmail.com', 'docChungTu', { congTrinh: 'TK-26-031' });
+  ok(!r.ok && !r.ma && D.ctx.__DEM === 1 && r.error === 'Không thấy công trình X', 'lỗi thường không đọc lại', r);
+  tra('v3DocChungTu_');
+  hong('v3GhiPhieu_', 1);
+  r = goi('chu@gmail.com', 'ghiPhieu', { loai: 'thu', congTrinh: 'TK-26-031', ngay: '2026-12-10', soTien: 1000 });
+  ok(!r.ok && r.ma === 'GOOGLE_BAN' && D.ctx.__DEM === 1 && /mở lại công trình xem đã lưu chưa/.test(r.error), 'lệnh ghi: không tự gọi lại', r);
+  tra('v3GhiPhieu_');
+  hong('v3DsNguoiDung_', 1, 'Service Spreadsheets timed out while accessing document with id 1a2b.');
+  r = goi('chu@gmail.com', 'chiTiet', { id: 'TK-26-031' });
+  ok(r.ok && D.ctx.__DEM === 2, 'lỗi lúc đọc người dùng cũng được đọc lại', { ok: r.ok, dem: D.ctx.__DEM, loi: r.error });
+  tra('v3DsNguoiDung_');
 });
 
 console.log('\n' + soDat + ' phép kiểm đạt, ' + soLoi + ' lỗi.');

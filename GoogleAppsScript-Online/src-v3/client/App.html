@@ -107,6 +107,8 @@ const V3 = (function () {
     try { return await goi1(action, payload); }
     catch (e) {
       if (e.google && CHI_DOC.has(action) && GOOGLE_LOI.test(e.message)) { await new Promise(r => setTimeout(r, 1200)); return goi1(action, payload); }
+      // Máy chủ đã tự đọc lại 3 lần mà Google vẫn báo DEADLINE_EXCEEDED…: thử thêm một lượt chạy mới sau 2 giây.
+      if (e.v3 && e.ma === 'GOOGLE_BAN' && CHI_DOC.has(action)) { await new Promise(r => setTimeout(r, 2000)); return goi1(action, payload); }
       if (e.google) e.message = 'Không kết nối được máy chủ Google (' + e.message + '). Kiểm tra mạng rồi thử lại.';
       throw e;
     }

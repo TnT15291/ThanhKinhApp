@@ -78,6 +78,7 @@ function moTruong(opts) {
     ScriptApp: { getService: () => ({ getUrl: () => env.url }) },
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() {} },
     Utilities: {
+      sleep: ms => { env.ngu = (env.ngu || 0) + ms; },
       getUuid: () => (++env.uuid).toString(16).padStart(8, '0') + '-0000-4000-8000-000000000000',
       formatDate: (d, tz, f) => { if (f !== 'yy') throw Error('formatDate giả lập chỉ hỗ trợ yy'); return String(new Date(d.getTime() + 7 * 3600e3).getUTCFullYear() % 100).padStart(2, '0'); }
     }

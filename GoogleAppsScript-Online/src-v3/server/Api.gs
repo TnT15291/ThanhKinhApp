@@ -138,19 +138,38 @@ const V3_API = {
 
 // Trả {ok, data} hoặc {ok:false, error, ma?, chiTiet?}: trình duyệt luôn nhận được câu báo dễ hiểu, kể cả khi lỗi.
 // ma = 'XUNG_DOT' khi người khác vừa sửa cùng trường (chiTiet: từng trường, banGhi: bản mới nhất).
+// Lỗi thoáng qua của Google khi đọc/ghi bảng tính ("Rất tiếc, máy chủ đã gặp phải lỗi trong quá trình đọc từ bộ nhớ.
+// Mã lỗi DEADLINE_EXCEEDED", "Service Spreadsheets timed out"…): không do dữ liệu, gọi lại sau một nhịp thường được.
+const V3_LOI_GOOGLE = /DEADLINE_EXCEEDED|\bINTERNAL\b|UNAVAILABLE|reading from storage|đọc từ bộ nhớ|server error occurred|máy chủ đã gặp phải lỗi|Service (Spreadsheets|Drive|DriveApp)\b[^\n]*(timed out|unavailable|error)|Dịch vụ [^\n]*(hết thời gian|không khả dụng)/i;
+// Lệnh CHỈ ĐỌC: gặp lỗi thoáng qua thì máy chủ tự đọc lại (tối đa 2 lần). Lệnh ghi không tự gọi lại (tránh ghi hai lần).
+const V3_API_CHI_DOC = { khoiDong: 1, chiTiet: 1, docSoDo: 1, docChungTu: 1, docBanChot: 1, docThuChi: 1, docVatTu: 1, docHoSo: 1,
+  docPhienBan: 1, docCaiDat: 1, chuyenDoc: 1, phieuDocLink: 1, dsNhomTG: 1, logoCongTy: 1, docTaiLieu: 1, anhNho: 1 };
+
 function api(action, payloadJson) {
   const lenh = V3_API[action];
   if (!lenh) return { ok: false, error: 'Không có lệnh ' + action };
   let p = {};
   try { p = payloadJson ? JSON.parse(String(payloadJson)) : {}; } catch (e) { return { ok: false, error: 'Dữ liệu gửi lên không hợp lệ.' }; }
-  try {
+  const chay = () => {
     const nd = lenh.quyen || action === 'toi' ? v3NguoiDung_(v3Ss_()) : null;
     v3CanQuyen_(nd, lenh.quyen);
-    return { ok: true, data: lenh.fn(p, nd) };
-  } catch (e) {
-    console.error(action, e);
-    const r = { ok: false, error: v3Loi_(e) };
-    if (e && e.ma) { r.ma = e.ma; r.chiTiet = e.chiTiet || null; r.banGhi = e.banGhi || null; }
-    return r;
+    return lenh.fn(p, nd);
+  };
+  for (let lan = 0; ; lan++) {
+    try {
+      return { ok: true, data: chay() };
+    } catch (e) {
+      const tam = !(e && e.ma) && V3_LOI_GOOGLE.test(v3Loi_(e));
+      if (tam && V3_API_CHI_DOC[action] && lan < 2) { console.warn(action, 'lỗi Google thoáng qua, đọc lại', lan + 1, v3Loi_(e)); Utilities.sleep(800 * (lan + 1)); continue; }
+      console.error(action, e);
+      const r = { ok: false, error: v3Loi_(e) };
+      if (e && e.ma) { r.ma = e.ma; r.chiTiet = e.chiTiet || null; r.banGhi = e.banGhi || null; }
+      else if (tam) {
+        r.ma = 'GOOGLE_BAN';
+        r.error = 'Máy chủ Google đang chậm, chưa đọc/ghi được bảng dữ liệu (' + v3Loi_(e) + '). Đợi khoảng một phút rồi bấm lại.' +
+          (V3_API_CHI_DOC[action] ? '' : ' Nếu là thao tác lưu, mở lại công trình xem đã lưu chưa trước khi làm lại.');
+      }
+      return r;
+    }
   }
 }
