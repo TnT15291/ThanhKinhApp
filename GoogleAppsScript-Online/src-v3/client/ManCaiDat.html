@@ -205,7 +205,7 @@ table.tc.cd-bang .tag { margin-left: 4px; }
       h('p', { class: 'muted cd-ghi', text: loai === 'loai_kinh' ? 'Giá mặc định là đơn giá/m² gợi ý khi làm báo giá; báo giá từng công trình vẫn sửa được. Ẩn mục không dùng nữa: công trình cũ vẫn giữ chữ đã ghi.'
         : loai === 'trang_thai' ? 'Trạng thái thêm vào 6 trạng thái gốc của bước (Chưa làm, Đang làm, Đang chờ, Đã xong, Sự cố, Đã hủy). Trạng thái lạ được tính như Đang làm.'
         : loai === 'vat_tu' ? 'Giá nhập và nhà cung cấp mặc định điền sẵn vào Đơn đặt vật tư của mọi công trình (ô sửa ở từng đơn vẫn thắng). 9 dòng đầu là vật tư tự tính của đơn; vật tư khác (hộp 40×40, vít…) thêm bằng nút Thêm, đơn khớp theo tên. Thợ không thấy giá.'
-        : loai === 'nha_cung_cap' ? 'Tên nhà cung cấp hiện trong ô gợi ý ở Đặt kính và Vật tư. Dán nhiều dòng: Tên<Tab>Số điện thoại<Tab>Vật tư cung cấp.'
+        : loai === 'nha_cung_cap' ? 'Tên nhà cung cấp hiện trong ô gợi ý ở Đặt kính và Vật tư. Dán nhiều dòng: Tên [Tab] Số điện thoại [Tab] Vật tư cung cấp.'
         : 'Các mục hiện trong ô gợi ý khi nhập. Ẩn mục không dùng nữa: dữ liệu cũ vẫn giữ chữ đã ghi.' }),
       dung.length ? bang(dung) : h('p', { class: 'trong', text: 'Chưa có mục nào. Bấm Thêm, Dán nhiều dòng' + (coNhap ? ' hoặc Nhập từ file khách cũ.' : '.') }),
       an.length ? h('details', { class: 'cd-ngung' }, h('summary', { text: 'Đã ẩn (' + an.length + ')' }), bang(an)) : null)];
@@ -255,8 +255,9 @@ table.tc.cd-bang .tag { margin-left: 4px; }
   }
   function danNhieu(loai) {
     const L = CD.LOAI[loai];
-    const o = h('textarea', { rows: 8, autofocus: true, placeholder: loai === 'nha_cung_cap' ? 'Nhôm Việt<Tab>0912 345 678<Tab>Sập nhôm, V inox\nKeo Apollo, 0987 654 321, keo silicone'
-      : L.gia ? (L.donVi ? 'V inox<Tab>cây<Tab>270000\nSơn sập<Tab>2000000' : 'Kính cường lực 10mm<Tab>850000\nKính 8.38 trà - 665.000') : 'Mỗi dòng một mục' });
+    // Không viết chữ dạng thẻ HTML (vd. Tab trong ngoặc nhọn) trong mã giao diện: @26–@28 trên Google Cài đặt + Hướng dẫn không mở được. build.js (nen.js) chặn.
+    const o = h('textarea', { rows: 8, autofocus: true, placeholder: loai === 'nha_cung_cap' ? 'Nhôm Việt [Tab] 0912 345 678 [Tab] Sập nhôm, V inox\nKeo Apollo, 0987 654 321, keo silicone'
+      : L.gia ? (L.donVi ? 'V inox [Tab] cây [Tab] 270000\nSơn sập [Tab] 2000000' : 'Kính cường lực 10mm [Tab] 850000\nKính 8.38 trà - 665.000') : 'Mỗi dòng một mục' });
     const xem = h('div', { class: 'cd-xem' });
     const capNhat = h('input', { type: 'checkbox' });
     const doc = () => CD.phanTichDan(o.value, loai).filter(x => x.ten);

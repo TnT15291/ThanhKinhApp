@@ -15,7 +15,12 @@ function nenHtml(html, ten) {
   return html.replace(/(<(script|style)>)([\s\S]*?)(<\/\2>)/g, (all, mo, the, code, dong) => {
     if (code.indexOf('<?') >= 0) return all;
     try {
-      const r = esbuild.transformSync(code, { loader: the === 'style' ? 'css' : 'js', minify: true, charset: 'utf8', legalComments: 'none' });
+      // template-literal tắt: chuỗi có \n giữ dạng "…\n…", không thành `…` có xuống dòng thật (an toàn hơn khi Google xử lý trang).
+      const r = esbuild.transformSync(code, { loader: the === 'style' ? 'css' : 'js', minify: true, charset: 'utf8', legalComments: 'none',
+        supported: the === 'style' ? undefined : { 'template-literal': false } });
+      // Chữ dạng thẻ HTML trơn trong mã (vd. "<Tab>") làm Cài đặt + Hướng dẫn không mở được trên Google (@26–@28): chặn ngay lúc build.
+      const the_ = the === 'script' && r.code.match(/<[A-Za-z][\w-]*>/);
+      if (the_) throw Error('có chữ dạng thẻ HTML "' + the_[0] + '" trong mã, đổi cách viết (vd. "[Tab]")');
       return mo + r.code.trim() + dong;
     } catch (e) { throw Error('Nén ' + (ten || '') + ' lỗi: ' + e.message); }
   });

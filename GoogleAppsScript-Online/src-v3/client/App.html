@@ -7,6 +7,9 @@ const V3 = (function () {
   'use strict';
   const B = window.BOOT || {};
   const K = DomChung;
+  // Lỗi khi tải trang (một file màn bị lỗi thì màn đó không đăng ký được): giữ lại để hiện ra màn hình thay vì lặng lẽ về Hôm nay.
+  const LOI_TAI = [];
+  window.addEventListener('error', e => { if (LOI_TAI.length < 5) LOI_TAI.push(String((e && e.message) || 'lỗi') + (e && e.lineno ? ' (dòng ' + e.lineno + ':' + e.colno + ')' : '')); });
   const BAC = { xem: 1, tho: 2, nhan_vien: 3, quan_tri: 4 };
   const toi = B.nguoiDung || null;
   const coQuyen = muc => !!toi && (BAC[toi.vaiTro] || 0) >= BAC[muc];
@@ -251,6 +254,11 @@ const V3 = (function () {
     veDem();
     E.noiDung.replaceChildren();
     m.ve(E.noiDung, R);
+    // Màn có trong danh sách mà không đăng ký được (file màn lỗi khi tải): báo rõ kèm lỗi ở đầu, bên dưới là Hôm nay.
+    if (!MAN[R.man] && MAN_THAM_SO.indexOf(R.man) >= 0) {
+      E.noiDung.prepend(h('div', { class: 'loi' }, 'Màn này chưa tải được. Tải lại trang (Ctrl + F5); vẫn lỗi thì chụp dòng này gửi người sửa app. ',
+        h('code', { text: (B.phienBan || '') + ' · ' + R.man + (LOI_TAI.length ? ' · ' + LOI_TAI.join(' | ') : ' · không có lỗi khi tải') })));
+    }
     document.title = (m.tieuDe ? m.tieuDe(R) + ' – ' : '') + 'Thành Kính V3';
   }
   // Dữ liệu mới về: màn đang mở tự quyết định vẽ lại phần nào (giữ chỗ con trỏ trong ô lọc).
