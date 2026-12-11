@@ -297,8 +297,8 @@
           h('tbody', null, loai.map(x => h('tr', null, h('td', { text: x.kind === 'N' ? 'Ngang' : x.kind === 'P' ? 'Phôi' : 'Dọc' }), h('td', { class: 'so mono', text: x.len }), h('td', { class: 'so', text: x.n }), h('td', { class: 'mono muted', text: x.nhom }))))))),
       h('details', { class: 'chitiet', style: 'margin-top:12px' }, h('summary', null, h('h2', { text: 'Chi tiết từng cây (đoạn → tấm)' })),
         h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon' },
-          h('thead', null, h('tr', null, ['Cây', 'Nhóm', 'Các đoạn (ký hiệu · số tấm)', 'Dư'].map((t, i) => h('th', { class: i === 3 ? 'so' : null, text: t })))),
-          h('tbody', null, p.groups.map(g => g.bars.map(b => h('tr', null, h('td', { class: 'mono', text: b.so }), h('td', { class: 'mono', text: g.ten }),
+          h('thead', null, h('tr', null, ['Cây', 'Nhóm', 'Tầng', 'Các đoạn (ký hiệu · số tấm)', 'Dư'].map((t, i) => h('th', { class: i === 4 ? 'so' : null, text: t })))),
+          h('tbody', null, p.groups.map(g => g.bars.map(b => h('tr', null, h('td', { class: 'mono', text: b.so }), h('td', { class: 'mono', text: g.ten }), h('td', { text: VT.tangCay(b) }),
             h('td', { class: 'mono' }, b.pieces.map(x => h('span', { class: 'doan ' + (x.kind === 'N' ? 'n' : 'd'), text: nhan(x) + (x.that ? ' (' + (x.thatKind === 'N' ? 'N ' : 'D ') + x.that + ')' : '') + ' · ' + x.nhom + ' t' + x.row }))), h('td', { class: 'so mono', text: g.du })))))))));
   }
 
@@ -360,7 +360,7 @@
       don: kq.don, cat: kq.cat, loaiDoan: kq.loaiDoan, catPhoi: kq.catPhoi });
     else Object.assign(a, { chinhThuc: r.chinhThuc, sonNgoai: r.kq.sonNgoai, mauSap: r.kq.mauSap, tong: r.tom, dau: local(id).don.dau, catPhoi: r.kq.sonNgoai ? VT.catPhoi(r.kq.phoi) : null,
       don: r.don.dong, cat: r.plan.groups.map(g => ({ ten: g.ten, tu: g.tu, den: g.den, n: g.n, mau: g.mau.map(VT.nhanDoan).join(' → '), dung: g.dung, du: g.du })), loaiDoan: VT.loaiDoan(r.plan),
-      cay: r.plan.groups.map(g => g.bars.map(b => ({ so: b.so, nhom: g.ten, doan: b.pieces.map(x => VT.nhanDoan(x) + ' · ' + x.nhom + ' t' + x.row).join('   '), du: g.du }))).reduce((x, y) => x.concat(y), []) });
+      cay: r.plan.groups.map(g => g.bars.map(b => ({ so: b.so, nhom: g.ten, tang: VT.tangCay(b), doan: b.pieces.map(x => VT.nhanDoan(x) + ' · ' + x.nhom + ' t' + x.row).join('   '), du: g.du }))).reduce((x, y) => x.concat(y), []) });
     return a;
   }
   const coTrang = a => a.chinhThuc ? null : h('p', { class: 'a4-chan', text: 'DỰ THẢO – còn mục chặn, chưa đặt hàng / giao thợ chính thức.' });
@@ -391,8 +391,8 @@
         h('thead', null, h('tr', null, ['Loại', 'Số đo (mm)', 'Số đoạn', 'Nằm ở nhóm'].map(x => h('th', { text: x })))),
         h('tbody', null, (a.loaiDoan || []).map(x => h('tr', null, V3.IN.td(x.kind === 'N' ? 'Ngang' : x.kind === 'P' ? 'Phôi' : 'Dọc'), V3.IN.td(x.len, { class: 's' }), V3.IN.td(x.n, { class: 's' }), V3.IN.td(x.nhom))))),
       a.cay && !son ? h('table', { class: 'a4-bang nho', style: 'margin-top:8px' },
-        h('thead', null, h('tr', null, ['Cây', 'Nhóm', 'Các đoạn (ký hiệu · số tấm)', 'Dư'].map(x => h('th', { text: x })))),
-        h('tbody', null, a.cay.map(c => h('tr', null, V3.IN.td(c.so), V3.IN.td(c.nhom), V3.IN.td(c.doan), V3.IN.td(c.du, { class: 's' }))))) : '',
+        h('thead', null, h('tr', null, ['Cây', 'Nhóm', 'Tầng', 'Các đoạn (ký hiệu · số tấm)', 'Dư'].map(x => h('th', { text: x })))),
+        h('tbody', null, a.cay.map(c => h('tr', null, V3.IN.td(c.so), V3.IN.td(c.nhom), V3.IN.td(c.tang || ''), V3.IN.td(c.doan), V3.IN.td(c.du, { class: 's' }))))) : '',
       ...V3.IN.chan(a, meta, [['Người giao', '(Ký, ghi rõ họ tên)'], ['Thợ nhận', '(Ký, ghi rõ họ tên)']]));
   });
   function xemChot(id) {

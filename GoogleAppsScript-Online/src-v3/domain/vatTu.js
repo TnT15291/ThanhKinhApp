@@ -99,7 +99,7 @@ const DomVatTu = (function () {
       const ten = nhom || str(d.tangTen) || '(trống)';
       const kinh = d.rong !== null && d.cao !== null && d.sl > 0 && Math.floor(d.sl) === d.sl && d.lyDo.indexOf('sl_sai') < 0;
       if (kinh) {
-        const x = { so: d.stt, tamId: d.tamId, kieu: 'KINH', nhom: ten, kieuLap, text: ten, R: d.rong, C: d.cao, sl: d.sl, m2: d.m2 };
+        const x = { so: d.stt, tamId: d.tamId, kieu: 'KINH', nhom: ten, tang: str(d.tangTen), kieuLap, text: ten, R: d.rong, C: d.cao, sl: d.sl, m2: d.m2 };
         q.congM2 += x.m2;
         q.kinh.push(x); q.dong.push(x);
       } else {
@@ -236,7 +236,7 @@ const DomVatTu = (function () {
       k.doan = 0; k.bat = '';
       if (k.loai === L.LOT) {
         for (let n = 0; n < k.sl; n++) [['N', k.R], ['N', k.R], ['D', k.C], ['D', k.C]].forEach((p, j) => {
-          const pc = { kind: p[0], len: p[1], row: k.so, nhom: k.nhom, idx: n * 4 + j };
+          const pc = { kind: p[0], len: p[1], row: k.so, nhom: k.nhom, tang: k.tang, idx: n * 4 + j };
           if (pc.len > VT.kho) quaKho.push(pc); else pieces.push(pc);
           k.doan++;
         });
@@ -348,7 +348,7 @@ const DomVatTu = (function () {
     dung.slice().sort((a, b) => a.row - b.row || a.idx - b.idx).forEach(p => {
       const len = daiCua.get(can(p)), l = out.loai.find(x => x.len === len);
       l.n++; l.doan.push(p);
-      out.phoi.push({ kind: 'P', len, row: p.row, nhom: p.nhom, idx: p.idx, that: p.len, thatKind: p.kind });
+      out.phoi.push({ kind: 'P', len, row: p.row, nhom: p.nhom, tang: p.tang, idx: p.idx, that: p.len, thatKind: p.kind });
       out.hao += len - p.len;
     });
     return out;
@@ -701,6 +701,8 @@ const DomVatTu = (function () {
     return { q, kq, plan, don: d, chinhThuc: !kq.chan.length, tom };
   }
   const nhanDoan = p => (p.kind === 'N' ? 'N ' : p.kind === 'P' ? 'P ' : 'D ') + p.len;
+  // Tầng của các đoạn trên một cây (theo thứ tự cắt, không lặp), vd "T1, T2" — cột Tầng cạnh cột Nhóm như file cũ.
+  const tangCay = b => [...new Set(b.pieces.map(p => str(p.tang)).filter(Boolean))].join(', ');
   // "Cắt hết từng loại số đo": mỗi số đo nằm ở nhóm nào.
   function loaiDoan(plan) {
     const loai = new Map();
@@ -752,5 +754,5 @@ const DomVatTu = (function () {
   }
 
   return { VT, KHOA_MUC, KHOA_DONG, LA_SO_MUC, DAU, O_DONG, O_THEM, MA_DON, str, txt, num, nguyen, soVN, docDuLieu, deXuatLoai, mauTu, kieuSapTu, tinh, dongDon,
-    rongMatSau, doanVai, chiaPhoi, catPhoi, timMacDinh, toiUuCat, rongVT, chuanVT, giaTriO, giaTriXN, apDung, nguoc, don, tatCa, nhanDoan, loaiDoan, tomTat, soSanh };
+    rongMatSau, doanVai, chiaPhoi, catPhoi, timMacDinh, toiUuCat, rongVT, chuanVT, giaTriO, giaTriXN, apDung, nguoc, don, tatCa, nhanDoan, tangCay, loaiDoan, tomTat, soSanh };
 })();

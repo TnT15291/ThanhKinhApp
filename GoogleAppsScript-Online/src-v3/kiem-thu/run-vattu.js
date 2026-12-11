@@ -181,6 +181,12 @@ phan('Câu 10–12 (chốt 11/12/2026): vai trò trán/sườn, phôi sơn ngoà
   const tt = V.tomTat(rp, { lanChot: 1 });
   ok(tt.catPhoi.length === ph.loai.length && tt.catPhoi.reduce((s, x) => s + x.n, 0) === 168 && tt.catPhoi.every(x => x.cat.reduce((s, c) => s + c.n, 0) === x.n) && tt.tong.phoi === 168, 'bản chốt có bảng cắt phôi tại công trình (phôi → đoạn)', tt.catPhoi.slice(0, 2));
   ok(V.nhanDoan({ kind: 'P', len: 1300 }) === 'P 1300', 'nhãn phôi "P 1300"');
+  // Cột Tầng cạnh cột Nhóm (như file cũ): mỗi cây ghi tầng của các đoạn trên nó.
+  const tangTam = new Map(); dongHP().tang.forEach(t => t.tam.forEach(x => tangTam.set(x.id, t.ten)));
+  const rm0 = V.tatCa({ congTrinh: CT_MAU, soDo: dongHP(), vt: { xacNhan: XN } });
+  const dungTang = b => V.tangCay(b) === [...new Set(b.pieces.map(x => tangTam.get(rm0.q.kinh.find(k => k.so === x.row).tamId)))].join(', ');
+  ok(rm0.plan.bars.every(b => V.tangCay(b) && /^T\d(, T\d)*$/.test(V.tangCay(b)) && dungTang(b)), 'chi tiết từng cây: cột Tầng (T1–T7) đúng tầng của từng đoạn', rm0.plan.bars.slice(0, 3).map(V.tangCay));
+  ok(rp.plan.bars.every(b => /^T\d(, T\d)*$/.test(V.tangCay(b))), 'sơn ngoài: phôi trên mỗi cây cũng ghi tầng', rp.plan.bars.slice(0, 3).map(V.tangCay));
   const dai = V.tatCa({ congTrinh: { loaiSap: 'Sơn ngoài màu đen' }, soDo: { tang: [{ id: 't', ten: 'T1', kieuLap: 'lot_khung', tam: [{ id: 'z', rong: 1000, cao: 3200, sl: 1 }] }] }, vt: { xacNhan: { MAU_SAP: 'Đen' } } });
   ok(dai.kq.sonNgoai && dai.kq.phoi.quaDai.length === 2 && dai.kq.chan.some(c => /dài hơn 3000 mm/.test(c.noiDung)) && dai.kq.phoi.phoi.length === 2, 'sơn ngoài: đoạn cao 3200 → chặn (xưởng sơn ≤ 3 m), 2 đoạn ngang vẫn có phôi');
 
