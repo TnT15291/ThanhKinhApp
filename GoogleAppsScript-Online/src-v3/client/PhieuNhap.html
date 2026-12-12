@@ -49,6 +49,7 @@
       const du = { dsBuoc: V3.dsBuoc(), dsTrangThai: dsTrangThai(), dsNguoi: V3.danhMuc('tho').map(t => t.ten), danhMuc: (V3.S.du && V3.S.du.danhMuc) || {},
         dsLoaiKinh: V3.danhMuc('loai_kinh').map(x => x.ten) };
       if (ctId) Object.assign(du, await DomPhieu.layHienTai(V3.goi, ctId, v));
+      if (du.congTrinh) du.congTrinh = (await V3.coTen({ thongTin: du.congTrinh })).thongTin; // phiếu tải về luôn có tên khách, kể cả khi màn hình đang ẩn
       const wb = DomPhieu.taoSo(ExcelJS, v, du);
       const buf = await wb.xlsx.writeBuffer();
       V3.XUAT.taiVe(new Blob([buf], { type: V3.XUAT.XLSX_MIME }), DomPhieu.tenTep(v, du.congTrinh));
@@ -119,7 +120,15 @@
       if (!DomPhieu.coCongTrinh(p) && !p.danhMuc.length) throw Error('Phiếu chưa có gì để nhập (số đo, tiến độ, thu chi đều trống).');
       dich = DomPhieu.coCongTrinh(p) ? ctId : '';
       const ht = await DomPhieu.layHienTai(V3.goi, dich, v);
+      // Đang ẩn tên khách: không sửa tên của công trình đã có, và không hiện tên ở bảng xem trước.
+      let boTen = false;
+      if (V3.anTen() && ht.congTrinh && p.thongTin.tenKhach) {
+        const tenNay = (await V3.coTen({ thongTin: ht.congTrinh })).thongTin.tenKhach;
+        boTen = String(p.thongTin.tenKhach).trim() !== String(tenNay).trim(); // phiếu ghi tên khác: báo là không nhập
+        delete p.thongTin.tenKhach;
+      }
       const kh = DomPhieu.keHoach(p, ht, opts());
+      if (boTen) kh.boQua.push('Ô "Khách hàng:": tên khách đang ẩn nên không nhập, tên trên app giữ nguyên.');
       ve(p, ht, kh);
     }
 
@@ -134,7 +143,7 @@
       const nhieu = (ds, n) => ds.length > n ? ds.slice(0, n).concat([h('li', { class: 'muted', text: '… và ' + (ds.length - n) + ' mục nữa' })]) : ds;
       const ds = [];
       ds.push(h('div', { class: 'pn-dau' + (kh.tao ? ' tao' : '') }, kh.tao ? 'Tạo công trình mới: ' + kh.thongTin.thayDoi.tenKhach
-        : ct ? 'Nhập vào ' + ct.id + ' · ' + (ct.tenKhach || '') : 'Nhập danh mục (không gắn công trình)'));
+        : ct ? 'Nhập vào ' + ct.id + (V3.anTen() ? '' : ' · ' + (ct.tenKhach || '')) : 'Nhập danh mục (không gắn công trình)'));
       if (kh.tao) ds.push(muc('thongTin', 'Thông tin khách', 'công trình mới', kh.thongTin.dong.map(doiO), true));
       else if (kh.thongTin) ds.push(muc('thongTin', 'Thông tin khách', kh.thongTin.dong.length + ' ô', kh.thongTin.dong.map(doiO)));
       if (kh.soDo) ds.push(muc('soDo', 'Số đo', K.gon(kh.soDo.truoc.tam) + ' tấm · ' + K.gon(kh.soDo.truoc.m2) + ' m² → ' + kh.soDo.sau.tam + ' tấm · ' + (Math.round(kh.soDo.sau.m2 * 1000) / 1000).toLocaleString('vi-VN') + ' m²',

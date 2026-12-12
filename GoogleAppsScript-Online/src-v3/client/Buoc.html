@@ -15,7 +15,7 @@ V3.BUOC = (function () {
     const ds = V3.dsBuoc().filter(b => !b.an), i = ds.findIndex(b => b.ma === ma);
     return { so: i + 1, ten: i >= 0 ? ds[i].ten : ma, thuTien: i >= 0 && !!ds[i].thuTien };
   }
-  const tenCT = ctId => { const c = V3.timCT(ctId); return (c && c.tenKhach) || ctId; };
+  const tenCT = ctId => { const c = V3.timCT(ctId); return c ? V3.tenKH(c) : ctId; };
   const toiTen = () => (V3.toi && V3.toi.tenTho) || (V3.B.email || '').split('@')[0];
   const giaTri = (b, k) => (b && b[k] !== undefined && b[k] !== null ? (k === 'ngay' ? K.isoNgay(b[k]) : String(b[k])) : '');
   function dsTrangThai() {

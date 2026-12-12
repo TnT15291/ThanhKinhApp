@@ -128,7 +128,7 @@
   function moNhanBan(c) {
     const o = {}, f = {};
     const truong = (k, kieu, full) => {
-      o[k] = h('input', { name: k, type: kieu || 'text', value: c[k] || '', inputmode: k === 'sdt' ? 'tel' : null });
+      o[k] = h('input', { name: k, type: kieu || 'text', value: k === 'tenKhach' && V3.anTen() ? '' : c[k] || '', placeholder: k === 'tenKhach' && V3.anTen() ? 'Để trống = giữ tên khách của ' + c.id : null, inputmode: k === 'sdt' ? 'tel' : null });
       f[k] = h('label', { class: 'fld' + (full ? ' full' : '') }, h('span', null, DomCongTrinh.TEN_TRUONG[k], k === 'tenKhach' ? h('em', { text: ' *' }) : null), o[k], h('span', { class: 'err' }));
       return f[k];
     };
@@ -147,8 +147,11 @@
       Object.values(f).forEach(x => { x.classList.remove('sai'); x.querySelector('.err').textContent = ''; });
       loi.replaceChildren();
       const vao = {}; Object.keys(o).forEach(k => { vao[k] = o[k].value.trim(); });
+      // Đang ẩn tên, để trống = giữ tên của đơn gốc (vai trò bị ẩn: máy chủ tự lấy).
+      const giuTen = V3.anTen() && !vao.tenKhach;
+      if (giuTen) { if (V3.epAn) delete vao.tenKhach; else vao.tenKhach = c.tenKhach || ''; }
       const kt = DomCongTrinh.kiemTra(vao);
-      if (!vao.tenKhach) kt.loi = Object.assign({}, kt.loi, { tenKhach: 'Cần tên khách hàng.' });
+      if (!vao.tenKhach && !(giuTen && V3.epAn)) kt.loi = Object.assign({}, kt.loi, { tenKhach: 'Cần tên khách hàng.' });
       if (Object.keys(kt.loi || {}).length) { Object.keys(kt.loi).forEach(k => { if (f[k]) { f[k].classList.add('sai'); f[k].querySelector('.err').textContent = kt.loi[k]; } }); return; }
       nut.disabled = true; nut.textContent = 'Đang tạo…';
       try {
@@ -220,6 +223,7 @@
         h('ul', { style: 'margin-top:10px' },
           li('Trên điện thoại: thanh dưới cùng có Hôm nay, Công trình, Tạo mới, Lịch, Thêm. Nên "Thêm vào màn hình chính" để mở như một app.'),
           li('Tìm công trình theo tên, số điện thoại, mã: bấm ô tìm hoặc ', kbd('Ctrl K'), ' / ', kbd('/'), '.'),
+          li(h('b', { text: 'Ẩn tên khách: ' }), 'nút ở thanh trên (điện thoại: hình con mắt, hoặc Thêm) ẩn tên khách ở mọi màn, hiện mã công trình thay thế; bấm lại để hiện. Chỉ áp trên máy của bạn. Bản in, PDF, Excel, tệp gửi Telegram vẫn có tên khách.'),
           li('Dữ liệu tự cập nhật khi quay lại tab. Góc trên hiện "Cập nhật hh:mm"; muốn lấy ngay: Thêm → Tải lại dữ liệu.'))]],
       ['hom-nay', 'Hôm nay', [h('ul', null,
         li('Các việc Quá hạn, Sự cố, Hôm nay, 7 ngày tới. Bấm ô số để nhảy tới nhóm đó.'),
@@ -269,6 +273,7 @@
           li('Thấy số liệu V3 khác file cũ, hoặc app báo lỗi: ' + (V3.coQuyen('tho') ? 'gửi Góp ý / báo lỗi (nút bên dưới, hoặc Thêm → Góp ý)' : 'chụp màn hình gửi quản trị') + ', ghi rõ mã công trình.'))]],
       qt ? ['quan-tri', 'Dành cho quản trị', [h('ul', null,
         li('Cài đặt → Người dùng: thêm Gmail + tên + vai trò; app tự chia sẻ file Dữ liệu đúng quyền. Ẩn người = gỡ quyền.'),
+        li('Cài đặt → Người dùng → Ẩn tên khách hàng: bật cho Thợ, Nhân viên, Xem; người thuộc vai trò đó không tự hiện lại tên được.'),
         li('Cài đặt → Sao lưu: bật sao lưu tự động 23:00; giữ 30 bản ngày + 12 bản tháng.'),
         li('Cài đặt → Vận hành: thông báo chung, Kiểm tra dữ liệu (chạy mỗi tuần), đọc và trả lời góp ý.'),
         li('Không sửa tay file Dữ liệu. Cần sửa số liệu thì sửa trong app để có nhật ký và phiên bản.'))]] : null

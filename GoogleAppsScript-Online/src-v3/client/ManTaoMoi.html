@@ -7,6 +7,7 @@
 
   V3.MAN['tao-moi'] = {
     tieuDe: () => 'Công trình mới',
+    doiAn() { /* form đang gõ dở: không vẽ lại khi bấm Ẩn tên khách */ },
     ve(root) {
       if (!V3.coQuyen('nhan_vien')) {
         root.replaceChildren(h('div', { class: 'card trong' }, h('h2', { text: 'Cần quyền Nhân viên để tạo công trình' }), aDi({ man: 'cong-trinh' }, { class: 'btn' }, 'Về danh sách')));
@@ -73,7 +74,7 @@
           const r = await V3.goi('taoCongTrinh', { thongTin: kt.sach, henDo: henDo.value, nguoiDo: nguoiDo.value });
           V3.apCongTrinh(r.congTrinh); V3.apBuoc(r.buoc || []);
           V3.di({ man: 'ct', ct: r.id, tab: 'tong-quan' });
-          V3.bao('Đã tạo ' + r.id + ' – ' + r.congTrinh.tenKhach + '.', { hoanTac: async () => {
+          V3.bao('Đã tạo ' + r.id + (V3.anTen() ? '' : ' – ' + r.congTrinh.tenKhach) + '.', { hoanTac: async () => {
             const x = await V3.goi('xoaCongTrinh', { id: r.id, version: r.congTrinh.version, trangThaiCu: 'dang_lam', lyDo: 'hoàn tác tạo mới' });
             V3.apCongTrinh(x.banGhi);
             V3.di({ man: 'cong-trinh' });

@@ -58,6 +58,7 @@
     const nut = sua() ? h('button', { type: 'button', class: 'btn pri', disabled: true }, ico('refresh'), 'Khôi phục bản này') : null;
     const d = V3.hop({ tieuDe: phan + ' · bản lúc ' + ngayGio(pb.luc), than, chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Đóng'), nut) });
     V3.goi('docPhienBan', { id: pb.id }).then(r => {
+      if (V3.anTen()) r = DomAnTen.phienBan(r);
       than.replaceChildren(
         h('dl', { class: 'hs-so' }, h('dt', { text: 'Bản này' }), h('dd', { text: pb.tomTat }), h('dt', { text: 'Hiện tại' }), h('dd', { text: r.tomTatNay || '(không còn)' }),
           h('dt', { text: 'Sửa bởi' }), h('dd', { text: (pb.boi || '?') + ' · v' + pb.banVersion })),
@@ -70,13 +71,16 @@
     }).catch(e => than.replaceChildren(h('div', { class: 'loi', text: 'Không mở được phiên bản: ' + e.message })));
   }
 
+  // Đang ẩn tên khách: nhật ký, tóm tắt phiên bản cũng không hiện tên (bản gốc trong s.du giữ nguyên).
+  const hien = s => (V3.anTen() && s.du && !s.du.khongThay ? DomAnTen.hoSo(s.du) : s.du);
+
   function nhatKy(id, s) {
     const tenBuoc = {};
     V3.dsBuoc().forEach(b => { tenBuoc[b.ma] = b.ten; });
     const hop = e => !s.loc || (s.loc === 'tien' ? e.bang === 'ThanhToan' || e.bang === 'ChiPhi' : e.bang === s.loc);
-    const ds = s.du.nhatKy.filter(hop), hien = ds.slice(0, s.soHien);
+    const ds = hien(s).nhatKy.filter(hop), dsHien = ds.slice(0, s.soHien);
     const nhom = [];
-    hien.forEach(e => { const n = ngay(e.luc); if (!nhom.length || nhom[nhom.length - 1].n !== n) nhom.push({ n, ds: [] }); nhom[nhom.length - 1].ds.push(e); });
+    dsHien.forEach(e => { const n = ngay(e.luc); if (!nhom.length || nhom[nhom.length - 1].n !== n) nhom.push({ n, ds: [] }); nhom[nhom.length - 1].ds.push(e); });
     const chip = LOC.map(([k, t]) => h('button', { type: 'button', class: 'chip' + (s.loc === k ? ' on' : ''), 'aria-pressed': String(s.loc === k), onclick: () => { s.loc = k; s.soHien = 60; ve(); } }, t));
     return h('section', { class: 'card' },
       h('div', { class: 'hang', style: 'margin-bottom:8px' }, h('h2', { style: 'margin:0', text: 'Nhật ký' }), h('span', { class: 'muted mono', style: 'font-size:12px', text: ds.length + ' thay đổi' })),
@@ -89,12 +93,12 @@
               d.chiTiet.length ? h('ul', { class: 'ct' }, d.chiTiet.slice(0, 6).map(t => h('li', { text: t }))) : null,
               h('small', { class: 'muted', text: nguoi(e.boi) })));
           }))))),
-      ds.length > hien.length ? h('button', { type: 'button', class: 'btn nho', style: 'margin-top:10px', onclick: () => { s.soHien += 100; ve(); } }, 'Hiện thêm (' + (ds.length - hien.length) + ')') : null,
+      ds.length > dsHien.length ? h('button', { type: 'button', class: 'btn nho', style: 'margin-top:10px', onclick: () => { s.soHien += 100; ve(); } }, 'Hiện thêm (' + (ds.length - dsHien.length) + ')') : null,
       s.du.tongNhatKy > s.du.nhatKy.length ? h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:12px', text: 'Đang hiện ' + s.du.nhatKy.length + ' thay đổi mới nhất trên tổng ' + s.du.tongNhatKy + '.' }) : null);
   }
 
   function phienBan(id, s) {
-    const du = s.du;
+    const du = hien(s);
     if (!du.coBangPhienBan) return h('section', { class: 'card' }, h('h2', { text: 'Phiên bản' }),
       h('div', { class: 'bao', text: 'Chưa có bảng PhienBan. Quản trị chạy lại menu THÀNH KÍNH V3 → 1. Cài đặt để bắt đầu lưu phiên bản.' }));
     const phan = du.hienTai.map(x => ({ nay: x, ds: du.phienBan.filter(p => p.bang === x.bang && p.banGhi === x.banGhi) }));

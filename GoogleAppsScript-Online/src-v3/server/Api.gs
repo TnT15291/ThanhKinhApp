@@ -8,13 +8,13 @@ function doGet(e) {
   if (q.trang === 'kiem-tra') return v3TrangKiemTra_();
   const t = HtmlService.createTemplateFromFile('Index');
   let nd = null, loi = '';
-  try { nd = v3NguoiDung_(v3Ss_()); } catch (x) { loi = v3Loi_(x); }
+  try { const x = v3NguoiDung_(v3Ss_()); if (x) x.anTen = v3BiAnTen_(x); nd = x; } catch (x) { loi = v3Loi_(x); }
   let url = '';
   try { url = ScriptApp.getService().getUrl(); } catch (x) { url = ''; }
   const sach = v => String(v || '').replace(/[^\w\-]/g, '').slice(0, 40);
   t.boot = JSON.stringify({
     email: v3Email_(), phienBan: V3.phienBan, url, loi,
-    nguoiDung: nd ? { vaiTro: nd.vaiTro, tenVaiTro: V3_TEN_VAI_TRO[nd.vaiTro] || nd.vaiTro, tenTho: nd.tenTho || '' } : null,
+    nguoiDung: nd ? { vaiTro: nd.vaiTro, tenVaiTro: V3_TEN_VAI_TRO[nd.vaiTro] || nd.vaiTro, tenTho: nd.tenTho || '', anTen: nd.anTen } : null,
     duongDan: { ct: sach(q.ct), tab: sach(q.tab), man: sach(q.man) }
   }).replace(/</g, '\u003c');
   return t.evaluate()
@@ -52,6 +52,15 @@ function v3NguoiDung_(ss) {
   if (!email) return null;
   return v3DsNguoiDung_(ss).find(n => n.email === email) || null;
 }
+// Ẩn tên khách theo vai trò (Cài đặt → Người dùng; domain/anTen.js): { tho, nhan_vien, xem }, giữ 5 phút trong bộ đệm.
+function v3AnTenCauHinh_() {
+  let c = null;
+  try { c = CacheService.getScriptCache(); const s = c.get('v3:anten'); if (s) return DomAnTen.chuan(s); } catch (e) { c = null; }
+  const o = DomAnTen.chuan(v3CauHinhDoc_(v3Ss_()).anTenKhach);
+  try { if (c) c.put('v3:anten', JSON.stringify(o), 300); } catch (e) { /* bộ đệm lỗi thì thôi */ }
+  return o;
+}
+function v3BiAnTen_(nd) { return !!nd && nd.vaiTro !== 'quan_tri' && DomAnTen.biAn(v3AnTenCauHinh_(), nd.vaiTro); }
 function v3CanQuyen_(nd, can) {
   if (!can) return;
   if (!v3Email_()) throw Error('Không đọc được tài khoản Google của bạn. Đăng nhập rồi tải lại trang.');
@@ -63,8 +72,9 @@ function v3CanQuyen_(nd, can) {
 const V3_API = {
   khoiDong: { quyen: 'xem', fn: (p, nd) => v3KhoiDong_(p, nd) },
   chiTiet: { quyen: 'xem', fn: (p, nd) => v3ChiTiet_(p, nd) },
+  tenKhachIn: { quyen: 'xem', fn: (p, nd) => v3TenKhachIn_(p, nd) },
   taoCongTrinh: { quyen: 'nhan_vien', fn: (p, nd) => v3TaoCongTrinh_(p, nd) },
-  suaCongTrinh: { quyen: 'nhan_vien', fn: p => v3SuaCongTrinh_(p) },
+  suaCongTrinh: { quyen: 'nhan_vien', fn: (p, nd) => v3SuaCongTrinh_(p, nd) },
   xoaCongTrinh: { quyen: 'nhan_vien', fn: p => v3XoaCongTrinh_(p) },
   khoiPhucCongTrinh: { quyen: 'nhan_vien', fn: p => v3KhoiPhucCongTrinh_(p) },
   ghiBuoc: { quyen: 'tho', fn: (p, nd) => v3GhiBuoc_(p, nd) },
@@ -96,6 +106,7 @@ const V3_API = {
   khoiPhucBan: { quyen: 'nhan_vien', fn: p => v3KhoiPhucBan_(p) },
   // GĐ8 · Cài đặt (CaiDatApp.gs) và sao lưu (SaoLuu.gs): chỉ Quản trị
   docCaiDat: { quyen: 'quan_tri', fn: () => v3DocCaiDat_() },
+  luuAnTen: { quyen: 'quan_tri', fn: p => v3LuuAnTen_(p) },
   luuNguoi: { quyen: 'quan_tri', fn: p => v3LuuNguoi_(p) },
   chiaSeLai: { quyen: 'quan_tri', fn: p => v3ChiaSeLai_(p) },
   luuDanhMuc: { quyen: 'quan_tri', fn: p => v3LuuDanhMuc_(p) },
@@ -143,17 +154,20 @@ const V3_API = {
 const V3_LOI_GOOGLE = /DEADLINE_EXCEEDED|\bINTERNAL\b|UNAVAILABLE|reading from storage|đọc từ bộ nhớ|server error occurred|máy chủ đã gặp phải lỗi|Service (Spreadsheets|Drive|DriveApp)\b[^\n]*(timed out|unavailable|error)|Dịch vụ [^\n]*(hết thời gian|không khả dụng)/i;
 // Lệnh CHỈ ĐỌC: gặp lỗi thoáng qua thì máy chủ tự đọc lại (tối đa 2 lần). Lệnh ghi không tự gọi lại (tránh ghi hai lần).
 const V3_API_CHI_DOC = { khoiDong: 1, chiTiet: 1, docSoDo: 1, docChungTu: 1, docBanChot: 1, docThuChi: 1, docVatTu: 1, docHoSo: 1,
-  docPhienBan: 1, docCaiDat: 1, chuyenDoc: 1, phieuDocLink: 1, dsNhomTG: 1, logoCongTy: 1, docTaiLieu: 1, anhNho: 1 };
+  docPhienBan: 1, docCaiDat: 1, chuyenDoc: 1, phieuDocLink: 1, dsNhomTG: 1, logoCongTy: 1, docTaiLieu: 1, anhNho: 1, tenKhachIn: 1 };
 
 function api(action, payloadJson) {
   const lenh = V3_API[action];
   if (!lenh) return { ok: false, error: 'Không có lệnh ' + action };
   let p = {};
   try { p = payloadJson ? JSON.parse(String(payloadJson)) : {}; } catch (e) { return { ok: false, error: 'Dữ liệu gửi lên không hợp lệ.' }; }
+  let anTen = false; // vai trò này bị ẩn tên khách: bỏ tên khỏi câu trả lời, kể cả câu báo xung đột
   const chay = () => {
-    const nd = lenh.quyen || action === 'toi' ? v3NguoiDung_(v3Ss_()) : null;
+    let nd = lenh.quyen || action === 'toi' ? v3NguoiDung_(v3Ss_()) : null;
     v3CanQuyen_(nd, lenh.quyen);
-    return lenh.fn(p, nd);
+    if (lenh.quyen) { anTen = v3BiAnTen_(nd); nd = Object.assign({}, nd, { anTen }); } // đọc cấu hình TRƯỚC khi chạy lệnh (lỗi ở đây thì chưa ghi gì)
+    const data = lenh.fn(p, nd);
+    return anTen ? DomAnTen.traLoi(action, data) : data;
   };
   for (let lan = 0; ; lan++) {
     try {
@@ -163,7 +177,7 @@ function api(action, payloadJson) {
       if (tam && V3_API_CHI_DOC[action] && lan < 2) { console.warn(action, 'lỗi Google thoáng qua, đọc lại', lan + 1, v3Loi_(e)); Utilities.sleep(800 * (lan + 1)); continue; }
       console.error(action, e);
       const r = { ok: false, error: v3Loi_(e) };
-      if (e && e.ma) { r.ma = e.ma; r.chiTiet = e.chiTiet || null; r.banGhi = e.banGhi || null; }
+      if (e && e.ma) { r.ma = e.ma; r.chiTiet = e.chiTiet || null; r.banGhi = (anTen ? DomAnTen.an(e.banGhi) : e.banGhi) || null; }
       else if (tam) {
         r.ma = 'GOOGLE_BAN';
         r.error = 'Máy chủ Google đang chậm, chưa đọc/ghi được bảng dữ liệu (' + v3Loi_(e) + '). Đợi khoảng một phút rồi bấm lại.' +

@@ -61,7 +61,7 @@
     const h2c = await napTV('html2canvas');
     const a2 = await chuanBi(a);
     const W = Math.round(210 * MM), PH = Math.round(297 * MM), TREN = 12 * MM, DUOI = 10 * MM;
-    const trang = V3.IN.ve(a2, meta);
+    const trang = V3.IN.veThat(a2, meta);
     trang.style.cssText = 'zoom:1;width:' + W + 'px;min-height:0;margin:0;box-shadow:none';
     const host = h('div', { 'aria-hidden': 'true', style: 'position:fixed;left:-20000px;top:0;width:' + W + 'px;background:#fff;pointer-events:none' }, trang);
     document.body.append(host);
@@ -336,15 +336,17 @@
     catch (e) { console.error(e); V3.bao(e.message || String(e), { loi: true }); }
     finally { nut.disabled = false; nut.removeAttribute('aria-busy'); nut.replaceChildren(...cu); }
   }
+  // Tên khách dù đang ẩn trên màn hình vẫn ghi lên tệp (V3.coTen).
+  const layIn = async lay => { const { a, meta } = lay(); return { a: await V3.coTen(a, meta), meta }; };
   // lay() trả { a, meta } lúc bấm (bản đang xem có thể vừa đổi): a = ảnh chụp, meta = bản chốt { id, phienBan } hoặc null (bản nháp).
   function nut(lay, o) {
     o = o || {};
     const nho = o.nho ? ' nho' : '', ctId = lay().a.thongTin.id;
     const bPdf = h('button', { type: 'button', class: 'btn' + nho, title: 'Tải tệp PDF về máy' }, ico('download'), 'PDF');
-    bPdf.onclick = () => lam(bPdf, async () => { const { a, meta } = lay(); taiVe(await taoPdf(a, meta), tenTep(a, meta) + '.pdf'); });
+    bPdf.onclick = () => lam(bPdf, async () => { const { a, meta } = await layIn(lay); taiVe(await taoPdf(a, meta), tenTep(a, meta) + '.pdf'); });
     const coX = !!MAU[lay().a.loai];
     const bXl = coX ? h('button', { type: 'button', class: 'btn' + nho, title: 'Tải tệp Excel (.xlsx) về máy' }, ico('sheet'), 'Excel') : null;
-    if (bXl) bXl.onclick = () => lam(bXl, async () => { const { a, meta } = lay(); taiVe(await taoExcel(a, meta), tenTep(a, meta) + '.xlsx'); });
+    if (bXl) bXl.onclick = () => lam(bXl, async () => { const { a, meta } = await layIn(lay); taiVe(await taoExcel(a, meta), tenTep(a, meta) + '.xlsx'); });
     const bTg = V3.coQuyen('nhan_vien') ? h('button', { type: 'button', class: 'btn' + nho, title: 'Gửi vào nhóm Telegram' }, ico('send'), 'Telegram') : null;
     if (bTg) bTg.onclick = () => { const { a, meta } = lay(); guiTelegram(a, meta, ctId); };
     const bDr = V3.coQuyen('nhan_vien') && V3.ANH ? h('button', { type: 'button', class: 'btn' + nho, title: 'Lưu tệp vào thư mục Hồ sơ của công trình trên Google Drive (tab Ảnh & tệp, nhóm Giấy tờ)' }, ico('folder'), 'Lưu Drive') : null;
@@ -366,7 +368,7 @@
     return { co, dang };
   }
   async function luuDrive(a, meta, ctId) {
-    const v = phienBan(a, meta), coX = !!MAU[a.loai], ten = tenTep(a, meta), tenLoai = DomChungTu.LOAI[a.loai] || a.tieuDe || 'Chứng từ';
+    const v = phienBan(a, meta), coX = !!MAU[a.loai], tenLoai = DomChungTu.LOAI[a.loai] || a.tieuDe || 'Chứng từ';
     let nho = {};
     try { nho = JSON.parse(localStorage.getItem(KHOA_DR) || 'null') || {}; } catch (e) { nho = {}; }
     const hop = (k, nhan, mo) => { const i = h('input', { type: 'checkbox', checked: mo ? true : null }); return { k, i, el: h('label', { class: 'tg-chon' }, i, h('span', { text: nhan })) }; };
@@ -403,6 +405,8 @@
       try {
         tienDo.textContent = 'Đang tạo tệp…';
         const tep = [];
+        a = await V3.coTen(a, meta);
+        const ten = tenTep(a, meta);
         if (k.pdf) tep.push(new File([await taoPdf(a, meta)], ten + '.pdf', { type: 'application/pdf' }));
         if (k.xlsx) tep.push(new File([await taoExcel(a, meta)], ten + '.xlsx', { type: XLSX_MIME }));
         const ghiChu = ghiChuDr(tenLoai, v) + String((window.BOOT && window.BOOT.email) || '').split('@')[0] + ' lưu từ app';
@@ -427,11 +431,13 @@
     bang_ke: ['🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩\n🟩 🟢 𝗕Ả𝗡𝗚 𝗞Ê 🟢', '🟩…🟢𝗧𝗛𝗘 𝗘𝗡𝗗🟢…\n🟩🟩🟩🟩🟩🟩🟩🟩'],
     bien_ban: ['🟧🟧🟧🟧🟧🟧🟧🟧🟧🟧🟧\n🟧 🟠 𝗡𝗚𝗛𝗜Ệ𝗠 𝗧𝗛𝗨 🟠', '🟧…🟠𝗧𝗛𝗘 𝗘𝗡𝗗🟠…\n🟧🟧🟧🟧🟧🟧🟧🟧']
   };
+  // Đang ẩn tên: ô chú thích trên màn hình để chỗ trống này, lúc gửi app điền tên thật vào.
+  const CHO_TEN = '{tên khách}';
   function chuThich(a, meta) {
     const t = a.thongTin || {}, v = phienBan(a, meta), dc = DAU_CUOI[a.loai];
     const dong = [
       (DomChungTu.LOAI[a.loai] || a.tieuDe) + ' · ' + (t.id || ''),
-      'Khách: ' + (t.tenKhach || ''),
+      'Khách: ' + (V3.anTen() ? CHO_TEN : t.tenKhach || ''),
       t.diaChi ? 'Địa chỉ: ' + t.diaChi : null,
       t.loaiKinh ? 'Kính: ' + t.loaiKinh : null,
       a.bg ? 'Số lượng: ' + a.bg.tongTam + ' tấm · ' + V3.IN.so(a.bg.tongM2, 3) + ' m²' : null,
@@ -452,13 +458,15 @@
     let ds;
     try { ds = await V3.goi('dsNhomTG'); } catch (e) { V3.bao('Chưa đọc được danh sách nhóm Telegram: ' + e.message, { loi: true }); return; }
     if (!ds.nhom.length) { V3.bao('Chưa có nhóm Telegram. Quản trị thêm nhóm ở Cài đặt → Telegram.', { loi: true, giay: 8 }); return; }
+    try { a = await V3.coTen(a, meta); } catch (e) { V3.bao(e.message, { loi: true }); return; }
+    const an = V3.anTen(), tenKhach = a.thongTin.tenKhach || '', dien = s => (an ? s.split(CHO_TEN).join(tenKhach) : s);
     const nho = docNho(), v = phienBan(a, meta), coX = !!MAU[a.loai];
     const chonNhom = h('select', { 'aria-label': 'Nhóm Telegram' }, ds.nhom.map(n => h('option', { value: n.id, text: n.ten + (n.id === ds.macDinh ? ' (mặc định)' : '') })));
     chonNhom.value = ds.nhom.some(n => n.id === nho.nhom) ? nho.nhom : ds.macDinh;
     const hop = (ten, nhan, mo, an) => { const i = h('input', { type: 'checkbox', checked: mo || null }); return an ? null : { ten, i, el: h('label', { class: 'tg-chon' }, i, h('span', { text: nhan })) }; };
     const mac = nho.kieu || { pdf: true, anh: true, xlsx: false };
     const chon = [hop('pdf', 'PDF', mac.pdf), hop('anh', 'Ảnh các trang (xem nhanh trên điện thoại)', mac.anh), hop('xlsx', 'Excel', mac.xlsx, !coX)].filter(Boolean);
-    const cap = h('textarea', { rows: 9, maxlength: 1000, 'aria-label': 'Chú thích', style: 'width:100%;font:inherit;font-size:13px' });
+    const cap = h('textarea', { rows: 9, maxlength: 1000 - (an ? Math.max(0, tenKhach.length - CHO_TEN.length) : 0), 'aria-label': 'Chú thích', style: 'width:100%;font:inherit;font-size:13px' });
     cap.value = chuThich(a, meta);
     const tienDo = h('p', { class: 'muted', role: 'status', style: 'margin:0;font-size:13px;min-height:1.3em' });
     const nutGui = h('button', { type: 'button', class: 'btn pri' }, ico('send'), 'Gửi');
@@ -470,6 +478,7 @@
         h('label', { class: 'fld' }, h('span', { text: 'Gửi tới nhóm' }), chonNhom),
         h('div', { class: 'fld' }, h('span', { text: 'Gửi kèm' }), h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, chon.map(x => x.el))),
         h('label', { class: 'fld' }, h('span', { text: 'Chú thích' }), cap),
+        an ? h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Tên khách chỉ ẩn trên màn hình: khi gửi, app điền tên thật vào chỗ ' + CHO_TEN + ' và tệp gửi đi có tên khách.' }) : null,
         tienDo),
       chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.thuDong() }, 'Thôi'), nutGui) });
     nutGui.onclick = async () => {
@@ -487,7 +496,7 @@
         if (k.pdf) taiLieu.push({ ten: ten + '.pdf', kieu: 'pdf', b64: await b64(await taoPdf(a, meta, trangs)) });
         if (k.xlsx) taiLieu.push({ ten: ten + '.xlsx', kieu: 'xlsx', b64: await b64(await taoExcel(a, meta)) });
         const anh = k.anh ? trangs.map((c, i) => ({ ten: ten + ' - trang ' + (i + 1) + '.jpg', kieu: 'jpg', b64: c.toDataURL('image/jpeg', 0.85).split(',')[1] })) : [];
-        let chuThichCon = cap.value.trim();
+        let chuThichCon = dien(cap.value.trim());
         buoc = 'gửi';
         if (taiLieu.length) {
           tienDo.textContent = 'Đang gửi ' + taiLieu.map(x => x.kieu.toUpperCase()).join(' + ') + '…';

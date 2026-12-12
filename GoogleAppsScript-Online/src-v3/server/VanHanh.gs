@@ -22,7 +22,10 @@ function v3NhanBanCongTrinh_(p, nd) {
     const nhap = rows.find(r => !Number(r.phienBan)), chot = v3BanMoiNhat_(rows).bao_gia;
     dc = nhap && nhap.dieuChinh ? nhap.dieuChinh : chot ? chot.dieuChinh : null;
   }
-  const nb = DomVanHanh.nhanBan(ct, { soDo: sd ? sd.json : null, dcBaoGia: dc, chepSoDo: !!p.chepSoDo, chepBaoGia: !!p.chepBaoGia, thongTin: p.thongTin || {} });
+  // Người không thấy tên khách để trống ô tên = giữ tên của đơn gốc.
+  const ttVao = Object.assign({}, p.thongTin || {});
+  if (nd && nd.anTen && !String(ttVao.tenKhach || '').trim()) delete ttVao.tenKhach;
+  const nb = DomVanHanh.nhanBan(ct, { soDo: sd ? sd.json : null, dcBaoGia: dc, chepSoDo: !!p.chepSoDo, chepBaoGia: !!p.chepBaoGia, thongTin: ttVao });
   const tt = v3SachThongTin_(nb.thongTin);
   if (!tt.tenKhach) throw Error('Cần tên khách hàng.');
   const t = DomSoDo.tinh(nb.soDo, { truMacDinh: v3TruMacDinh_(ss) });

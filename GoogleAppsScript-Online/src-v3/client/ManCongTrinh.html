@@ -14,8 +14,8 @@
   function the(d) {
     const tag = d.suCo ? h('span', { class: 'tag do', text: 'Sự cố' }) : d.quaHan ? h('span', { class: 'tag do', text: 'Quá ' + d.quaHan + ' ngày' })
       : K.fold(d.trangThaiBuoc) === 'dang cho' ? h('span', { class: 'tag vang', text: 'Đang chờ' }) : null;
-    return aDi({ man: 'ct', ct: d.id, tab: 'tong-quan' }, { class: 'ctcard', 'aria-label': d.tenKhach + ', ' + d.id + ', bước ' + Math.min(d.hienTai, d.n) + ': ' + d.tenBuoc },
-      h('div', { class: 'r1' }, h('b', { text: d.tenKhach || '(chưa có tên)' }), h('span', { class: 'ma', text: d.id })),
+    return aDi({ man: 'ct', ct: d.id, tab: 'tong-quan' }, { class: 'ctcard', 'aria-label': V3.tenKH(d) + (V3.anTen() ? '' : ', ' + d.id) + ', bước ' + Math.min(d.hienTai, d.n) + ': ' + d.tenBuoc },
+      h('div', { class: 'r1' }, h('b', { text: V3.tenKH(d) }), V3.maKem(d.id)),
       h('div', { class: 'buoc', text: (d.xongHet ? '' : 'B' + d.hienTai + ' · ') + d.tenBuoc + (d.ngayBuoc ? ' · ' + V3.ngayNgan(d.ngayBuoc) : '') }),
       h('div', { class: 'dots', 'aria-hidden': 'true' }, d.cham.map(c => h('i', { class: c }))),
       h('div', { class: 'r3' }, h('span', { text: d.nguoiBuoc || d.nguoi.join(', ') || 'Chưa giao người' }), tag,
@@ -47,8 +47,8 @@
     const tbl = h('div', { class: 'tbl-wrap' }, h('table', { class: 'ds' },
       h('thead', null, h('tr', null, h('th', { text: 'Công trình' }), h('th', { text: 'Bước hiện tại' }), h('th', { style: 'width:180px', text: 'Tiến độ' }), h('th', { text: 'Phụ trách' }), h('th', { class: 'so', text: 'Còn nợ' }))),
       h('tbody', null, a.map(d => h('tr', null,
-        h('td', null, aDi({ man: 'ct', ct: d.id, tab: 'tong-quan' }, { class: 'ten', text: d.tenKhach || '(chưa có tên)' }),
-          h('div', { class: 'ma mono', style: 'font-size:11px;color:var(--text-3)', text: d.id + (d.diaChi ? ' · ' + d.diaChi : '') })),
+        h('td', null, aDi({ man: 'ct', ct: d.id, tab: 'tong-quan' }, { class: 'ten', text: V3.tenKH(d) }),
+          h('div', { class: 'ma mono', style: 'font-size:11px;color:var(--text-3)', text: V3.anTen() ? d.diaChi || '' : d.id + (d.diaChi ? ' · ' + d.diaChi : '') })),
         h('td', null, (d.xongHet ? '' : 'B' + d.hienTai + ' · ') + d.tenBuoc, d.ngayBuoc ? h('span', { class: 'muted', text: ' · ' + V3.ngayNgan(d.ngayBuoc) }) : null,
           d.suCo ? [' ', h('span', { class: 'tag do', text: 'Sự cố' })] : d.quaHan ? [' ', h('span', { class: 'tag do', text: 'Quá ' + d.quaHan + ' ngày' })] : null),
         h('td', null, h('div', { class: 'dots to', 'aria-label': 'Đã xong ' + d.cham.filter(c => c === 'xong').length + '/' + d.n + ' bước' }, d.cham.map(c => h('i', { class: c })))),
@@ -94,7 +94,7 @@
         st.kieu = k; lsGhi('kieuXem', k); e.currentTarget.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e.currentTarget ? 'true' : 'false')); veThan();
       } }, t);
       E.dem = h('small', { text: '' });
-      const o = h('input', { type: 'search', placeholder: 'Lọc theo tên, địa chỉ, số điện thoại…', 'aria-label': 'Lọc công trình', value: st.q, autocomplete: 'off',
+      const o = h('input', { type: 'search', placeholder: V3.epAn ? 'Lọc theo mã, địa chỉ, số điện thoại…' : 'Lọc theo tên, địa chỉ, số điện thoại…', 'aria-label': 'Lọc công trình', value: st.q, autocomplete: 'off',
         oninput: e => { st.q = e.target.value; veThan(); } });
       E.chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Lọc nhanh' },
         h('label', { class: 'filter' }, ico('search'), o),

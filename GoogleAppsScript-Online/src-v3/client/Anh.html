@@ -81,6 +81,8 @@ dialog.an-lon .an-gc .gian { flex: 1; }
   const ngayGio = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('vi-VN') + ' ' + d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }); };
   const ngu = ms => new Promise(r => setTimeout(r, ms));
   const duoi = ten => { const m = /\.([a-z0-9]{1,5})$/i.exec(String(ten || '')); return m ? m[1] : ''; };
+  // Tên tệp để hiện: đang ẩn tên khách thì bỏ tên khách trong tên tệp (chứng từ lưu từ app có tên khách).
+  const tenHien = (ten, ctId) => (V3.anTen() ? DomAnTen.tep(ten, (V3.timCT(ctId) || {}).tenKhach) : ten);
   const tenBuoc = ma => { const b = V3.dsBuoc().find(x => x.ma === ma); return 'B' + Number(String(ma).slice(1)) + (b ? ' ' + b.ten : ''); };
   const cham = window.matchMedia ? window.matchMedia('(pointer: coarse)').matches : false;
   // replaceChildren của trình duyệt in null thành chữ "null": bỏ phần tử trống trước khi thay.
@@ -114,7 +116,7 @@ dialog.an-lon .an-gc .gian { flex: 1; }
   const choMayChu = new Map(); // công trình → Map(mã tệp → [{img, r}])
   let henXin = 0;
   function anhNho(ctId, r, rong) {
-    const img = h('img', { alt: r.ghiChu || r.ten, loading: 'lazy', decoding: 'async' });
+    const img = h('img', { alt: r.ghiChu || tenHien(r.ten, r.congTrinh), loading: 'lazy', decoding: 'async' });
     img.addEventListener('error', () => {
       if (img.dataset.mc) { img.replaceWith(bieuTuong(r)); return; }
       img.dataset.mc = '1';
@@ -284,7 +286,7 @@ dialog.an-lon .an-gc .gian { flex: 1; }
         dang.length ? null : h('button', { type: 'button', class: 'x', 'aria-label': 'Đóng', onclick: () => { ds.forEach(v => { if (!dangTai(v)) bo(v); }); } }, ico('x'))),
       h('div', { class: 'thanh' }, h('i', { style: 'width:' + Math.round(da / tong * 100) + '%' })),
       h('ul', null, ds.slice(-8).map(v => h('li', { class: v.tt === 'loi' ? 'loi' : null },
-        h('div', { style: 'min-width:0' }, h('div', { class: 'ten', title: v.ten, text: v.ten }), h('small', { text: v.ctId + ' · ' + trangThaiChu(v) })),
+        h('div', { style: 'min-width:0' }, h('div', { class: 'ten', title: tenHien(v.ten, v.ctId), text: tenHien(v.ten, v.ctId) }), h('small', { text: v.ctId + ' · ' + trangThaiChu(v) })),
         v.tt === 'loi' ? h('div', { class: 'nut' }, h('button', { type: 'button', class: 'btn nho', onclick: () => thuLai(v) }, 'Thử lại'), h('button', { type: 'button', class: 'btn nho', onclick: () => bo(v) }, 'Bỏ'))
           : v.tt === 'xong' ? ico('check') : null))));
     if (!dang.length && !loi.length) henAn = setTimeout(() => { ds.forEach(v => { if (v.tt === 'xong') v.tt = 'bo'; }); veNoi(); }, 5000);
@@ -332,16 +334,16 @@ dialog.an-lon .an-gc .gian { flex: 1; }
       tieu.textContent = T.TEN_NHOM[r.nhom] + (r.buoc ? ' · ' + tenBuoc(r.buoc) : '') + (ds.length > 1 ? ' · ' + (i + 1) + '/' + ds.length : '');
       let noiDung;
       if (l === 'anh' && !/heic|heif/.test(r.mime)) {
-        noiDung = h('img', { alt: r.ghiChu || r.ten });
-        noiDung.addEventListener('error', () => { if (XEM[r.id] && noiDung.src !== XEM[r.id]) noiDung.src = XEM[r.id]; else noiDung.replaceWith(h('iframe', { src: 'https://drive.google.com/file/d/' + encodeURIComponent(r.fileId) + '/preview', title: r.ten })); }, { once: false });
+        noiDung = h('img', { alt: r.ghiChu || tenHien(r.ten, r.congTrinh) });
+        noiDung.addEventListener('error', () => { if (XEM[r.id] && noiDung.src !== XEM[r.id]) noiDung.src = XEM[r.id]; else noiDung.replaceWith(h('iframe', { src: 'https://drive.google.com/file/d/' + encodeURIComponent(r.fileId) + '/preview', title: tenHien(r.ten, r.congTrinh) })); }, { once: false });
         noiDung.src = XEM[r.id] && /^blob:/.test(XEM[r.id]) ? XEM[r.id] : T.urlAnhNho(r.fileId, 1600);
-      } else noiDung = h('iframe', { src: 'https://drive.google.com/file/d/' + encodeURIComponent(r.fileId) + '/preview', title: r.ten, allow: 'autoplay; fullscreen' });
+      } else noiDung = h('iframe', { src: 'https://drive.google.com/file/d/' + encodeURIComponent(r.fileId) + '/preview', title: tenHien(r.ten, r.congTrinh), allow: 'autoplay; fullscreen' });
       thay(than, noiDung,
         ds.length > 1 ? h('button', { type: 'button', class: 'dieu trai', 'aria-label': 'Tệp trước', onclick: () => { i = (i - 1 + ds.length) % ds.length; ve(); } }, ico('left')) : null,
         ds.length > 1 ? h('button', { type: 'button', class: 'dieu phai', 'aria-label': 'Tệp sau', onclick: () => { i = (i + 1) % ds.length; ve(); } }, ico('right')) : null);
       thay(gc,
         h('div', { style: 'min-width:0' }, r.ghiChu ? h('div', { text: r.ghiChu, style: 'overflow-wrap:anywhere' }) : null,
-          h('small', { class: 'muted', text: nguoi(r.taoBoi) + ' · ' + ngayGio(r.taoLuc) + ' · ' + T.docCo(r.kichThuoc) + ' · ' + r.ten })),
+          h('small', { class: 'muted', text: nguoi(r.taoBoi) + ' · ' + ngayGio(r.taoLuc) + ' · ' + T.docCo(r.kichThuoc) + ' · ' + tenHien(r.ten, r.congTrinh) })),
         h('span', { class: 'gian' }),
         duocSua(r) ? h('button', { type: 'button', class: 'btn nho', onclick: () => { d.dong(); sua(ctId, r); } }, ico('edit'), 'Sửa') : null,
         h('a', { class: 'btn nho', href: T.urlXem(r.fileId), target: '_blank', rel: 'noopener' }, ico('link'), 'Mở trong Drive'));
@@ -377,7 +379,7 @@ dialog.an-lon .an-gc .gian { flex: 1; }
       h('label', { class: 'fld' }, h('span', { text: 'Nhóm' }), nhom),
       h('label', { class: 'fld' }, h('span', { text: 'Bước' }), buoc),
       h('label', { class: 'fld full' }, h('span', { text: 'Ghi chú' }), gc), h('div', { class: 'full' }, loi));
-    const d = V3.hop({ tieuDe: 'Sửa thông tin · ' + r.ten, than: form, chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Thôi'), nut) });
+    const d = V3.hop({ tieuDe: 'Sửa thông tin · ' + tenHien(r.ten, r.congTrinh), than: form, chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Thôi'), nut) });
   }
   async function xoa(ctId, r) {
     try {
@@ -393,7 +395,7 @@ dialog.an-lon .an-gc .gian { flex: 1; }
   function oTep(ctId, r, ds) {
     const l = T.loai(r.mime);
     return h('figure', { class: 'an-o' },
-      h('button', { type: 'button', class: 'nen', 'aria-label': 'Xem ' + (r.ghiChu || r.ten), onclick: () => xemLon(ctId, ds, r) },
+      h('button', { type: 'button', class: 'nen', 'aria-label': 'Xem ' + (r.ghiChu || tenHien(r.ten, r.congTrinh)), onclick: () => xemLon(ctId, ds, r) },
         hinh(ctId, r), l !== 'anh' ? h('span', { class: 'loai', text: l === 'video' ? 'video' : duoi(r.ten) || 'tệp' }) : null),
       h('figcaption', null,
         h('div', { class: 'chips', style: 'gap:6px' }, h('span', { class: 'tag' + (r.nhom === 'su_co' ? ' do' : r.nhom === 'nghiem_thu' ? ' xanh' : r.nhom === 'thi_cong' ? ' vang' : ''), text: T.TEN_NHOM[r.nhom] || r.nhom }),
@@ -401,14 +403,14 @@ dialog.an-lon .an-gc .gian { flex: 1; }
         r.ghiChu ? h('div', { class: 'gc', title: r.ghiChu, text: r.ghiChu }) : null,
         h('div', { class: 'ai', text: nguoi(r.taoBoi) + ' · ' + ngayGio(r.taoLuc) }),
         duocSua(r) ? h('div', { class: 'nut' }, h('button', { type: 'button', class: 'btn nho', onclick: () => sua(ctId, r) }, ico('edit'), 'Sửa'),
-          h('button', { type: 'button', class: 'btn nho nguy', 'aria-label': 'Xóa ' + r.ten, title: 'Xóa', onclick: () => xoa(ctId, r) }, ico('trash'))) : null));
+          h('button', { type: 'button', class: 'btn nho nguy', 'aria-label': 'Xóa ' + tenHien(r.ten, r.congTrinh), title: 'Xóa', onclick: () => xoa(ctId, r) }, ico('trash'))) : null));
   }
   function oDang(v) {
     const anh = XEM[v.id];
     return h('figure', { class: 'an-o dang' },
       h('div', { class: 'nen' }, anh ? h('img', { src: anh, alt: '' }) : ico(T.loai(v.mime) === 'video' ? 'video' : 'file'),
         v.tt === 'loi' ? null : h('div', { class: 'pt' }, h('i', { style: 'width:' + Math.max(4, Math.round((v.pt || 0) * 100)) + '%' }))),
-      h('figcaption', null, h('div', { class: 'gc', text: v.ten }),
+      h('figcaption', null, h('div', { class: 'gc', text: tenHien(v.ten, v.ctId) }),
         v.tt === 'loi' ? [h('div', { class: 'loi', text: v.loi }), h('div', { class: 'nut' }, h('button', { type: 'button', class: 'btn nho', onclick: () => thuLai(v) }, 'Thử lại'), h('button', { type: 'button', class: 'btn nho', onclick: () => bo(v) }, 'Bỏ'))]
           : h('div', { class: 'ai', text: trangThaiChu(v) })));
   }
@@ -486,7 +488,7 @@ dialog.an-lon .an-gc .gian { flex: 1; }
     thay(el,
       h('div', { class: 'hang', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0' }, el._td, ds.length ? h('span', { class: 'muted mono', style: 'font-size:12px;font-weight:500', text: ' · ' + ds.length }) : null), xemHet),
       !s.ds ? (s.tt === 'loi' ? h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Chưa tải được ảnh: ' + s.loi }) : h('div', { class: 'skel', style: 'height:64px' }))
-        : ds.length ? h('div', { class: 'an-dai' }, ds.slice(0, 8).map(r => h('button', { type: 'button', title: r.ghiChu || r.ten, 'aria-label': 'Xem ' + (r.ghiChu || r.ten), onclick: () => xemLon(el._ct, ds, r) }, hinh(el._ct, r, 200))))
+        : ds.length ? h('div', { class: 'an-dai' }, ds.slice(0, 8).map(r => h('button', { type: 'button', title: r.ghiChu || tenHien(r.ten, r.congTrinh), 'aria-label': 'Xem ' + (r.ghiChu || tenHien(r.ten, r.congTrinh)), onclick: () => xemLon(el._ct, ds, r) }, hinh(el._ct, r, 200))))
           : h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: el._gy || 'Chưa có ảnh.' }),
       ds.length > 8 ? h('small', { class: 'muted', text: 'và ' + (ds.length - 8) + ' tệp khác' }) : null,
       dang ? h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:13px', text: 'Đang tải lên ' + dang + ' tệp…' }) : null,

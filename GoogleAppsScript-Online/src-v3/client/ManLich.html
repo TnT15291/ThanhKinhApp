@@ -102,9 +102,9 @@
   }
 
   // ---------- Một việc ----------
-  function tenNgan(v) { return (v.tenKhach || v.congTrinh).split(',')[0]; }
+  function tenNgan(v) { return V3.tenKH(v).split(',')[0]; }
   function pill(v) {
-    return h('li', { class: 'lp n-' + v.nhom + (v.loai === 'xong' ? ' xong' : '') + (v.quaHan || v.khoa === 'su_co' ? ' tre' : ''), title: DomLich.TEN_NHOM[v.nhom] + ' · B' + v.so + ' ' + v.ten + ' · ' + (v.tenKhach || v.congTrinh) + (v.nguoiGoc ? ' · ' + v.nguoiGoc : '') },
+    return h('li', { class: 'lp n-' + v.nhom + (v.loai === 'xong' ? ' xong' : '') + (v.quaHan || v.khoa === 'su_co' ? ' tre' : ''), title: DomLich.TEN_NHOM[v.nhom] + ' · B' + v.so + ' ' + v.ten + ' · ' + V3.tenKH(v) + (v.nguoiGoc ? ' · ' + v.nguoiGoc : '') },
       v.loai === 'xong' ? ico('check') : null, h('span', { text: tenNgan(v) }));
   }
   function dong(v, hn) {
@@ -114,7 +114,7 @@
       : v.quaHan ? h('span', { class: 'tag do', text: 'Quá hạn' }) : v.loai === 'dang' ? h('span', { class: 'tag', text: v.trangThai }) : null;
     const act = v.loai !== 'xong' && V3.BUOC.coSua(b) ? h('div', { class: 'act' }, V3.BUOC.nut(v.congTrinh, v.ma, v.khoa, {})) : null;
     return h('article', { class: 'lich-viec n-' + v.nhom },
-      h('div', { class: 'r1' }, h('span', { class: 'lnhom', text: DomLich.TEN_NHOM[v.nhom] }), aDi({ man: 'ct', ct: v.congTrinh, tab: 'tong-quan' }, { class: 'ten', text: v.tenKhach || v.congTrinh }), h('span', { class: 'ma', text: v.congTrinh }), tt),
+      h('div', { class: 'r1' }, h('span', { class: 'lnhom', text: DomLich.TEN_NHOM[v.nhom] }), aDi({ man: 'ct', ct: v.congTrinh, tab: 'tong-quan' }, { class: 'ten', text: V3.tenKH(v) }), V3.maKem(v.congTrinh), tt),
       h('div', { class: 'tb', text: 'B' + v.so + ' · ' + v.ten }),
       h('div', { class: 'mb', text: [v.nguoiGoc || 'chưa giao người', v.ghiChu ? v.ghiChu.split('\n').pop() : ''].filter(Boolean).join(' · ') }),
       act);

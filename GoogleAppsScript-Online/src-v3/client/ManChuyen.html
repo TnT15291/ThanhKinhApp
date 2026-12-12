@@ -178,6 +178,9 @@ table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: 
   // ---------- Vẽ ----------
   function veChuyen(lai) {
     ve = lai;
+    // Màn này chọn khách theo tên file nên không làm việc được khi đang ẩn tên.
+    if (V3.anTen()) return [h('section', { class: 'card' }, h('h2', { text: 'Chuyển dữ liệu file khách cũ' }),
+      h('p', { class: 'muted', style: 'margin:0', text: 'Tên khách đang ẩn. Màn này liệt kê file theo tên khách: bấm lại nút Ẩn tên khách ở thanh trên để hiện tên rồi làm tiếp.' }))];
     const o = h('textarea', { class: 'cv-o', rows: 4, placeholder: 'https://docs.google.com/spreadsheets/d/… (Bảng Tổng Hợp V2: lấy mọi khách trong sheet Tổng Hợp Tháng)\nhttps://drive.google.com/drive/folders/… (thư mục chứa các file khách)\nhttps://docs.google.com/spreadsheets/d/… (từng file khách, mỗi dòng một link)', oninput: e => { st.links = e.target.value; } });
     o.value = st.links;
     const n = dem(), ban = !!st.dangChay || st.ds.some(f => f.dang);

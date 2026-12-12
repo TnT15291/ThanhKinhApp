@@ -155,7 +155,7 @@
     const nutIn = h('button', { type: 'button', class: 'btn pri', disabled: true }, ico('print'), 'In / Lưu PDF');
     const xuat = h('span', { class: 'xuat' });
     V3.hop({ tieuDe: LOAI[meta.loai] + ' v' + meta.phienBan + ' (đã chốt)', than: h('div', { class: 'hop-a4' },
-      h('p', { class: 'muted', style: 'margin:0 0 10px;font-size:13px', text: 'Chốt ' + ngayGio(meta.chotLuc) + ' bởi ' + (meta.chotBoi || '?') + '. Bản này in lại y như lúc chốt, không theo số đo hiện tại.' }), vung),
+      h('p', { class: 'muted', style: 'margin:0 0 10px;font-size:13px', text: 'Chốt ' + ngayGio(meta.chotLuc) + ' bởi ' + (meta.chotBoi || '?') + '. Bản này in lại y như lúc chốt, không theo số đo hiện tại.' }), nhacAn(), vung),
       chan: h('div', { class: 'foot' }, xuat, nutIn) });
     try {
       if (!b) { b = await V3.goi('docBanChot', { id: meta.id }); DEM[meta.id] = b; }
@@ -217,12 +217,15 @@
         b.tong !== null && b.tong !== undefined ? h('span', { class: 'mono gia', text: V3.tien(b.tong) }) : null))))
         : h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: ghiChu || 'Chưa chốt bản nào. Chốt để lưu bản cố định gửi khách và in lại về sau.' }));
   }
+  // Đang ẩn tên khách: bản xem trước ghi mã, bản in / gửi ra vẫn có tên.
+  const nhacAn = () => (V3.anTen() ? h('p', { class: 'bao', style: 'margin:0 0 10px' }, 'Tên khách chỉ ẩn trên màn hình. Bản in, PDF, Excel' + (V3.coQuyen('nhan_vien') ? ', tệp gửi Telegram' : '') + ' vẫn ghi tên khách.') : null);
   // lay (tùy chọn): () => { a, meta } cho nút PDF / Excel / Telegram (V3.XUAT) — bản nào được xuất lúc bấm.
   function xemTruoc(anh, meta, lay) {
     const xuat = !!lay && !!XUAT_LOAI[anh.loai];
     return h('section', { class: 'card' }, h('div', { class: 'hang', style: 'margin-bottom:10px;flex-wrap:wrap;gap:8px' }, h('h2', { style: 'margin:0', text: 'Xem trước bản in' }),
       h('span', { class: 'xuat' }, xuat ? V3.XUAT.nut(lay, { nho: true }) : null,
         h('button', { type: 'button', class: 'btn nho', onclick: () => inRa(anh, meta) }, ico('print'), xuat ? 'In' : 'In / Lưu PDF'))),
+      nhacAn(),
       h('div', { class: 'a4-cuon' }, ve(anh, meta)));
   }
   function khung(id, loai, noiDung) {
@@ -300,7 +303,8 @@
         coDieuChinh ? h('tr', null, td('Tổng thanh toán', { colspan: 8 }), td(tien(bg.tong), { class: 's' })) : null,
         h('tr', { class: 'chu' }, td('Bằng chữ: ' + bg.bangChu + '.', { colspan: 9 }))));
   }
-  function ve(a, meta) {
+  const ve = (a, meta) => veThat(V3.anIn(a), meta); // xem trên màn hình: đang ẩn tên thì ghi mã
+  function veThat(a, meta) { // để in / xuất tệp: giữ nguyên tên khách
     const trang = h('article', { class: 'a4' });
     if (a.loai === 'bao_gia' || a.loai === 'bang_ke') {
       trang.append(...dau(a, [['Ngày lắp đặt:', a.thongTin.ngayLap ? K.ngayVN(a.thongTin.ngayLap) : '', a.loai === 'bao_gia' ? h('span', null, 'Tổng tiền = ', h('b', { text: tien(a.bg.tong) })) : null]]), bangGia(a),
@@ -330,9 +334,10 @@
   // Bản in của tab khác (GĐ7: đơn vật tư, phiếu cắt sập) đăng ký vào đây, dùng chung đầu trang / chân trang / hộp in.
   const VE_THEM = {};
   // In bằng hộp in của trình duyệt (chọn "Lưu dưới dạng PDF" để có file). Chỉ in trang A4, ẩn phần còn lại.
-  function inRa(a, meta) {
+  async function inRa(a, meta) {
+    try { a = await V3.coTen(a, meta); } catch (e) { V3.bao('Chưa in được: ' + e.message, { loi: true }); return; }
     const vung = document.getElementById('vung-in') || document.body.appendChild(h('div', { id: 'vung-in' }));
-    vung.replaceChildren(ve(a, meta));
+    vung.replaceChildren(veThat(a, meta));
     const tieuDe = document.title;
     document.title = [a.tieuDe, a.thongTin.tenKhach, a.thongTin.id, meta && meta.phienBan ? 'v' + meta.phienBan : (a.phienBan ? 'v' + a.phienBan : 'nháp')].filter(Boolean).join(' – ');
     document.body.classList.add('dang-in');
@@ -342,6 +347,6 @@
   }
 
   V3.CTU = { st, tai, taiNeuCu, sanSang, dc, sua, guiHet, xem, banXuat, chot, chotMoi, moBan, o, veGiu, trangThai, dsBan, xemTruoc, khung, congTrinh, nghe: fn => NGHE.push(fn), tenO };
-  V3.IN = { ve, inRa, so, tien, td, dau, chan, congNo, them: (loai, fn) => { VE_THEM[loai] = fn; } };
+  V3.IN = { ve, veThat, inRa, so, tien, td, dau, chan, congNo, them: (loai, fn) => { VE_THEM[loai] = fn; } };
 })();
 </script>

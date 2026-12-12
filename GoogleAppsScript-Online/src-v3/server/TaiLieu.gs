@@ -43,7 +43,7 @@ function v3DocTaiLieu_(p, nd) {
   const ds = ss.getSheetByName('TaiLieu')
     ? dbDocBang_(ss, 'TaiLieu').filter(r => r.congTrinh === id).map(v3TlGui_).sort((a, b) => String(b.taoLuc).localeCompare(String(a.taoLuc)))
     : [];
-  return { ds, thuMuc: DomTaiLieu.idThuMuc(ct.thuMucHoSo), luc: dbBay_() };
+  return { ds, tenKhach: ct.tenKhach || '', thuMuc: DomTaiLieu.idThuMuc(ct.thuMucHoSo), luc: dbBay_() };
 }
 
 // Thư mục Drive của công trình. Có rồi thì mở; chưa có (hoặc đã bị xóa) thì tạo trong khóa và ghi mã vào CongTrinh.thuMucHoSo.

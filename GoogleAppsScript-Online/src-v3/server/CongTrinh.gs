@@ -42,10 +42,12 @@ function v3DsNguoiChon_(nguoiDung, dmTho) {
  * Dữ liệu cho màn Công trình: CongTrinh + Buoc + ThanhToan + DanhMuc + NguoiDung, đọc gộp và giữ trong bộ đệm theo phiên.
  * p.phien = phiên trình duyệt đang có: trùng thì chỉ trả { khongDoi: true } (không gửi lại cả khối).
  * Thợ (GĐ8): chỉ nhận công trình có bước mình phụ trách, không nhận phiếu thu (v3LocChoTho_).
+ * Vai trò bị ẩn tên khách: phiên có đuôi ":an", nên bật/tắt trong Cài đặt thì trình duyệt thay luôn bản đang giữ trên máy.
  */
 function v3KhoiDong_(p, nd) {
   const phien = dbPhien_(); // đọc phiên TRƯỚC dữ liệu: có lần ghi chen giữa thì phiên đã đổi, bản đệm này không bị dùng lại
-  if (p && p.phien && String(p.phien) === phien) return { phien, khongDoi: true };
+  const anTen = !!(nd && nd.anTen), phienGui = phien + (anTen ? ':an' : '');
+  if (p && p.phien && String(p.phien) === phienGui) return { phien: phienGui, khongDoi: true };
   const khoa = 'v3:ds:' + phien;
   let ds = dbDemLay_(khoa);
   if (!ds) {
@@ -63,7 +65,7 @@ function v3KhoiDong_(p, nd) {
     dbDemDat_(khoa, ds, 600);
   }
   if (nd && nd.vaiTro === 'tho') ds = v3LocChoTho_(ds, nd.tenTho);
-  return Object.assign({ phien, luc: new Date().toISOString() }, ds);
+  return Object.assign({ phien: phienGui, luc: new Date().toISOString(), anTenKhach: anTen }, ds);
 }
 
 // Thợ chỉ thấy công trình có ít nhất một bước mình phụ trách (YC-091). Không có tiền.
@@ -103,6 +105,21 @@ function v3ChiTiet_(p, nd) {
   };
 }
 
+/**
+ * Tên thật để ghi lên bản in / tệp xuất / tin Telegram (màn hình của vai trò bị ẩn không có tên, tệp gửi đi thì phải có).
+ * p = { congTrinh: [mã…], ban: mã bản chốt (không bắt buộc: lấy tên đúng như lúc chốt) }. Trả { ten: { mã: tên } }. Thợ: chỉ công trình được giao.
+ */
+function v3TenKhachIn_(p, nd) {
+  const ss = v3Ss_(), can = new Set([].concat(p.congTrinh || []).map(String)), ten = {};
+  let cua = null;
+  if (nd && nd.vaiTro === 'tho') cua = new Set(dbDocBang_(ss, 'Buoc').filter(b => DomTienDo.laNguoi(b.nguoi, nd.tenTho)).map(b => b.congTrinh));
+  dbDocBang_(ss, 'CongTrinh').forEach(c => { if (can.has(c.id) && c.trangThai !== 'da_xoa' && (!cua || cua.has(c.id))) ten[c.id] = c.tenKhach || ''; });
+  const b = p.ban ? dbTim_(ss, 'ChungTu', String(p.ban)) : null;
+  const tt = b && Number(b.phienBan) && b.anhChup && b.anhChup.thongTin;
+  if (tt && ten[b.congTrinh] !== undefined) ten[b.congTrinh] = tt.tenKhach || ten[b.congTrinh];
+  return { ten };
+}
+
 const V3_TRUONG_SUA_CT = ['tenKhach', 'sdt', 'diaChi', 'loaiKinh', 'loaiSap', 'mauSonNgoai', 'ngayDat', 'ngayLap', 'luuY', 'linkDrive'];
 function v3SachThongTin_(o) {
   const vao = {};
@@ -138,8 +155,15 @@ function v3TaoCongTrinh_(p, nd) {
 }
 
 // Sửa thông tin. p = { id, thayDoi: {…}, version, goc: {…} } → { banGhi, gop }.
-function v3SuaCongTrinh_(p) {
+function v3SuaCongTrinh_(p, nd) {
   const td = v3SachThongTin_(p.thayDoi || {});
+  if (nd && nd.anTen && td.tenKhach !== undefined) {
+    // Không thấy tên thì không sửa được tên (tránh ghi đè mù). Phiếu Sheets cũ còn ghi đúng tên đang có thì bỏ qua ô đó.
+    const cu = dbTim_(v3Ss_(), 'CongTrinh', String(p.id)), doi = cu && td.tenKhach !== cu.tenKhach;
+    if (doi) throw Error('Tên khách đang ẩn với vai trò ' + V3_TEN_VAI_TRO[nd.vaiTro] + ' nên không sửa được. Nhờ quản trị sửa.');
+    delete td.tenKhach;
+    if (cu && !Object.keys(td).length) return { banGhi: dbSach_(cu), gop: false, khongDoi: true };
+  }
   if (!Object.keys(td).length) throw Error('Không có gì để lưu.');
   const goc = {};
   Object.keys(td).forEach(k => { if (p.goc && p.goc[k] !== undefined) goc[k] = p.goc[k]; });

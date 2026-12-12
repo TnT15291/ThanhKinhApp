@@ -59,6 +59,8 @@ const V3 = (function () {
     send: '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
     download: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
     sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>',
+    eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeOff: '<path d="M4 4l16 16M9.9 5.2A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3 3.8M6.3 6.8A16 16 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 4.6-1.1M10 10a3 3 0 0 0 4 4"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/>',
     copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2"/>',
     // GĐ12 · ảnh & tệp
@@ -97,6 +99,52 @@ const V3 = (function () {
   }
   const homNay = () => K.isoTuNgay(new Date());
 
+  // ---------- Ẩn tên khách ----------
+  // epAn: quản trị ẩn với vai trò này (máy chủ đã bỏ tên khỏi dữ liệu). tuAn: người dùng tự bấm nút, nhớ trên máy này.
+  // MỌI chỗ hiện tên khách trên màn hình phải đi qua tenKH() / anIn(). Bản in, tệp xuất, Telegram giữ tên thật: đi qua coTen().
+  const KHOA_AN = 'v3:anten:' + (B.email || '');
+  let epAn = !!(toi && toi.anTen), tuAn = false;
+  try { tuAn = localStorage.getItem(KHOA_AN) === '1'; } catch (e) { tuAn = false; }
+  const anTen = () => epAn || tuAn;
+  // o: công trình {id, tenKhach} hoặc một việc / phiếu {congTrinh, tenKhach}. Đang ẩn (hoặc chưa có tên) thì hiện mã.
+  const tenKH = o => (!o ? '' : (!anTen() && o.tenKhach) || o.congTrinh || o.id || '(chưa có tên)');
+  // Mã nhỏ đứng cạnh tên: đang ẩn thì tên đã là mã, không hiện hai lần.
+  const maKem = (ma, lop) => (anTen() ? null : h('span', { class: lop || 'ma', text: ma }));
+  // Ảnh chụp chứng từ để XEM TRƯỚC trên màn hình: đang ẩn thì ghi mã thay tên. Không sửa ảnh chụp gốc.
+  const anIn = a => (a && a.thongTin && anTen() ? Object.assign({}, a, { thongTin: Object.assign({}, a.thongTin, { tenKhach: a.thongTin.id || '' }) }) : a);
+  // Tên thật theo mã công trình, hỏi máy chủ lúc xuất (vai trò bị ẩn không có sẵn tên). Không giữ lại trên máy.
+  const tenXuat = async (ds, ban) => (await goi('tenKhachIn', { congTrinh: ds, ban: ban || '' })).ten;
+  // Ảnh chụp chứng từ để IN / XUẤT / GỬI: luôn có tên thật. Không lấy được tên thì báo lỗi, không ra tệp thiếu tên.
+  async function coTen(a, meta) {
+    if (!a || !a.thongTin || a.thongTin.tenKhach) return a;
+    const id = a.thongTin.id, ten = (await tenXuat([id], meta && meta.id))[id];
+    if (ten === undefined) throw Error('Chưa lấy được tên khách của ' + id + ' để ghi lên tệp. Tải lại trang rồi thử lại.');
+    return Object.assign({}, a, { thongTin: Object.assign({}, a.thongTin, { tenKhach: ten }) });
+  }
+  const nutAn = [];
+  function veNutAn() {
+    nutAn.forEach(b => {
+      b.setAttribute('aria-pressed', String(anTen()));
+      if (epAn) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+      b.title = epAn ? 'Quản trị đã ẩn tên khách với vai trò ' + (toi ? toi.tenVaiTro : '') : anTen() ? 'Đang ẩn tên khách, hiện mã công trình. Bấm để hiện lại' : 'Ẩn tên khách ở mọi màn (chỉ trên máy này)';
+      b.replaceChildren(ico(epAn ? 'lock' : anTen() ? 'eyeOff' : 'eye'), ...(b.dataset.gon ? [] : ['Ẩn tên khách']));
+    });
+  }
+  // Vẽ lại màn đang mở. Màn có form đang gõ dở (Tạo mới, Cài đặt) tự khai doiAn để không mất chữ.
+  function doiAnTen() { const m = MAN[R.man]; veNutAn(); if (m && m.doiAn) m.doiAn(); else { const y = window.scrollY; veMan(); window.scrollTo(0, y); } }
+  function nutAnTen(lop, gon) {
+    for (let i = nutAn.length - 1; i >= 0; i--) if (!nutAn[i].isConnected) nutAn.splice(i, 1);
+    const b = h('button', { type: 'button', class: lop, 'aria-label': gon ? 'Ẩn tên khách' : null, 'data-gon': gon ? '1' : null, onclick: () => {
+      if (epAn) { bao('Quản trị đã ẩn tên khách với vai trò ' + toi.tenVaiTro + '.'); return; }
+      tuAn = !tuAn;
+      try { if (tuAn) localStorage.setItem(KHOA_AN, '1'); else localStorage.removeItem(KHOA_AN); } catch (e) { /* chỉ áp lần này */ }
+      doiAnTen();
+    } });
+    nutAn.push(b);
+    veNutAn();
+    return b;
+  }
+
   // ---------- Gọi máy chủ ----------
   const GOOGLE_LOI = /INTERNAL|DEADLINE|máy chủ|server error|NetworkError|network|Failed to fetch|timed? ?out/i;
   function goi1(action, payload) {
@@ -105,7 +153,7 @@ const V3 = (function () {
       .withFailureHandler(e => no(Object.assign(Error(String((e && e.message) || e)), { google: true })))
       .api(action, JSON.stringify(payload || {})));
   }
-  const CHI_DOC = new Set(['khoiDong', 'chiTiet', 'docSoDo', 'docChungTu', 'docBanChot', 'docThuChi', 'docVatTu', 'docHoSo', 'docPhienBan', 'docCaiDat', 'chuyenDoc', 'phieuDocLink', 'dsNhomTG', 'logoCongTy', 'docTaiLieu', 'anhNho']);
+  const CHI_DOC = new Set(['khoiDong', 'chiTiet', 'docSoDo', 'docChungTu', 'docBanChot', 'docThuChi', 'docVatTu', 'docHoSo', 'docPhienBan', 'docCaiDat', 'chuyenDoc', 'phieuDocLink', 'dsNhomTG', 'logoCongTy', 'docTaiLieu', 'anhNho', 'tenKhachIn']);
   async function goi(action, payload) {
     try { return await goi1(action, payload); }
     catch (e) {
@@ -138,7 +186,13 @@ const V3 = (function () {
     if (S.henTai) return S.henTai;
     S.dangTai = true; veSync();
     S.henTai = goi('khoiDong', { phien: S.du && S.du.phien })
-      .then(r => { if (!r.khongDoi) { S.du = r; ghiLS(); } S.loiTai = ''; S.luc = new Date(); tinhDong(); capNhatMan(); })
+      .then(r => {
+        let doiAn = false;
+        if (!r.khongDoi) { S.du = r; ghiLS(); doiAn = epAn !== !!r.anTenKhach; epAn = !!r.anTenKhach; }
+        S.loiTai = ''; S.luc = new Date(); tinhDong();
+        // Quản trị vừa bật / tắt ẩn tên với vai trò này: vẽ lại cả màn.
+        if (doiAn) { doiAnTen(); bao(epAn ? 'Quản trị vừa ẩn tên khách với vai trò của bạn.' : 'Quản trị vừa cho hiện lại tên khách. Tải lại trang nếu còn chỗ chưa hiện tên.', { giay: 8 }); } else capNhatMan();
+      })
       .catch(e => { S.loiTai = e.message; if (!S.du) capNhatMan(); })
       .finally(() => { S.dangTai = false; S.henTai = null; veSync(); });
     return S.henTai;
@@ -219,10 +273,12 @@ const V3 = (function () {
           h('div', { style: 'min-width:0' }, ten, h('small', { text: (toi ? toi.tenVaiTro : '') + ' · ' + (B.email || '') })))),
       h('main', { class: 'main' },
         h('div', { class: 'mtop' }, logo(), h('b', { text: 'Thành Kính' }), E.syncM = h('span', { class: 'sync' }),
+          nutAnTen('x an-ten', true),
           h('button', { type: 'button', class: 'x', 'aria-label': 'Tìm công trình', onclick: moTim }, ico('search'))),
         h('div', { class: 'topbar' },
           h('button', { type: 'button', class: 'search', onclick: moTim, 'aria-label': 'Tìm công trình (Ctrl K)' }, ico('search'), h('span', { text: 'Tìm công trình, khách, số điện thoại…' }), h('kbd', { text: 'Ctrl K' })),
           E.sync,
+          nutAnTen('chip an-ten'),
           window.GIAO_DIEN ? GIAO_DIEN.nut() : null,
           coQuyen('nhan_vien') ? aDi({ man: 'tao-moi' }, { class: 'btn pri lon' }, ico('plus'), 'Tạo mới') : null),
         E.noiDung),
@@ -275,6 +331,7 @@ const V3 = (function () {
       coQuyen('tho') && V3.VH ? h('button', { type: 'button', class: 'btn', onclick: () => { d.dong(); V3.VH.moGopY(); } }, ico('send'), 'Góp ý / báo lỗi') : null,
       h('a', { class: 'btn', href: (B.url || '') + '?trang=kiem-tra', target: '_blank' }, ico('test'), 'Trang Kiểm tra nền tảng'),
       h('button', { type: 'button', class: 'btn', onclick: () => { d.dong(); taiDuLieu(); } }, ico('refresh'), 'Tải lại dữ liệu'),
+      nutAnTen('chip an-ten'),
       window.GIAO_DIEN ? GIAO_DIEN.chon() : null,
       h('p', { class: 'muted', style: 'margin:4px 0 0;font-size:12px', text: B.phienBan || '' })) });
   }
@@ -324,7 +381,7 @@ const V3 = (function () {
   function moTim() {
     if (document.querySelector('dialog.tim')) return;
     let chon = 0, kq = [];
-    const o = h('input', { type: 'search', placeholder: 'Tên khách, địa chỉ, số điện thoại, mã TK-…', 'aria-label': 'Tìm công trình', autocomplete: 'off', autofocus: true });
+    const o = h('input', { type: 'search', placeholder: (epAn ? 'Địa' : 'Tên khách, địa') + ' chỉ, số điện thoại, mã TK-…', 'aria-label': 'Tìm công trình', autocomplete: 'off', autofocus: true });
     const ul = h('ul', { role: 'listbox', 'aria-label': 'Kết quả' });
     const dlg = h('dialog', { class: 'tim', 'aria-label': 'Tìm công trình' }, h('div', { class: 'o' }, ico('search'), o, h('kbd', { text: 'Esc' })), ul);
     const mo = d => { dlg.close(); di({ man: 'ct', ct: d.id, tab: 'tong-quan' }); };
@@ -334,7 +391,7 @@ const V3 = (function () {
       if (!o.value.trim()) { ul.replaceChildren(h('li', { class: 'goiy', text: S.dong.length ? 'Gõ để tìm trong ' + S.dong.length + ' công trình.' : 'Chưa có dữ liệu công trình.' })); return; }
       if (!kq.length) { ul.replaceChildren(h('li', { class: 'goiy', text: 'Không thấy công trình nào khớp "' + o.value + '".' })); return; }
       ul.replaceChildren(...kq.map((d, i) => h('li', null, aDi({ man: 'ct', ct: d.id, tab: 'tong-quan' }, { role: 'option', 'aria-selected': i === chon ? 'true' : 'false', onclick: e => { if (!(e.ctrlKey || e.metaKey)) dlg.close(); } },
-        h('span', { class: 'ma', text: d.id }), h('div', { style: 'min-width:0' }, h('div', { text: d.tenKhach }), h('div', { class: 'sub', text: [d.diaChi, 'B' + Math.min(d.hienTai, d.n) + ' · ' + d.tenBuoc].filter(Boolean).join(' · ') }))))));
+        h('span', { class: 'ma', text: d.id }), h('div', { style: 'min-width:0' }, h('div', { text: anTen() ? d.diaChi || d.id : d.tenKhach }), h('div', { class: 'sub', text: [anTen() ? '' : d.diaChi, 'B' + Math.min(d.hienTai, d.n) + ' · ' + d.tenBuoc].filter(Boolean).join(' · ') }))))));
     }
     o.addEventListener('input', () => { chon = 0; ve(); });
     o.addEventListener('keydown', e => {
@@ -377,6 +434,7 @@ const V3 = (function () {
   }
 
   return { B, K, S, MAN, TAB, h, ico, logo, tien, tienGon, ngayNgan, homNay, TEN_THU: THU, goi, taiDuLieu, apCongTrinh, apBuoc, apThanhToan, timDong, timCT, dsBuoc, danhMuc,
+    anTen, tenKH, maKem, anIn, coTen, tenXuat, get epAn() { return epAn; },
     di, aDi, link, hop, xacNhan, bao, moTim, coQuyen, toi, batDau, capNhatMan, get R() { return R; } };
 })();
 </script>

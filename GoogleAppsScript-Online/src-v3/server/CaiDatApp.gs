@@ -30,6 +30,7 @@ function v3DocCaiDat_() {
     danhMuc: v3DmDayDu_(dbDocBang_(ss, 'DanhMuc')),
     congTy: v3CongTy_(ss),
     truMacDinh: v3TruMacDinh_(ss),
+    anTen: DomAnTen.chuan(v3CauHinhDoc_(ss).anTenKhach),
     telegram: v3TgXem_(v3TgDoc_()),
     saoLuu: v3ThongTinSaoLuu_(ss),
     lich: { macDinh: DomLich.MAC_DINH }
@@ -143,6 +144,24 @@ function v3GopChiaSe_(ds) {
     : !ds.length ? 'Không có Gmail nên không chia sẻ file.'
     : 'Chưa có file nào để chia sẻ (chạy menu THÀNH KÍNH V3 → 1. Cài đặt).';
   return { ok: !loi.length, cau, ghi: ghi.slice(0, 1000) };
+}
+
+// ---------- Ẩn tên khách theo vai trò ----------
+/** p = { vaiTro: 'tho'|'nhan_vien'|'xem', an }. Trả { anTen: {tho, nhan_vien, xem} }. Người đang mở app nhận ở lần tải dữ liệu kế tiếp. */
+function v3LuuAnTen_(p) {
+  const vai = DomAnTen.VAI.find(v => v[0] === String(p.vaiTro || ''));
+  if (!vai) throw Error('Chỉ ẩn tên khách được với vai trò Thợ, Nhân viên, Xem.');
+  const ss = v3Ss_();
+  return dbGiaoDich_(() => {
+    const truoc = DomAnTen.chuan(v3CauHinhDoc_(ss).anTenKhach), moi = Object.assign({}, truoc, { [vai[0]]: p.an === true });
+    if (truoc[vai[0]] !== moi[vai[0]]) {
+      v3CauHinhGhi_(ss, 'anTenKhach', moi, 'Ẩn tên khách hàng theo vai trò');
+      dbNhatKyK_(ss, 'CauHinh', 'anTenKhach', 'sua', truoc, moi, (moi[vai[0]] ? 'ẩn' : 'hiện') + ' tên khách với ' + vai[1]);
+      dbDaGhi_('CauHinh');
+    }
+    try { CacheService.getScriptCache().remove('v3:anten'); } catch (e) { /* tự hết hạn sau 5 phút */ }
+    return { anTen: moi };
+  });
 }
 
 // ---------- Danh mục ----------

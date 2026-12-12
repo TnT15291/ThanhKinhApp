@@ -91,7 +91,7 @@
     const sdtSach = String(c.sdt || '').replace(/[^\d+]/g, '');
     const khach = h('section', { class: 'card' }, h('h2', { text: 'Khách hàng' }),
       h('dl', { class: 'tt' }, DomCongTrinh.TRUONG.filter(([k]) => k !== 'linkDrive').map(([k, t]) => [h('dt', { text: t }),
-        h('dd', { text: k === 'ngayLap' || k === 'ngayDat' ? (c[k] ? K.ngayVN(K.isoNgay(c[k])) : '—') : (c[k] || '—') })])),
+        h('dd', { text: k === 'tenKhach' && V3.anTen() ? DomAnTen.DA_AN : k === 'ngayLap' || k === 'ngayDat' ? (c[k] ? K.ngayVN(K.isoNgay(c[k])) : '—') : (c[k] || '—') })])),
       h('div', { class: 'quick' },
         sdtSach ? h('a', { class: 'btn nho', href: 'tel:' + sdtSach }, ico('phone'), 'Gọi') : null,
         c.diaChi ? h('a', { class: 'btn nho', target: '_blank', rel: 'noopener', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.diaChi) }, ico('map'), 'Chỉ đường') : null,
@@ -117,7 +117,7 @@
     E.dau.replaceChildren(
       h('div', { class: 'crumb' }, aDi({ man: 'cong-trinh' }, { text: 'Công trình' }), ' / ' + c.id, ct.dangTai ? h('span', { class: 'muted', text: ' · đang lấy bản mới nhất…' }) : null),
       h('header', { class: 'cthead' },
-        h('div', { style: 'min-width:0' }, h('h1', { class: 'tieude', text: c.tenKhach || '(chưa có tên)' }), h('div', { class: 'meta' }, nhanNguon(c), meta.map(m => h('span', { text: m })))),
+        h('div', { style: 'min-width:0' }, h('h1', { class: 'tieude', text: V3.tenKH(c) }), h('div', { class: 'meta' }, nhanNguon(c), meta.map(m => h('span', { text: m })))),
         h('div', { class: 'act' },
           h('button', { type: 'button', class: 'btn', onclick: chepLink }, ico('link'), 'Chép link'),
           sua ? h('button', { type: 'button', class: 'btn', onclick: () => moSua(du) }, ico('edit'), 'Sửa thông tin') : null,
@@ -161,7 +161,10 @@
     };
     const thongBao = h('div', { class: 'full' });
     const form = h('form', { class: 'form', novalidate: true, onsubmit: e => { e.preventDefault(); luu(); } },
-      thongBao, truong('tenKhach'), truong('sdt', 'tel'), truong('diaChi', 'text', true), truong('loaiKinh'), truong('loaiSap'), truong('mauSonNgoai'),
+      thongBao,
+      // Đang ẩn tên: không đưa tên ra ô sửa (muốn sửa tên thì hiện lại tên trước).
+      V3.anTen() ? h('p', { class: 'muted full', style: 'margin:0;font-size:13px', text: 'Tên khách đang ẩn' + (V3.epAn ? ' với vai trò của bạn; cần sửa tên thì nhờ quản trị.' : '. Muốn sửa tên, bấm lại nút Ẩn tên khách để hiện tên.') }) : truong('tenKhach'),
+      truong('sdt', 'tel'), truong('diaChi', 'text', true), truong('loaiKinh'), truong('loaiSap'), truong('mauSonNgoai'),
       truong('ngayDat', 'date'), truong('ngayLap', 'date'), truong('luuY', 'area', true), truong('linkDrive', 'url', true), dl);
     const nut = h('button', { type: 'submit', class: 'btn pri', form: 'f-sua' }, 'Lưu');
     form.id = 'f-sua';
@@ -229,7 +232,7 @@
     } catch (e) { V3.bao('Chưa khôi phục được: ' + e.message, { loi: true }); }
   }
   async function xoa(c) {
-    if (!(await V3.xacNhan('Xóa công trình?', 'Xóa ' + c.id + ' – ' + (c.tenKhach || '') + ' khỏi danh sách. Dữ liệu vẫn được giữ và khôi phục được.', 'Xóa', true))) return;
+    if (!(await V3.xacNhan('Xóa công trình?', 'Xóa ' + c.id + (V3.anTen() ? '' : ' – ' + (c.tenKhach || '')) + ' khỏi danh sách. Dữ liệu vẫn được giữ và khôi phục được.', 'Xóa', true))) return;
     try {
       const cu = c.trangThai || 'dang_lam';
       const r = await V3.goi('xoaCongTrinh', { id: c.id, version: (ct.du && ct.du.congTrinh.version) || c.version, trangThaiCu: cu });
@@ -245,7 +248,7 @@
   }
 
   V3.MAN.ct = {
-    tieuDe: r => { const c = V3.timCT(r.ct); return (c && c.tenKhach) || r.ct; },
+    tieuDe: r => { const c = V3.timCT(r.ct); return c ? V3.tenKH(c) : r.ct; },
     ve(el, r) {
       root = el;
       const moi = ct.id !== r.ct;

@@ -88,7 +88,7 @@ V3.THU = (function () {
   const dsB = () => V3.dsBuoc().filter(b => !b.an);
   function tenBuoc(ma) { const ds = dsB(), i = ds.findIndex(b => b.ma === ma); return i >= 0 ? 'B' + (i + 1) + ' · ' + ds[i].ten : ma; }
   const ngay = iso => (iso ? K.ngayVN(K.isoNgay(iso)) : '');
-  const tenCT = id => { const c = V3.timCT(id); return (c && c.tenKhach) || id; };
+  const tenCT = id => { const c = V3.timCT(id); return c ? V3.tenKH(c) : id; };
   function chuaXD(c) { return h('span', { class: 'muted', title: 'Chưa chốt báo giá nên chưa biết (YC-073), khác với 0 đ', text: 'Chưa xác định' }); }
 
   // ---------- Hộp ghi phiếu thu / khoản chi ----------
@@ -119,7 +119,7 @@ V3.THU = (function () {
     let oCT = null, noCT = h('p', { class: 'muted full', style: 'margin:0;font-size:13px' });
     if (!cu && !o.congTrinh) {
       const ds = (S.du ? S.du.congTrinh : []).filter(c => c.trangThai !== 'da_xoa').slice().sort((a, b) => String(a.tenKhach).localeCompare(String(b.tenKhach), 'vi'));
-      oCT = h('select', { name: 'congTrinh', autofocus: true }, h('option', { value: '', text: '— Chọn công trình —' }), ds.map(c => h('option', { value: c.id, text: c.tenKhach + ' · ' + c.id })));
+      oCT = h('select', { name: 'congTrinh', autofocus: true }, h('option', { value: '', text: '— Chọn công trình —' }), ds.map(c => h('option', { value: c.id, text: V3.anTen() ? c.id + (c.diaChi ? ' · ' + c.diaChi : '') : c.tenKhach + ' · ' + c.id })));
       oCT.addEventListener('change', () => { ctId = oCT.value; veNo(); });
     }
     function veNo() {
@@ -309,6 +309,14 @@ V3.THU = (function () {
     return { congTrinh: S.du ? S.du.congTrinh : [], thanhToan: TC.thanhToan || (S.du ? S.du.thanhToan : []), chiPhi: TC.chiPhi || [],
       buoc: S.du ? S.du.buoc : [], dsBuoc: V3.dsBuoc(), homNay: V3.homNay() };
   }
+  // Tệp CSV luôn có tên khách, kể cả khi màn hình đang ẩn (vai trò bị ẩn: hỏi máy chủ lúc tải). hang(tenCua) → các dòng.
+  async function taiCSVTen(tep, ds, hang) {
+    const ma = d => d.congTrinh || d.id, thieu = [...new Set(ds.filter(d => !d.tenKhach).map(ma))];
+    try {
+      const ten = thieu.length ? await V3.tenXuat(thieu) : {};
+      taiCSV(tep, hang(d => d.tenKhach || ten[ma(d)] || ''));
+    } catch (e) { V3.bao('Chưa tải được CSV: ' + e.message, { loi: true }); }
+  }
   function taiCSV(ten, hang) {
     const blob = new Blob(['﻿' + CN.csv(hang)], { type: 'text/csv;charset=utf-8' });
     const a = h('a', { href: URL.createObjectURL(blob), download: ten });
@@ -351,8 +359,8 @@ V3.THU = (function () {
     oTim.value = M.q;
     const coNo = h('section', { class: 'card' },
       h('div', { class: 'tc-thanh' }, h('h2', { text: 'Công nợ theo công trình' }),
-        h('button', { type: 'button', class: 'btn nho', onclick: () => taiCSV('cong-no-' + V3.homNay() + '.csv', [['Mã', 'Khách', 'Địa chỉ', 'Giá trị', 'Đã thu', 'Còn nợ', 'Tình trạng', 'Bước thu tiền', 'Quá hạn (ngày)', 'Thu gần nhất', 'Tổng chi', 'Lãi gộp']]
-          .concat(loc.map(d => [d.id, d.tenKhach, d.diaChi, d.giaTri === null ? 'Chưa xác định' : d.giaTri, d.daThu, d.conNo === null ? 'Chưa xác định' : d.conNo, TEN_TT[d.tinhTrang],
+        h('button', { type: 'button', class: 'btn nho', onclick: () => taiCSVTen('cong-no-' + V3.homNay() + '.csv', loc, tenCua => [['Mã', 'Khách', 'Địa chỉ', 'Giá trị', 'Đã thu', 'Còn nợ', 'Tình trạng', 'Bước thu tiền', 'Quá hạn (ngày)', 'Thu gần nhất', 'Tổng chi', 'Lãi gộp']]
+          .concat(loc.map(d => [d.id, tenCua(d), d.diaChi, d.giaTri === null ? 'Chưa xác định' : d.giaTri, d.daThu, d.conNo === null ? 'Chưa xác định' : d.conNo, TEN_TT[d.tinhTrang],
             d.buocThu ? 'B' + d.buocThu.so + ' ' + ngay(d.buocThu.ngay) : '', d.quaHan || '', ngay(d.thuCuoi), chuaDu ? '' : d.tongChi, d.loiNhuanGop === null ? 'Chưa xác định' : chuaDu ? '' : d.loiNhuanGop]))
           .concat([['Tổng (' + tg.soCongTrinh + ')', '', '', tg.giaTri, tg.daThu, tg.conNo, '', '', '', '', chuaDu ? '' : tg.tongChi, chuaDu ? '' : tg.loiNhuanGop]])) }, ico('down'), 'Tải CSV')),
       h('div', { class: 'hang', style: 'margin-bottom:10px' }, h('div', { class: 'chips', role: 'group', 'aria-label': 'Lọc công nợ' },
@@ -362,7 +370,7 @@ V3.THU = (function () {
         h('thead', null, h('tr', null, h('th', { text: 'Công trình' }), h('th', { class: 'so', text: 'Giá trị' }), h('th', { class: 'so', text: 'Đã thu' }), h('th', { class: 'so', text: 'Còn nợ' }),
           h('th', { class: 'an-dt', text: 'Bước thu tiền' }), h('th', { class: 'an-dt', text: 'Thu gần nhất' }), h('th', { class: 'so an-dt', text: 'Chi' }), h('th', { class: 'so', text: 'Lãi gộp' }))),
         h('tbody', null, loc.map(d => h('tr', null,
-          h('td', null, aDi({ man: 'ct', ct: d.id, tab: 'thu-chi' }, { class: 'ten', text: d.tenKhach || d.id }), h('div', { class: 'gc mono', text: d.id })),
+          h('td', null, aDi({ man: 'ct', ct: d.id, tab: 'thu-chi' }, { class: 'ten', text: V3.tenKH(d) }), V3.anTen() ? null : h('div', { class: 'gc mono', text: d.id })),
           h('td', { class: 'so' }, d.giaTri === null ? chuaXD() : V3.tien(d.giaTri)), h('td', { class: 'so', text: V3.tien(d.daThu) }),
           h('td', { class: 'so' }, d.conNo === null ? chuaXD() : d.traThua ? h('span', { class: 'tag xanh', text: 'thừa ' + V3.tien(d.traThua) }) : d.conNo > 0 ? h('b', { style: 'color:var(--amber)', text: V3.tien(d.conNo) }) : h('span', { class: 'tag xanh', text: 'đủ' })),
           h('td', { class: 'an-dt' }, d.buocThu ? ['B' + d.buocThu.so + ' · ' + ngay(d.buocThu.ngay), d.quaHan ? h('span', { class: 'tag do', style: 'margin-left:6px', text: 'quá ' + d.quaHan + ' ngày' }) : null] : '—'),
@@ -379,14 +387,14 @@ V3.THU = (function () {
     const soCard = h('section', { class: 'card' },
       h('div', { class: 'tc-thanh' }, h('h2', null, 'Sổ thu chi · ' + tenKy(k)),
         h('div', { class: 'chips' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Loại' }, [['tat_ca', 'Tất cả'], ['thu', 'Thu'], ['chi', 'Chi']].map(([m, t]) => h('button', { type: 'button', 'aria-pressed': M.loaiSo === m ? 'true' : 'false', onclick: () => { M.loaiSo = m; veMan(el); } }, t))),
-          h('button', { type: 'button', class: 'btn nho', onclick: () => taiCSV('so-thu-chi-' + (k.tu || 'dau') + '-' + (k.den || 'nay') + '.csv', [['Ngày', 'Loại', 'Mã CT', 'Khách', 'Số tiền', 'Bước / loại chi', 'Hình thức', 'Người thu / trả cho', 'Ghi chú']]
-            .concat(dongSo.map(d => [ngay(d.ngay), d.kieu === 'thu' ? 'Thu' : 'Chi', d.congTrinh, d.tenKhach, d.kieu === 'thu' ? d.soTien : -d.soTien, d.kieu === 'thu' ? (d.buoc ? tenBuoc(d.buoc) : '') : CN.TEN_LOAI_CHI[d.loai],
+          h('button', { type: 'button', class: 'btn nho', onclick: () => taiCSVTen('so-thu-chi-' + (k.tu || 'dau') + '-' + (k.den || 'nay') + '.csv', dongSo, tenCua => [['Ngày', 'Loại', 'Mã CT', 'Khách', 'Số tiền', 'Bước / loại chi', 'Hình thức', 'Người thu / trả cho', 'Ghi chú']]
+            .concat(dongSo.map(d => [ngay(d.ngay), d.kieu === 'thu' ? 'Thu' : 'Chi', d.congTrinh, tenCua(d), d.kieu === 'thu' ? d.soTien : -d.soTien, d.kieu === 'thu' ? (d.buoc ? tenBuoc(d.buoc) : '') : CN.TEN_LOAI_CHI[d.loai],
               CN.TEN_HINH_THUC[d.hinhThuc] || '', d.nguoi, d.ghiChu]))) }, ico('down'), 'Tải CSV'))),
       chuaDu && M.loaiSo !== 'thu' ? h('p', { class: 'tc-xem', style: 'margin:0 0 8px', text: TC.loi ? 'Chưa tải được chi phí: ' + TC.loi : 'Đang tải chi phí…' }) : null,
       dongSo.length ? h('div', { class: 'tc-cuon' }, h('table', { class: 'tc' },
         h('thead', null, h('tr', null, h('th', { text: 'Ngày' }), h('th', { text: 'Công trình' }), h('th', { text: 'Nội dung' }), h('th', { class: 'so', text: 'Thu' }), h('th', { class: 'so', text: 'Chi' }), h('th', { class: 'an-dt', text: 'Ghi chú' }))),
         h('tbody', null, dongSo.slice(0, 300).map(d => h('tr', null, h('td', { class: 'mono', text: ngay(d.ngay) }),
-          h('td', null, aDi({ man: 'ct', ct: d.congTrinh, tab: 'thu-chi' }, { class: 'ten', text: d.tenKhach || d.congTrinh })),
+          h('td', null, aDi({ man: 'ct', ct: d.congTrinh, tab: 'thu-chi' }, { class: 'ten', text: V3.tenKH(d) })),
           h('td', null, d.kieu === 'thu' ? ['Thu', d.buoc ? ' · ' + tenBuoc(d.buoc) : '', d.hinhThuc ? ' · ' + (CN.TEN_HINH_THUC[d.hinhThuc] || '') : ''] : [CN.TEN_LOAI_CHI[d.loai], d.nguoi ? ' · ' + d.nguoi : '', d.tuDong ? h('span', { class: 'tag xanh', style: 'margin-left:6px', text: 'tự động' }) : null]),
           h('td', { class: 'so', text: d.kieu === 'thu' ? V3.tien(d.soTien) : '' }), h('td', { class: 'so', text: d.kieu === 'chi' ? V3.tien(d.soTien) : '' }),
           h('td', { class: 'gc an-dt', text: d.ghiChu })))),
