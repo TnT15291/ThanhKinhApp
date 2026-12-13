@@ -131,14 +131,23 @@
       coSua() ? h('button', { type: 'button', class: 'x xoa', tabindex: '-1', 'aria-label': 'Xóa ' + nhan, onclick: () => xoaTam(tam.id) }, ico('x')) : h('span'));
   }
   // Ảnh / hình vẽ của tấm hình đặc biệt (13/12/2026): nút máy ảnh cạnh ghi chú nhà máy, số = số ảnh đã gắn.
+  // Sếp chốt: tấm đã nhập đủ rộng × cao thì không có nút (tránh nhập 2 lần); tấm đã có ảnh vẫn giữ nút để xem / gỡ.
   const nhanAnh = d => 'Tấm ' + d.stt + (d.kyHieu ? ' · ' + d.kyHieu : '') + (d.nmRong ? ' · nhà máy ' + d.nmRong + '×' + d.nmCao : '');
+  const coNutAnh = (d, n) => !!(d && V3.ANH) && (n > 0 || (V3.coQuyen('tho') && (d.rong === null || d.cao === null)));
   function nutAnh(tam, d) {
-    if (!d || !V3.ANH) return null;
-    const n = (layAnh()[tam.id] || []).length;
-    if (!n && !V3.coQuyen('tho')) return null;
-    const b = h('button', { type: 'button', class: 'x anh-tam', tabindex: '-1', 'data-anh-tam': tam.id, onclick: () => V3.ANH.hopTam(cur, tam.id, nhanAnh(d)) });
+    const n = d && V3.ANH ? (layAnh()[tam.id] || []).length : 0;
+    if (!coNutAnh(d, n)) return null;
+    const b = h('button', { type: 'button', class: 'x anh-tam', tabindex: '-1', 'data-anh-tam': tam.id, onclick: () => V3.ANH.hopTam(cur, tam.id, nhanAnh(dong1(tam.id) || d)) });
     datSoAnh(b, n, d);
     return b;
+  }
+  const dong1 = id => { const s = st(cur); return s.local ? DomSoDo.tinh(s.local, { truMacDinh: s.truMD }).dong.find(x => x.tamId === id) : null; };
+  // Gõ số xong: thêm / bỏ nút ảnh của dòng tại chỗ (không vẽ lại ô nhập).
+  function dongBoNutAnh(r, d) {
+    const o = r.querySelector('.gco'); if (!o || !V3.ANH) return;
+    const b = o.querySelector('[data-anh-tam]'), n = d ? (layAnh()[d.tamId] || []).length : 0;
+    if (!coNutAnh(d, n)) { if (b) b.remove(); return; }
+    if (b) datSoAnh(b, n, d); else { const m = nutAnh({ id: d.tamId }, d); if (m) o.append(m); }
   }
   function datSoAnh(b, n, d) {
     b.classList.toggle('co', n > 0);
@@ -152,10 +161,8 @@
   function capNhatAnh() {
     theoAnh = null;
     if (!root || !root.isConnected || !cur || !st(cur).local) return;
-    const theo = layAnh();
-    if (!V3.coQuyen('tho') && Object.keys(theo).some(id => !root.querySelector('[data-anh-tam="' + id + '"]'))) { ve(); return; } // người chỉ xem: nút chỉ có khi có ảnh
     const dong = new Map(DomSoDo.tinh(st(cur).local, { truMacDinh: st(cur).truMD }).dong.map(x => [x.tamId, x]));
-    root.querySelectorAll('[data-anh-tam]').forEach(b => { const d = dong.get(b.dataset.anhTam); if (d) datSoAnh(b, (theo[b.dataset.anhTam] || []).length, d); });
+    root.querySelectorAll('.tr[data-tam]').forEach(r => dongBoNutAnh(r, dong.get(r.dataset.tam)));
   }
   let ngheAnh = false;
 
@@ -264,6 +271,7 @@
       r.querySelector('.m2').textContent = d ? fmtM2(d.m2) : '';
       r.querySelector('.nm').textContent = d && d.nmRong ? d.nmRong + '×' + d.nmCao : '';
       r.classList.toggle('xem', !!(l && l.length)); r.classList.toggle('trong', !d);
+      dongBoNutAnh(r, d);
     });
     kq.tang.forEach(t => { const x = root.querySelector('[data-tong-tang="' + t.id + '"]'); if (x) x.textContent = t.soTam + ' tấm · ' + fmtM2(t.m2) + ' m²'; });
     veBen(kq); veTT();
