@@ -92,14 +92,40 @@ function phieuSoDo(info, dong, cot) {
     ok(t3.loaiKinh === '' && t3.mauSonNgoai === 'Không', 'chỉ có chữ cố định "Kính" = chưa điền; sơn ngoài Không', t3);
   });
 
-  await phan('Khung hèm: không trừ, vật tư loại hèm', async () => {
+  await phan('Khung hèm: rộng giữ nguyên, cao trừ 25, vật tư loại hèm', async () => {
     ok(P.docKieu('Khung hèm').kieuLap === 'khung_hem' && P.tenKieu({ kieuLap: 'khung_hem' }) === 'Khung hèm', 'đọc / ghi kiểu lắp');
     const kq = g('DomSoDo').tinh({ tang: [{ id: 't1', ten: 'T1', kieuLap: 'khung_hem', tam: [{ id: 'a', rong: 1000, cao: 2000, sl: 1 }] }], phuKien: [] }, { truMacDinh: { rong: 15, cao: 15 } });
-    ok(kq.dong[0].nmRong === 1000 && kq.dong[0].nmCao === 2000, 'kích thước nhà máy giữ nguyên', kq.dong[0]);
+    ok(kq.dong[0].nmRong === 1000 && kq.dong[0].nmCao === 1975, 'kích thước nhà máy: rộng giữ nguyên, cao trừ 25', kq.dong[0]);
     ok(g('DomSoDo').tieuDeTang({ ten: 'T1', kieuLap: 'khung_hem' }) === 'T1 · Khung hèm', 'tiêu đề tầng', g('DomSoDo').tieuDeTang({ ten: 'T1', kieuLap: 'khung_hem' }));
     ok(g('DomSoDo').giaTriO('kieuLap', 'khung_hem') === 'khung_hem', 'lưu được kiểu lắp');
     const lech = g('DomChungTu').kiemTraNhomTr({ tang: [{ id: 't', ten: 'Tr1', kieuLap: 'khung_hem', tam: [{ id: 'a', kyHieu: 'Tr1', rong: 1, cao: 1 }] }] });
     ok(!lech.trTru.length && !lech.khongTr.length, 'không cảnh báo nhóm Tr', lech);
+  });
+
+  await phan('13/12/2026 · Kiểu lắp từng hàng, hàng trống ngăn nhóm (phiếu "Thăng test" của khách)', async () => {
+    // Khách chọn kiểu lắp ở mọi hàng, chỉ ghi tên tầng ở hàng đầu, để trống một hàng giữa các cụm; Phủ bì / Khung hèm ở cuối.
+    const LK = 'Lọt khung', h = (tt, tang, r, c, kieu, ghi) => [tt, tang, r, c, '', '', '', '', '', kieu, ghi || ''], trong = ['', '', '', '', '', '', '', '', '', LK];
+    const p = P.doc({ sheets: { 'Số đo': phieuSoDo({ tenKhach: 'Hải Phát' }, [
+      h(2, '1', 1458, 1473, LK, 'Mài xiết'), h(3, '', 1458, 1455, LK), trong,
+      h(9, '2', 1458, 1468, LK), h(10, '', 1458, 1498, LK), trong,
+      h(33, '', 1458, 1127, LK), h(34, '', 1458, 1310, LK), trong,
+      h(42, '', 355, 2400, 'Phủ bì'), h(43, '', 355, 2400, 'Phủ bì'), h(47, '', 355, 2400, 'Khung hèm'),
+      h(48, 'T9', 1000, 1000, LK), h(49, '', 1000, 1000, 'Tùy chỉnh 10/20')]) } });
+    const gon = p.soDo.tang.map(t => t.ten + '/' + (t.kieu ? P.tenKieu(t.kieu) : '-') + ':' + t.tam.length).join(' | ');
+    ok(gon === '1/Lọt khung:2 | 2/Lọt khung:2 | 3/Lọt khung:2 | Phủ khung/Phủ khung (phủ bì):2 | Khung hèm/Khung hèm:1 | T9/Lọt khung:1 | T9/Tùy chỉnh 10/20:1', 'nhóm đúng kiểu lắp, cụm sau hàng trống là nhóm "3"', gon);
+    ok(p.canhBao.some(x => /Hàng 19: sau hàng trống.*"3"/.test(x)) && p.canhBao.some(x => /kiểu lắp đổi sang Khung hèm/.test(x)), 'cảnh báo nói rõ hàng nào tách nhóm', p.canhBao);
+    const kh = P.keHoach(p, { congTrinh: null, soDo: null, buoc: [], thanhToan: [], chiPhi: [], dieuChinh: null }, opts('nhan_vien'));
+    const sau = g('DomSoDo').apDung({ tang: [], phuKien: [], nghiemThu: {} }, kh.soDo.ops).soDo, kq = g('DomSoDo').tinh(sau, { truMacDinh: { rong: 15, cao: 15 } });
+    ok(sau.tang.map(t => t.kieuLap).join() === 'lot_khung,lot_khung,lot_khung,phu_bi,khung_hem,lot_khung,tuy_chinh', 'tầng tạo ra đúng kiểu lắp', sau.tang.map(t => t.kieuLap));
+    ok(kq.dong[0].nmRong === 1443 && kq.dong[6].nmRong === 355 && kq.dong[8].nmRong === 355 && kq.dong[10].nmRong === 990 && kq.dong[10].nmCao === 980, 'nhà máy: lọt khung trừ 15, phủ bì / khung hèm giữ nguyên, tùy chỉnh trừ 10/20', kq.dong.map(d => d.nmRong));
+    // Nhập lại đúng phiếu đó: các nhóm cùng tên "T9" ghép theo thứ tự, không đổi gì.
+    const sd2 = JSON.parse(JSON.stringify(sau));
+    const kh2 = P.keHoach(P.doc({ sheets: { 'Số đo': phieuSoDo({ ma: 'TK-26-031' }, [h(1, 'T9', 1000, 1000, LK), h(2, '', 1000, 1000, 'Tùy chỉnh 10/20')]) } }),
+      { congTrinh: { id: 'TK-26-031' }, soDo: { tang: sd2.tang.slice(5), phuKien: [], nghiemThu: {} }, buoc: [], thanhToan: [], chiPhi: [], dieuChinh: null }, opts('nhan_vien'));
+    ok(!kh2.soDo, 'nhập lại không đổi gì', kh2.soDo && kh2.soDo.ops);
+    // Phiếu cũ: kiểu lắp chỉ ở dòng đầu tầng, các dòng sau để trống → cả tầng theo dòng đầu (như trước).
+    const p3 = P.doc({ sheets: { 'Số đo': phieuSoDo({}, [h(1, 'Tr', 500, 2000, 'Phủ bì'), h(2, '', 500, 2000, ''), h(3, 'T1', 1000, 1000, '')]) } });
+    ok(p3.soDo.tang.map(t => t.ten + ':' + (t.kieu ? t.kieu.kieuLap : '-') + ':' + t.tam.length).join() === 'Tr:phu_bi:2,T1:-:1', 'phiếu ghi kiểu lắp ở dòng đầu tầng', p3.soDo.tang);
   });
 
   await phan('Phiếu theo mẫu Drive: tạo rồi đọc lại', async () => {
@@ -108,6 +134,7 @@ function phieuSoDo(info, dong, cot) {
     const trong = await docLai(null);
     ok(trong.ws.getCell('C7').value === 'Kính ' && trong.ws.getCell('C8').value === 'Màu sập: ' && trong.ws.getCell('B10').value === 'Bát to = ' && trong.ws.getCell('D10').value === 'Bát nhỏ = ', 'bố cục hàng 7, 8, 10 như mẫu Drive');
     ok(trong.ws.getCell('D7').dataValidation && /An Toàn/.test(trong.ws.getCell('D7').dataValidation.formulae[0]) && /Khung hèm/.test(trong.ws.getCell('J13').dataValidation.formulae[0]), 'có ô chọn loại kính, kiểu lắp Khung hèm');
+    ok(/T1,T2.*Tr1.*Trệt.*Phụ kiện/.test((trong.ws.getCell('B13').dataValidation || { formulae: [''] }).formulae[0]) && !trong.ws.getCell('B13').dataValidation.showErrorMessage && trong.ws.getCell('J12').value === 'Kiểu lắp', 'cột Tầng / nhóm có ô chọn (gõ tên khác vẫn được); tiêu đề Kiểu lắp', trong.ws.getCell('B13').dataValidation);
     ok(P.TRUONG_TT.every(k => !trong.p.thongTin[k]), 'phiếu trống đọc lại: không có thông tin nào', trong.p.thongTin);
     const ct = { id: 'TK-26-099', tenKhach: 'Đồng Hải Phát', diaChi: 'Văn Hương – Đồ Sơn', loaiKinh: 'Kính An Toàn 8.38 mm Hải Long FTD', loaiSap: 'Sập 25mm, Màu sập: Màu ghi', mauSonNgoai: 'Khung màu vàng, sơn màu 1292', luuY: 'Bát to = 12, Bát nhỏ = 4, Giao trước 8h' };
     const lai = await docLai(ct);
@@ -156,7 +183,7 @@ function phieuSoDo(info, dong, cot) {
     // Thêm 1 tấm mới vào sau phụ kiện? Không: thêm vào tầng mới "T9" ở hàng trống đầu tiên sau phụ kiện
     let rTrong = 13; while (ws.getCell(rTrong, 3).value !== '' && ws.getCell(rTrong, 3).value !== null && ws.getCell(rTrong, 3).value !== undefined) rTrong++;
     ws.getCell(rTrong, 2).value = 'T9'; ws.getCell(rTrong, 3).value = 900; ws.getCell(rTrong, 4).value = 1800; ws.getCell(rTrong, 6).value = 2;
-    ws.getCell(rTrong, cot('Kiểu lắp (dòng đầu tầng)')).value = 'Tùy chỉnh 10/12';
+    ws.getCell(rTrong, cot('Kiểu lắp')).value = 'Tùy chỉnh 10/12';
     // Tiến độ: bước 6 → Đã xong, ngày 08/12/2026; bước 7 người Hải
     td.getCell('E11').value = 'Đã xong'; td.getCell('C11').value = '08/12/2026'; td.getCell('D12').value = 'Hải';
     // Thu chi: thêm 1 phiếu thu chuyển khoản gắn B6, sửa số tiền khoản chi

@@ -113,7 +113,7 @@ const DomPhieu = (function () {
   const COT_SD = [
     ['tt', 'TT', '', 5], ['tang', 'Tầng / nhóm', '', 14], ['rong', 'Rộng', 'Kích thước (mm)', 9], ['cao', 'Cao', 'Kích thước (mm)', 9],
     ['m2Tam', 'm²/tấm', '', 9], ['sl', 'SL', '', 6], ['m2', '∑ m²', '', 10], ['donGia', 'Đơn giá (vnđ)', '', 13, 'nhan_vien'],
-    ['kyHieu', 'Ký hiệu tấm', '', 11], ['kieuLap', 'Kiểu lắp (dòng đầu tầng)', '', 15], ['ghiChuNM', 'Ghi chú nhà máy', '', 24],
+    ['kyHieu', 'Ký hiệu tấm', '', 11], ['kieuLap', 'Kiểu lắp', '', 15], ['ghiChuNM', 'Ghi chú nhà máy', '', 24],
     ['ttRong', 'Rộng TT', 'Nghiệm thu thực tế', 9], ['ttCao', 'Cao TT', 'Nghiệm thu thực tế', 9], ['ttSl', 'SL TT', 'Nghiệm thu thực tế', 7]
   ];
   const NHAN_SD = [
@@ -150,15 +150,12 @@ const DomPhieu = (function () {
   }
   // "Lọt khung" / "Phủ khung" / "Phủ bì" / "Không trừ" / "Tùy chỉnh 10/20" / "Trừ 10/20" → { kieuLap, truRong, truCao } ; không hiểu → { loi }
   function docKieu(v) {
-    const f = fold(v);
-    if (!f) return null;
-    if (/khung ?hem/.test(f)) return { kieuLap: 'khung_hem' };
-    if (/phu ?(bi|khung)|khong tru/.test(f)) return { kieuLap: 'phu_bi' };
-    const m = /(\d+(?:[.,]\d+)?)\s*[\/x×*\-]\s*(\d+(?:[.,]\d+)?)/.exec(f);
-    if (m) return { kieuLap: 'tuy_chinh', truRong: soO(m[1]), truCao: soO(m[2]) };
-    if (/^lot/.test(f)) return { kieuLap: 'lot_khung' };
-    return { loi: 'Kiểu lắp "' + chu(v) + '" không hiểu (gõ Lọt khung, Phủ khung hoặc Tùy chỉnh 10/20): giữ kiểu lắp cũ.' };
+    if (!fold(v)) return null;
+    return DomSoDo.docKieu(v) || { loi: 'Kiểu lắp "' + chu(v) + '" không hiểu (chọn Lọt khung, Phủ khung, Khung hèm hoặc gõ Tùy chỉnh 10/20): giữ kiểu lắp cũ.' };
   }
+  // Kiểu lắp của nhóm đang đọc: ghi ở phiếu, không thì theo tên (như khi tạo tầng mới ở soSanhSoDo).
+  const kieuNhom = t => t.kieu || { kieuLap: DomSoDo.kieuTheoTen(t.ten) };
+  const tenLaKieu = ten => /^(phu ?(khung|bi)|khung ?hem|lot ?khung)( \d+)?$/.test(fold(ten));
   // Mã bước trong phiếu: "B3", "3", "b03" → { so, ma }
   function docBuoc(v) {
     if (typeof v === 'number') return { so: v, ma: '' };
@@ -175,19 +172,36 @@ const DomPhieu = (function () {
     const td = timTieuDe(m, NHAN_SD, ['rong', 'cao'], 20);
     if (!td) { cb.push('Sheet "' + SHEET.soDo + '": không thấy hàng tiêu đề có cột Rộng, Cao: bỏ qua số đo.'); return null; }
     const c = td.cot, out = { tang: [], phuKien: [], coNT: false, coGia: false, coSoDo: false, thieuGia: 0 };
-    let tg = null;
+    let tg = null, ngat = false; // ngat: vừa qua hàng trống sau một cụm số đo
+    const nhomMoi = (ten, kieu, r) => { tg = { ten: ten.slice(0, 60), kieu, tam: [], dong: r }; out.tang.push(tg); return tg; };
     for (let r = td.hang + 1; r <= Math.min(m.length, TOI_DA.hang); r++) {
       const a = fold(o(m, r, c.tt || 1));
       if (/^tong/.test(a)) break;
       const ten = chu(o(m, r, c.tang)), vR = o(m, r, c.rong), vC = o(m, r, c.cao), vSL = o(m, r, c.sl), kieu = o(m, r, c.kieuLap);
       const gia = c.donGia ? o(m, r, c.donGia) : '';
       const coSo = x => chu(x) !== '' && soO(x) !== null;
+      const laTam = (chu(vR) !== '' || chu(vC) !== '') && !(chu(vR) !== '' && soO(vR) === null && !coSo(vC));
       if (ten && /^phu kien/.test(fold(ten))) tg = null; // nhóm "Phụ kiện": chỉ là nhãn
-      else if (ten) { tg = { ten: ten.slice(0, 60), kieu: null, tam: [], dong: r }; out.tang.push(tg); }
-      if (chu(kieu) && tg && !tg.kieu) {
-        const k = docKieu(kieu);
-        if (k && k.loi) cb.push('Hàng ' + r + ': ' + k.loi); else tg.kieu = k;
+      else if (ten) nhomMoi(ten, null, r);
+      if (ten) ngat = false;
+      // Kiểu lắp đọc theo TỪNG hàng: đổi kiểu lắp giữa một tầng → nhóm mới cùng tên (dòng in "T4 · Phủ khung").
+      // Hàng trống ngăn hai cụm số đo, cụm sau không ghi tên tầng → nhóm mới (tên tiếp theo). Phiếu cũ ghi kiểu lắp ở dòng đầu tầng vẫn đọc như trước.
+      let k = chu(kieu) && tg ? docKieu(kieu) : null;
+      if (k && k.loi) { if (laTam || ten) cb.push('Hàng ' + r + ': ' + k.loi); k = null; }
+      if (laTam && tg && !ten) {
+        if (ngat && tg.tam.length) {
+          const moi = DomSoDo.tenTangMoi({ tang: out.tang }, k ? k.kieuLap : 'lot_khung');
+          nhomMoi(moi, null, r);
+          cb.push('Hàng ' + r + ': sau hàng trống, cột "Tầng / nhóm" chưa ghi tên → tách thành nhóm mới "' + moi + '". Muốn gộp với nhóm trên thì xóa hàng trống.');
+        } else if (k && tg.tam.length && DomSoDo.khoaKieu(k) !== DomSoDo.khoaKieu(kieuNhom(tg))) {
+          const moi = tenLaKieu(tg.ten) ? DomSoDo.tenTangMoi({ tang: out.tang }, k.kieuLap) : tg.ten;
+          nhomMoi(moi, k, r);
+          cb.push('Hàng ' + r + ': kiểu lắp đổi sang ' + tenKieu(k) + ' → tách thành nhóm "' + moi + ' · ' + tenKieu(k) + '".');
+        }
       }
+      if (laTam || ten) ngat = false;
+      else if (tg && tg.tam.length && chu(vR) === '' && chu(vC) === '') ngat = true; // hàng trống (có thể còn chữ kiểu lắp điền sẵn): không lấy kiểu lắp của hàng này
+      if (k && tg && !tg.kieu && (laTam || ten || !tg.tam.length)) tg.kieu = k;
       // Phụ kiện: cột Rộng là chữ (như File Mẫu V2.4), cột Cao không phải số. Đơn vị gõ ở cột Cao.
       if (chu(vR) !== '' && soO(vR) === null && !coSo(vC)) {
         const pk = { ten: chu(vR).slice(0, 200), donVi: chu(vC).slice(0, 20), sl: soO(vSL), donGia: chu(gia) ? tien(gia) : null, dong: r };
@@ -301,7 +315,7 @@ const DomPhieu = (function () {
     f.tang.forEach(ft => {
       const ct = cu.tang.find(t => !dung.has(t.id) && fold(t.ten) === fold(ft.ten));
       if (!ct) {
-        const kl = ft.kieu || { kieuLap: /phu ?(bi|khung)/.test(fold(ft.ten)) ? 'phu_bi' : 'lot_khung' };
+        const kl = ft.kieu || { kieuLap: DomSoDo.kieuTheoTen(ft.ten) }; // Tr1, Phủ khung → không trừ
         const tg = Object.assign({ id: idMoi(), ten: ft.ten }, kl, { tam: ft.tam.map(tamMoi) });
         ops.push({ loai: 'themTang', sau: '', tang: tg });
         thuTu.push(tg.id); dem.tangMoi++; dem.them += ft.tam.length;
@@ -597,7 +611,9 @@ const DomPhieu = (function () {
     loaiKinh: ['Cường Lực', 'An Toàn'], doDay: ['8.38 mm', '10.38 mm', '10.0 mm', '6.38 mm', '8.00mm'], hang: ['Hải Long', 'Việt Nhật', 'Thành Đồng'],
     mauKinh: ['Màu Trắng trong', 'Màu ghi', 'Màu Trà', 'TFD', 'HL102'], sap: ['Sập 25mm', 'Sập 38mm', 'Khung hèm'],
     mauSap: ['Màu ghi', 'Màu Trắng', 'Màu Cà Phê', 'Màu đen', 'Khung hèm'], son: ['CÓ', 'Không'],
-    kieuLap: ['Lọt khung', 'Phủ khung (phủ bì)', 'Khung hèm', 'Tùy chỉnh 10/10']
+    kieuLap: ['Lọt khung', 'Phủ khung (phủ bì)', 'Khung hèm', 'Tùy chỉnh 10/10'],
+    // Cột "Tầng / nhóm" (góp ý 13/12/2026: thợ bấm chọn). T… lọt khung, Tr… phủ khung như ký hiệu file cũ; chỗ lắp; nhãn Phụ kiện.
+    tang: ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'Tr1', 'Tr2', 'Tr3', 'Tr4', 'Phủ khung', 'Khung hèm', 'Hầm', 'Trệt', 'Lửng', 'Tum', 'Phụ kiện']
   };
   // Chia chữ đã lưu trên app ra các ô của phiếu điền sẵn; đọc lại (docNhan) ghép ra đúng chữ cũ. Không chia được thì để cả chữ ở ô đầu.
   function tachKinh(s) {
@@ -667,8 +683,9 @@ const DomPhieu = (function () {
       ['• Ô "Mã công trình:" (sheet Số đo) cho biết nhập vào công trình nào.' + (nv ? ' Để trống thì app TẠO công trình mới từ phiếu.' : ' Thợ phải ghi mã (vd TK-26-031): mở công trình trên app để xem mã.'), {}],
       ['• Ngày gõ dạng 07/12/2026. Tiền gõ 2000000, 2.000.000 hoặc 2tr.', {}],
       ['', {}], ['Sheet "Số đo" (giống Bảng Số Liệu Gốc của File Mẫu)', { bold: true }],
-      ['• Mỗi hàng một tấm: Rộng, Cao (mm), SL. Ghi tên tầng (Trệt, Tầng 1, Tum, T1, Phủ khung…) ở cột "Tầng / nhóm" tại hàng đầu của tầng; các hàng dưới thuộc tầng đó.', {}],
-      ['• Kiểu lắp ghi ở hàng đầu của tầng: Lọt khung (trừ ' + ((du.truMacDinh && du.truMacDinh.rong) || 15) + '/' + ((du.truMacDinh && du.truMacDinh.cao) || 15) + ' mm), Phủ khung (phủ bì, không trừ), Khung hèm (không trừ) hoặc "Tùy chỉnh 10/20" (trừ rộng/cao).', {}],
+      ['• Mỗi hàng một tấm: Rộng, Cao (mm), SL. Chọn tên nhóm (T1, T2…, Tr1…, Trệt, Tum…) ở cột "Tầng / nhóm" tại hàng đầu của nhóm; các hàng dưới thuộc nhóm đó. Tên nhóm in ở cột Ký hiệu của báo giá, đơn đặt kính.', {}],
+      ['• Để trống một hàng giữa hai cụm số = hai nhóm khác nhau. Cụm sau không ghi tên thì app tự đặt tên tiếp theo.', {}],
+      ['• Kiểu lắp chọn ở từng hàng: Lọt khung (trừ ' + ((du.truMacDinh && du.truMacDinh.rong) || 15) + '/' + ((du.truMacDinh && du.truMacDinh.cao) || 15) + ' mm), Phủ khung (phủ bì, không trừ), Khung hèm (rộng giữ nguyên, cao trừ 25 mm) hoặc "Tùy chỉnh 10/20" (trừ rộng/cao). Trong một nhóm mà đổi kiểu lắp thì app tách thành nhóm riêng cùng tên. Hàng không chọn thì theo hàng trên.', {}],
       ['• Phụ kiện: gõ tên vào cột Rộng (vd "V inox cây 3m"), đơn vị vào cột Cao (cây, bộ…), số lượng vào SL.', {}],
       ['• Thông tin khách: loại kính chọn từng ô (Cường Lực / An Toàn, độ dày, hãng, màu), loại sập + màu sập, sơn ngoài (CÓ + màu), Lưu ý có ô Bát to, Bát nhỏ và ô ghi thêm. Ô chọn chỉ là gợi ý, gõ chữ khác vẫn được. App ghép các ô trên cùng hàng lại.', {}],
       ['• Có số đo trong phiếu thì bảng này là TOÀN BỘ số đo của công trình: tấm có trên app mà không có trong phiếu sẽ bị xóa. Muốn sửa số đo đã có, tải "phiếu điền sẵn" của công trình rồi sửa trên đó.', {}],
@@ -759,6 +776,7 @@ const DomPhieu = (function () {
         if (['rong', 'cao', 'ttRong', 'ttCao'].indexOf(c[0]) >= 0) o2.numFmt = '0';
         if (c[0] === 'donGia') o2.numFmt = '#,##0';
         if (c[0] === 'kieuLap') dsChon(ws, o2, DS_PHIEU.kieuLap);
+        if (c[0] === 'tang') dsChon(ws, o2, DS_PHIEU.tang);
       });
     }
     const rT = cuoi + 1;

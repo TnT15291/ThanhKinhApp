@@ -25,8 +25,28 @@ const DomSoDo = (function () {
   };
 
   const TEN_KIEU = { lot_khung: 'Lọt khung', phu_bi: 'Phủ khung (phủ bì)', khung_hem: 'Khung hèm', tuy_chinh: 'Tùy chỉnh' };
-  // Kiểu lắp không trừ kích thước nhà máy (trừ khi tầng / tấm ghi mức trừ riêng). Khung hèm: không trừ (chốt 13/12/2026).
-  const KHONG_TRU = { phu_bi: true, khung_hem: true };
+  // Mức trừ cố định theo kiểu lắp (khi tầng / tấm không ghi mức trừ riêng). Phủ khung: không trừ.
+  // Khung hèm: rộng giữ nguyên, cao trừ 25 mm (góp ý khách 13/12/2026, thay cho "không trừ").
+  const TRU_THEO_KIEU = { phu_bi: { rong: 0, cao: 0 }, khung_hem: { rong: 0, cao: 25 } };
+  /**
+   * Chữ kiểu lắp → { kieuLap, truRong, truCao }: "Lọt khung", "Phủ khung (phủ bì)", "Phủ bì", "Không trừ", "Khung hèm", "Tùy chỉnh 10/20", "Trừ 10/20".
+   * Không hiểu → null. chat = true: cả ô phải bắt đầu bằng chữ kiểu lắp (dò trong hàng dán không có tiêu đề, để "Mài xiết" không bị đọc nhầm).
+   */
+  function docKieu(v, chat) {
+    const f = C().fold(v);
+    if (!f) return null;
+    if (chat && !/^(lot ?khung|phu ?(bi|khung)|khung ?hem|khong tru|tuy chinh|tru \d)/.test(f)) return null;
+    if (/khung ?hem/.test(f)) return { kieuLap: 'khung_hem' };
+    if (/phu ?(bi|khung)|khong tru/.test(f)) return { kieuLap: 'phu_bi' };
+    const m = /(\d+(?:[.,]\d+)?)\s*[\/x×*\-]\s*(\d+(?:[.,]\d+)?)/.exec(f);
+    if (m) return { kieuLap: 'tuy_chinh', truRong: C().so(m[1]), truCao: C().so(m[2]) };
+    if (/^lot/.test(f)) return { kieuLap: 'lot_khung' };
+    return null;
+  }
+  // Kiểu lắp đoán theo tên nhóm khi không ghi: "Tr1", "PB", "Phủ khung" → phủ khung; "Khung hèm" → khung hèm; còn lại lọt khung.
+  const kieuTheoTen = ten => (/khung ?hem/.test(C().fold(ten)) ? 'khung_hem' : laPhu(ten) ? 'phu_bi' : 'lot_khung');
+  // Khóa so sánh hai kiểu lắp (Tùy chỉnh khác mức trừ là khác kiểu).
+  const khoaKieu = k => (!k ? '' : k.kieuLap === 'tuy_chinh' ? 'tuy_chinh:' + k.truRong + '/' + k.truCao : k.kieuLap || 'lot_khung');
   // Vị trí tầng có sẵn trong ô gợi ý; quản trị thêm chỗ khác ở Cài đặt → Danh mục → Vị trí tầng (loại "vi_tri_tang").
   const VI_TRI = ['Hầm', 'Trệt', 'Lửng', 'Tầng 1', 'Tầng 2', 'Tầng 3', 'Tầng 4', 'Tầng 5', 'Tum'];
   function dsViTri(them) {
@@ -53,13 +73,14 @@ const DomSoDo = (function () {
       phuKien: Array.isArray(o.phuKien) ? o.phuKien : [], nghiemThu: o.nghiemThu && typeof o.nghiemThu === 'object' ? o.nghiemThu : {} };
   }
 
-  // Mức trừ của một tấm: tấm (nếu ghi) → tầng → mặc định. Tầng Phủ bì, Khung hèm luôn 0 nếu tầng không ghi.
+  // Mức trừ của một tấm: tấm (nếu ghi) → tầng → theo kiểu lắp (TRU_THEO_KIEU) → mặc định Lọt khung.
   function muTru(tam, tang, md) {
     const so = C().so, m = md || TRU_MAC_DINH;
     const tuTang = k => {
       const v = so(tang[k]);
       if (v !== null) return v;
-      return KHONG_TRU[tang.kieuLap] ? 0 : so(m[k === 'truRong' ? 'rong' : 'cao']) || 0;
+      const ck = k === 'truRong' ? 'rong' : 'cao', co = TRU_THEO_KIEU[tang.kieuLap];
+      return co ? co[ck] : so(m[ck]) || 0;
     };
     const r = so(tam.truRong), c = so(tam.truCao);
     return { rong: r !== null ? r : tuTang('truRong'), cao: c !== null ? c : tuTang('truCao') };
@@ -146,8 +167,8 @@ const DomSoDo = (function () {
   function tachDauTang(chuVao, them) {
     const chu = gonChu(chuVao), v = docViTri(chu, them);
     let con = v ? v.con : chu, kieu = '';
-    for (let m; (m = /phu ?(?:bi|khung)|lot ?khung/.exec(C().fold('|' + con)));) { // '|' giữ khoảng trắng đầu khỏi bị fold() cắt
-      kieu = kieu || (m[0].charAt(0) === 'p' ? 'phu_bi' : 'lot_khung');
+    for (let m; (m = /phu ?(?:bi|khung)|lot ?khung|khung ?hem/.exec(C().fold('|' + con)));) { // '|' giữ khoảng trắng đầu khỏi bị fold() cắt
+      kieu = kieu || { p: 'phu_bi', l: 'lot_khung', k: 'khung_hem' }[m[0].charAt(0)];
       con = con.slice(0, m.index - 1) + '|' + con.slice(m.index - 1 + m[0].length);
     }
     const ten = con.split(/[·|;]/).map(gotDau).filter(t => t && !/^\d+ ?(tam|m2|m²)/.test(C().fold(t)))[0] || '';
@@ -170,27 +191,36 @@ const DomSoDo = (function () {
    *   "1284x1823x2", "1284 × 1823", "T1 1284*1823 sl 2", "T1<tab>1284<tab>1823<tab>1", nhiều tấm trên một dòng "1284x1823, 1290x1823x2",
    *   và hàng chép từ bảng có cột TT/DTích: "1<tab>T1<tab>1284<tab>1823<tab>2,34<tab>1" (SL: theo cột SL nếu dán cả hàng tiêu đề, không thì số nguyên đầu tiên sau Cao).
    * Tầng: dòng tiêu đề riêng ("Tầng 1", "Trệt:", "T2:", "Phủ bì"), đầu dòng ("Tầng 1: 1284x1823"), hoặc cột Tầng của bảng (ô gộp: hàng dưới để trống).
-   * Trả { tam: [{kyHieu, rong, cao, sl, kyNhom, dau}], loi: [{dong, noiDung, lyDo}], boQua, dongBo: [{dong, noiDung}], haiCap: [số dòng], coTang }.
+   * Bảng chép từ phiếu nhập / Excel: cột Kiểu lắp đọc theo từng hàng (đổi kiểu lắp giữa chừng = nhóm mới cùng tên);
+   *   hàng trống ngăn giữa hai cụm số (thợ để trống một hàng) = nhóm mới nếu hàng sau không ghi tầng / ký hiệu.
+   * Trả { tam: [{kyHieu, rong, cao, sl, kyNhom, dau, kieu, doan}], loi: [{dong, noiDung, lyDo}], boQua, dongBo: [{dong, noiDung}], haiCap: [số dòng], coTang }.
    *   dau = { viTri, ten, kieu } của tầng đang đọc (null nếu chữ dán không ghi tầng); kyNhom = ký hiệu của tấm hoặc của tấm ngay trên.
+   *   kieu = { kieuLap, truRong, truCao } theo cột Kiểu lắp của bảng (null = không ghi); doan = số thứ tự cụm (tách nhóm).
    *   Dòng không có chữ số mà không phải tên tầng thì bỏ qua, nội dung ở dongBo để người dán kiểm tra.
    */
   function phanTichDan(text, opts) {
     const K = C(), them = (opts && opts.viTri) || [], tam = [], loi = [], dongBo = [], haiCap = [];
     const SO1 = '(\\d{1,3}(?:[.,]\\d{3})+(?!\\d)|\\d+(?:[.,]\\d{1,2})?(?!\\d))';
-    let boQua = 0, dau = null, coTam = false, kyTruoc = '', cot = { tang: -1, ky: -1, sl: -1 };
+    let boQua = 0, dau = null, coTam = false, kyTruoc = '', cot = { tang: -1, ky: -1, sl: -1, kieu: -1 };
+    let kieuDong = null, doan = 0, coTamDoan = false, ngat = false; // kiểu lắp theo cột của bảng; cụm hiện tại; vừa qua hàng trống
     function datDau(d) {
       let m;
       if (d.viTri) m = { viTri: d.viTri, ten: d.ten, kieu: d.kieu };
       // "Phủ bì", "Tr" dưới "Tầng 1" vẫn thuộc Tầng 1. "T2" thì chỉ khi đứng ngay dưới dòng vị trí, nếu không là tầng khác chưa rõ vị trí.
       else m = { viTri: dau && (!d.ten || laPhu(d.ten) || !coTam) ? dau.viTri : '', ten: d.ten, kieu: d.kieu };
       if (dau && JSON.stringify(dau) === JSON.stringify(m)) return;
-      dau = m; coTam = false; kyTruoc = '';
+      dau = m; coTam = false; kyTruoc = ''; kieuDong = null; coTamDoan = false; ngat = false;
+    }
+    // Cụm mới: sau hàng trống thì không còn thuộc tầng / ký hiệu phía trên (xoaTen); đổi kiểu lắp thì giữ tên.
+    function moiDoan(xoaTen) {
+      doan++; coTamDoan = false; kieuDong = null;
+      if (xoaTen) { if (dau) dau = { viTri: '', ten: '', kieu: '' }; kyTruoc = ''; coTam = false; }
     }
     function themTam(ky, rong, cao, sl, i, line) {
       if (rong === null || cao === null) { loi.push({ dong: i + 1, noiDung: line, lyDo: 'Không đọc được rộng × cao' }); return; }
       if (ky) kyTruoc = ky;
-      coTam = true;
-      tam.push({ kyHieu: ky, rong, cao, sl, kyNhom: kyTruoc, dau });
+      coTam = true; coTamDoan = true;
+      tam.push({ kyHieu: ky, rong, cao, sl, kyNhom: kyTruoc, dau, kieu: kieuDong, doan });
     }
     // Chữ đứng trước kích thước: có vị trí tầng thì đổi tầng, phần còn lại là ký hiệu. Bỏ số thứ tự "1." đầu dòng.
     function docKy(chu) {
@@ -203,10 +233,11 @@ const DomSoDo = (function () {
     String(text || '').replace(/\r/g, '').split('\n').forEach((raw, i) => {
       const line = raw.trim();
       if (!line) return;
-      const o = line.indexOf('\t') >= 0 ? raw.split('\t').map(s => s.trim()) : line.split(/[\s;]+/);
-      if (line.indexOf('\t') >= 0) { // hàng tiêu đề của bảng: nhớ cột Tầng, Ký hiệu, SL
+      const bang = raw.indexOf('\t') >= 0; // hàng của bảng (trim() làm mất tab đầu của hàng chỉ có ô cuối, nên xét dòng gốc)
+      const o = bang ? raw.split('\t').map(s => s.trim()) : line.split(/[\s;]+/);
+      if (bang) { // hàng tiêu đề của bảng: nhớ cột Tầng, Ký hiệu, SL, Kiểu lắp
         const f = o.map(K.fold), tim = re => f.findIndex(x => re.test(x));
-        if (tim(/^rong/) >= 0 && tim(/^cao/) >= 0) { cot = { tang: tim(/^(tang|vi tri|lau|khu vuc|nhom)/), ky: tim(/^(ky hieu|ma tam)/), sl: tim(/^(sl|so luong)/) }; boQua++; return; }
+        if (tim(/^rong/) >= 0 && tim(/^cao/) >= 0) { cot = { tang: tim(/^(tang|vi tri|lau|khu vuc|nhom)/), ky: tim(/^(ky hieu|ma tam)/), sl: tim(/^(sl|so luong)/), kieu: tim(/^kieu lap/) }; boQua++; return; }
       }
       const x = line.replace(/[×*✕]/g, 'x');
       const cap = [...x.matchAll(new RegExp(SO1 + '\\s*x\\s*' + SO1 + '(?:\\s*x\\s*(\\d+))?', 'gi'))];
@@ -226,58 +257,80 @@ const DomSoDo = (function () {
       }
       const laSo = s => K.so(s) !== null, lon = s => laSo(s) && K.so(s) >= NGUONG.nho;
       const iR = o.findIndex((s, k) => k + 1 < o.length && lon(s) && lon(o[k + 1]));
+      const tangO = s => { const tg = gonChu(s); if (!tg) return; const d = laSo(tg) ? { viTri: 'Tầng ' + tg, ten: '', kieu: '' } : tachDauTang(tg, them); datDau(d.viTri || d.ten || d.kieu ? d : { viTri: tg, ten: '', kieu: '' }); };
       if (iR >= 0) {
-        const bang = line.indexOf('\t') >= 0, nguyen = s => { const n = K.so(s); return n !== null && Number.isInteger(n) && n > 0 ? n : null; };
-        let ky = '';
+        const nguyen = s => { const n = K.so(s); return n !== null && Number.isInteger(n) && n > 0 ? n : null; };
+        let ky = '', coTen = false;
         if (bang) {
           const tg = cot.tang >= 0 && cot.tang !== iR ? gonChu(o[cot.tang]) : '';
-          if (tg) { const d = laSo(tg) ? { viTri: 'Tầng ' + tg, ten: '', kieu: '' } : tachDauTang(tg, them); datDau(d.viTri || d.ten || d.kieu ? d : { viTri: tg, ten: '', kieu: '' }); }
+          if (tg) { tangO(tg); coTen = true; }
           o.slice(0, iR).forEach((s, k) => { if (s && !laSo(s) && k !== cot.tang && k !== cot.ky) ky = docKy(s) || ky; });
           if (cot.ky >= 0 && o[cot.ky]) ky = gonChu(o[cot.ky]);
+          // Kiểu lắp của hàng: theo cột Kiểu lắp; bảng không có hàng tiêu đề thì tìm ô ghi đúng chữ kiểu lắp.
+          const kr = cot.kieu >= 0 ? docKieu(o[cot.kieu]) : o.slice(iR + 2).map(s => docKieu(s, true)).find(Boolean) || null;
+          if (ky && K.fold(ky) !== K.fold(kyTruoc)) { coTen = true; kieuDong = null; coTamDoan = false; } // ký hiệu mới = nhóm mới
+          if (ngat && coTamDoan && !coTen) moiDoan(true);
+          ngat = false;
+          if (kr) {
+            const dang = kieuDong || { kieuLap: dau && dau.kieu ? dau.kieu : laPhu((dau && dau.ten) || ky || kyTruoc) ? 'phu_bi' : 'lot_khung' };
+            if (coTamDoan && khoaKieu(kr) !== khoaKieu(dang)) moiDoan(false);
+            kieuDong = kr;
+          }
         } else {
           const truoc = o.slice(0, iR).join(' ');
           ky = docViTri(gonChu(truoc), them) ? docKy(truoc) : docKy(o.slice(0, iR).filter(s => s && !laSo(s)).pop() || '');
         }
-        let sl = bang && cot.sl > iR + 1 ? nguyen(o[cot.sl]) : null;
-        for (let k = iR + 2; sl === null && k < o.length; k++) sl = nguyen(o[k]);
+        let sl = null;
+        if (bang && cot.sl > iR + 1) sl = nguyen(o[cot.sl]); // có cột SL: ô trống = 1, không lấy nhầm cột khác (đơn giá "1.000")
+        else if (bang) { for (let k = iR + 2; k < Math.min(o.length, iR + 4) && o[k]; k++) if ((sl = nguyen(o[k])) !== null) break; } // ô sau Cao: m²/tấm rồi SL
+        else for (let k = iR + 2; sl === null && k < o.length; k++) sl = nguyen(o[k]);
         if (o.some((s, k) => k > iR + 1 && k + 1 < o.length && [s, o[k + 1]].every(v => nguyen(v) >= 300 && nguyen(v) <= NGUONG.lon))) haiCap.push(i + 1);
         themTam(ky, K.so(o[iR]), K.so(o[iR + 1]), sl === null ? 1 : sl, i, line);
         return;
+      }
+      if (bang && !o.some(lon)) {
+        // Hàng của bảng không có kích thước: ô Tầng có tên = tầng mới (chưa có tấm); hàng trống (chỉ có TT, số 0, chữ kiểu lắp) = ngăn cụm.
+        if (cot.tang >= 0 && gonChu(o[cot.tang])) { tangO(o[cot.tang]); if (cot.kieu >= 0) kieuDong = docKieu(o[cot.kieu]); return; }
+        if (o.every(s => !s || (laSo(s) && K.so(s) < NGUONG.nho) || docKieu(s, true))) { if (coTamDoan) ngat = true; return; }
       }
       const td = docTieuDe(line, them);
       if (td) { datDau(td); return; }
       if (!/\d/.test(line)) { boQua++; dongBo.push({ dong: i + 1, noiDung: line }); return; }
       themTam('', null, null, 0, i, line);
     });
-    return { tam, loi, boQua, dongBo, haiCap, coTang: tam.some(t => t.dau) };
+    return { tam, loi, boQua, dongBo, haiCap, coTang: tam.some(t => t.dau || t.kieu || t.doan) };
   }
 
   /**
    * Chia các tấm vừa đọc về đúng tầng: khớp tầng đã có (theo vị trí, tên), chưa có thì tầng mới.
    * Chữ dán không ghi tầng thì chia theo ký hiệu (T1 vào tầng T1…). Trong một tầng, tấm Tr…/PB… tách thành tầng phủ khung vì không trừ.
-   * Trả [{ tangId (null = tầng mới), viTri, ten, kieuLap, datViTri, tam }] theo thứ tự dán.
+   * Bảng có cột Kiểu lắp: mỗi kiểu lắp một nhóm (Lọt khung, Phủ khung, Khung hèm, Tùy chỉnh theo mức trừ); cụm sau hàng trống là nhóm riêng.
+   * Trả [{ tangId (null = tầng mới), viTri, ten, kieuLap, truRong, truCao (Tùy chỉnh), datViTri, tam }] theo thứ tự dán.
    */
   function chiaTangDan(sdVao, dsTam) {
     const K = C(), f = K.fold, sd = chuan(sdVao), nhom = new Map();
     (dsTam || []).forEach(t => {
       const d = t.dau || { viTri: '', ten: t.kyNhom, kieu: '' };
-      const phu = d.kieu ? d.kieu === 'phu_bi' : laPhu(d.ten) || laPhu(t.kyNhom);
-      const khoa = [f(d.viTri), f(d.ten), phu].join('|');
-      if (!nhom.has(khoa)) nhom.set(khoa, { viTri: d.viTri, ten: d.ten, phu, tam: [] });
+      const kieu = t.kieu || { kieuLap: d.kieu || (laPhu(d.ten) || laPhu(t.kyNhom) ? 'phu_bi' : 'lot_khung') };
+      const khoa = [f(d.viTri), f(d.ten), khoaKieu(kieu), t.doan || 0].join('|');
+      if (!nhom.has(khoa)) nhom.set(khoa, { viTri: d.viTri, ten: d.ten, kieu, ro: !!(t.kieu || d.kieu), tam: [] });
       nhom.get(khoa).tam.push({ kyHieu: t.kyHieu || t.kyNhom || (RE_MA_TANG.test(d.ten) ? d.ten : ''), rong: t.rong, cao: t.cao, sl: t.sl });
     });
     const tang = sd.tang.slice();
+    const cungKieu = (t, g) => khoaKieu({ kieuLap: t.kieuLap || 'lot_khung', truRong: t.truRong, truCao: t.truCao }) === khoaKieu(g.kieu);
     return [...nhom.values()].map(g => {
       const ky0 = g.tam[0].kyHieu, chung = ky0 && g.tam.every(t => f(t.kyHieu) === f(ky0)) && (g.tam.length > 1 || RE_MA_TANG.test(ky0)) ? ky0 : '';
-      const ten = f(g.ten || chung), vt = f(g.viTri);
+      const ten = f(g.ten || chung), vt = f(g.viTri), kieuLap = g.kieu.kieuLap;
+      const hop = t => !g.ro || cungKieu(t, g); // trùng tên: chỉ đòi cùng kiểu lắp khi chữ dán ghi rõ kiểu lắp
       let co = null;
       if (vt) {
         const cung = sd.tang.filter(t => f(t.viTri) === vt || (!f(t.viTri) && f(t.ten) === vt));
-        co = (ten && (cung.find(t => f(t.ten) === ten) || sd.tang.find(t => !f(t.viTri) && f(t.ten) === ten))) || (!g.ten && cung.find(t => (t.kieuLap === 'phu_bi') === g.phu)) || null;
-      } else if (ten) co = sd.tang.find(t => f(t.ten) === ten) || null;
+        co = (ten && (cung.find(t => f(t.ten) === ten && hop(t)) || sd.tang.find(t => !f(t.viTri) && f(t.ten) === ten && hop(t)))) || (!g.ten && cung.find(t => cungKieu(t, g))) || null;
+      } else if (ten) co = sd.tang.find(t => f(t.ten) === ten && hop(t)) || null;
       if (co) return { tangId: co.id, viTri: co.viTri || g.viTri, ten: co.ten || '', kieuLap: co.kieuLap || 'lot_khung', datViTri: !!vt && !f(co.viTri) && f(co.ten) !== vt, tam: g.tam };
-      const kieuLap = g.phu ? 'phu_bi' : 'lot_khung';
-      const moi = { tangId: null, viTri: g.viTri, ten: g.ten || chung || (g.viTri && !g.phu ? g.viTri : tenTangMoi({ tang }, kieuLap)), kieuLap, datViTri: false, tam: g.tam };
+      // Tên tầng mới: tên ghi trong chữ dán; cùng tên với nhóm vừa tạo nhưng khác kiểu lắp thì vẫn giữ tên (dòng in: "T4 · Phủ khung").
+      const moi = { tangId: null, viTri: g.viTri, ten: g.ten || chung || (g.viTri && kieuLap === 'lot_khung' ? g.viTri : tenTangMoi({ tang }, kieuLap)), kieuLap, datViTri: false, tam: g.tam };
+      if (kieuLap === 'tuy_chinh') { moi.truRong = g.kieu.truRong; moi.truCao = g.kieu.truCao; }
       tang.push({ ten: moi.ten, tam: [] });
       return moi;
     });
@@ -287,7 +340,11 @@ const DomSoDo = (function () {
     const co = new Set(), ma = () => { for (;;) { const x = idMoi(sdVao); if (!co.has(x)) { co.add(x); return x; } } }, ops = [];
     nhom.forEach(g => {
       const tam = g.tam.map(t => Object.assign({ id: ma() }, t));
-      if (!g.tangId) { ops.push({ loai: 'themTang', tang: { id: ma(), ten: g.ten, viTri: g.viTri, kieuLap: g.kieuLap, tam } }); return; }
+      if (!g.tangId) {
+        const tg = { id: ma(), ten: g.ten, viTri: g.viTri, kieuLap: g.kieuLap, tam };
+        if (g.kieuLap === 'tuy_chinh') { tg.truRong = g.truRong; tg.truCao = g.truCao; }
+        ops.push({ loai: 'themTang', tang: tg }); return;
+      }
       if (g.datViTri) ops.push({ loai: 'suaTang', tangId: g.tangId, doi: { viTri: g.viTri }, goc: { viTri: '' } });
       tam.forEach(t => ops.push({ loai: 'themTam', tangId: g.tangId, tam: t }));
     });
@@ -306,7 +363,7 @@ const DomSoDo = (function () {
       const c = K.soDuong(t.cao) !== null ? K.soDuong(t.cao) : d.cao;
       const sl = K.so(t.sl) !== null ? K.so(t.sl) : d.sl;
       const m2Tam = r !== null && c !== null ? K.gon(r * c / 1e6) : null, m2 = m2Tam === null ? null : K.gon(m2Tam * sl);
-      return { stt: d.stt, tangId: d.tangId, tamId: d.tamId, kyHieu: d.kyHieu, dat: { rong: d.rong, cao: d.cao, sl: d.sl, m2: d.m2 },
+      return { stt: d.stt, tangId: d.tangId, tangTen: d.tangTen, tamId: d.tamId, kyHieu: d.kyHieu, dat: { rong: d.rong, cao: d.cao, sl: d.sl, m2: d.m2 },
         thucTe: { rong: r, cao: c, sl, m2Tam, m2 }, daNhap: !!nt[d.tamId] && Object.keys(nt[d.tamId]).length > 0,
         chenhSL: K.gon((sl || 0) - (d.sl || 0)), chenhM2: m2 === null || d.m2 === null ? null : K.gon(m2 - d.m2) };
     });
@@ -492,13 +549,20 @@ const DomSoDo = (function () {
     return out;
   }
 
-  // Tên tầng kế tiếp: T1, T2… (bỏ qua tên đã có). Phủ khung: "Phủ khung", "Phủ khung 2"… (tên cũ "Phủ bì" tính là đã có)
+  // Tên tầng kế tiếp: T1, T2… (bỏ qua tên đã có, kể cả "2", "Tầng 2"). Các tầng đang đặt tên bằng số (1, 2, 3) thì tiếp số: 4.
+  // Phủ khung: "Phủ khung", "Phủ khung 2"… (tên cũ "Phủ bì" tính là đã có). Khung hèm: "Khung hèm", "Khung hèm 2"…
   function tenTangMoi(sdVao, kieuLap) {
-    const ten = new Set(chuan(sdVao).tang.map(t => C().fold(t.ten)));
-    if (kieuLap === 'phu_bi') { let n = 1; const duoi = () => (n === 1 ? '' : ' ' + n); while (ten.has('phu khung' + duoi()) || ten.has('phu bi' + duoi())) n++; return 'Phủ khung' + duoi(); }
-    let n = 1; while (ten.has('t' + n)) n++; return 'T' + n;
+    const ds = chuan(sdVao).tang.map(t => C().fold(t.ten)), ten = new Set(ds);
+    let n = 1;
+    const duoi = () => (n === 1 ? '' : ' ' + n);
+    if (kieuLap === 'phu_bi') { while (ten.has('phu khung' + duoi()) || ten.has('phu bi' + duoi())) n++; return 'Phủ khung' + duoi(); }
+    if (kieuLap === 'khung_hem') { while (ten.has('khung hem' + duoi())) n++; return 'Khung hèm' + duoi(); }
+    const so = ds.filter(t => /^\d{1,3}$/.test(t));
+    if (so.length && so.length === ds.filter(t => t && !/^(phu (khung|bi)|khung hem)( \d+)?$/.test(t)).length) return String(Math.max(...so.map(Number)) + 1);
+    while (ten.has('t' + n) || ten.has(String(n)) || ten.has('tang ' + n)) n++;
+    return 'T' + n;
   }
 
-  return { TEN_KIEU, VI_TRI, dsViTri, tenTang, tieuDeTang, TRU_MAC_DINH, NGUONG, LY_DO, KIEU_LAP, TRUONG_TAM, rong, chuan, muTru, tinh, donTamTrong, phanTichDan, chiaTangDan, opsDanTang, nghiemThu,
+  return { TEN_KIEU, VI_TRI, dsViTri, tenTang, tieuDeTang, docKieu, khoaKieu, kieuTheoTen, TRU_MAC_DINH, NGUONG, LY_DO, KIEU_LAP, TRUONG_TAM, rong, chuan, muTru, tinh, donTamTrong, phanTichDan, chiaTangDan, opsDanTang, nghiemThu,
     giaTriO, sachTam, sachTang, timTam, idMoi, apDung, nguoc, nguocNhom, tenTangMoi };
 })();

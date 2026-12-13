@@ -40,7 +40,10 @@
         if (ke) { ke.focus(); ke.select(); }
       } else if (e.key === 'Escape') o.value = v;
     });
-    return o;
+    // Khung hèm / Phủ khung: đơn tự ghi "Mài xiết …" trước ghi chú của tấm (DomChungTu.xietNhaMay). Gõ chữ "xiết" để ghi khác.
+    const x = DomChungTu.xietNhaMay(d.kieuLap, v, d.nmCao);
+    if (!x) return o;
+    return [h('small', { class: 'muted', style: 'display:block;font-size:11px', title: 'Gõ chữ "xiết" vào ghi chú để ghi cách mài xiết khác', text: 'Tự ghi: ' + DomChungTu.chuGhiChu({ xiet: x }) }), o];
   }
 
   function noiDung() {

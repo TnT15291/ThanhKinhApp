@@ -410,7 +410,7 @@ table.tc.cd-bang .tag { margin-left: 4px; }
       h('section', { class: 'card' },
         h('div', { class: 'tc-thanh' }, h('h2', { text: 'Số đo: mức trừ mặc định (kính lọt khung)' }), h('button', { type: 'button', class: 'btn', onclick: suaTru }, ico('edit'), 'Sửa')),
         h('p', { class: 'cd-tru' }, 'Rộng trừ ', h('b', { class: 'mono', text: tm.rong + ' mm' }), ' · Cao trừ ', h('b', { class: 'mono', text: tm.cao + ' mm' })),
-        h('p', { class: 'muted cd-ghi', text: 'Dùng cho tầng "Lọt khung" khi tầng/tấm không ghi mức trừ riêng. Phủ khung (phủ bì) không trừ. Đổi ở đây áp cho mọi công trình chưa chốt đặt kính.' }))];
+        h('p', { class: 'muted cd-ghi', text: 'Dùng cho tầng "Lọt khung" khi tầng/tấm không ghi mức trừ riêng. Phủ khung (phủ bì) không trừ; Khung hèm rộng giữ nguyên, cao trừ 25 mm. Đổi ở đây áp cho mọi công trình chưa chốt đặt kính.' }))];
   }
   function suaCongTy() {
     const c = st.du.congTy || {}, o = {};

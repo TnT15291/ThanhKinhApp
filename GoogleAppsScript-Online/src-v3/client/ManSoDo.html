@@ -132,27 +132,31 @@
   }
   // Ảnh / hình vẽ của tấm hình đặc biệt (13/12/2026): nút máy ảnh cạnh ghi chú nhà máy, số = số ảnh đã gắn.
   // Sếp chốt: tấm đã nhập đủ rộng × cao thì không có nút (tránh nhập 2 lần); tấm đã có ảnh vẫn giữ nút để xem / gỡ.
-  const nhanAnh = d => 'Tấm ' + d.stt + (d.kyHieu ? ' · ' + d.kyHieu : '') + (d.nmRong ? ' · nhà máy ' + d.nmRong + '×' + d.nmCao : '');
-  const coNutAnh = (d, n) => !!(d && V3.ANH) && (n > 0 || (V3.coQuyen('tho') && (d.rong === null || d.cao === null)));
+  // Tấm vừa thêm (trống, chưa có d) cũng có nút: bấm Thêm tấm là thấy máy ảnh ngay.
+  const nhanAnh = (d, tam) => d ? 'Tấm ' + d.stt + (d.kyHieu ? ' · ' + d.kyHieu : '') + (d.nmRong ? ' · nhà máy ' + d.nmRong + '×' + d.nmCao : '')
+    : 'Tấm mới' + (tam && tam.kyHieu ? ' · ' + tam.kyHieu : '');
+  const coNutAnh = (d, n) => !!V3.ANH && (n > 0 || (V3.coQuyen('tho') && (!d || d.rong === null || d.cao === null)));
+  const soAnh = id => V3.ANH ? (layAnh()[id] || []).length : 0;
   function nutAnh(tam, d) {
-    const n = d && V3.ANH ? (layAnh()[tam.id] || []).length : 0;
+    const n = soAnh(tam.id);
     if (!coNutAnh(d, n)) return null;
-    const b = h('button', { type: 'button', class: 'x anh-tam', tabindex: '-1', 'data-anh-tam': tam.id, onclick: () => V3.ANH.hopTam(cur, tam.id, nhanAnh(dong1(tam.id) || d)) });
+    const b = h('button', { type: 'button', class: 'x anh-tam', tabindex: '-1', 'data-anh-tam': tam.id, onclick: () => V3.ANH.hopTam(cur, tam.id, nhanAnh(dong1(tam.id), tamHienTai(tam.id))) });
     datSoAnh(b, n, d);
     return b;
   }
   const dong1 = id => { const s = st(cur); return s.local ? DomSoDo.tinh(s.local, { truMacDinh: s.truMD }).dong.find(x => x.tamId === id) : null; };
+  const tamHienTai = id => { const f = st(cur).local && DomSoDo.timTam(st(cur).local, id); return f ? f.tam : null; };
   // Gõ số xong: thêm / bỏ nút ảnh của dòng tại chỗ (không vẽ lại ô nhập).
   function dongBoNutAnh(r, d) {
     const o = r.querySelector('.gco'); if (!o || !V3.ANH) return;
-    const b = o.querySelector('[data-anh-tam]'), n = d ? (layAnh()[d.tamId] || []).length : 0;
+    const id = r.dataset.tam, b = o.querySelector('[data-anh-tam]'), n = soAnh(id);
     if (!coNutAnh(d, n)) { if (b) b.remove(); return; }
-    if (b) datSoAnh(b, n, d); else { const m = nutAnh({ id: d.tamId }, d); if (m) o.append(m); }
+    if (b) datSoAnh(b, n, d); else { const m = nutAnh({ id }, d); if (m) o.append(m); }
   }
   function datSoAnh(b, n, d) {
     b.classList.toggle('co', n > 0);
-    b.title = n ? n + ' ảnh / hình vẽ của tấm (in kèm đơn đặt kính)' : 'Thêm ảnh / hình vẽ cho tấm hình đặc biệt';
-    b.setAttribute('aria-label', (n ? n + ' ảnh của ' : 'Thêm ảnh cho ') + 'tấm ' + d.stt);
+    b.title = n ? n + ' ảnh / hình vẽ của tấm (in kèm đơn đặt kính khi tấm có số đo)' : 'Thêm ảnh / hình vẽ cho tấm hình đặc biệt';
+    b.setAttribute('aria-label', (n ? n + ' ảnh của ' : 'Thêm ảnh cho ') + (d ? 'tấm ' + d.stt : 'tấm mới'));
     b.replaceChildren(ico('camera'), n ? h('b', { text: String(n) }) : '');
   }
   // Danh sách ảnh đổi (tải xong, gỡ): chỉ cập nhật số trên các nút, không vẽ lại bảng.
@@ -161,8 +165,9 @@
   function capNhatAnh() {
     theoAnh = null;
     if (!root || !root.isConnected || !cur || !st(cur).local) return;
-    const dong = new Map(DomSoDo.tinh(st(cur).local, { truMacDinh: st(cur).truMD }).dong.map(x => [x.tamId, x]));
+    const kq = DomSoDo.tinh(st(cur).local, { truMacDinh: st(cur).truMD }), dong = new Map(kq.dong.map(x => [x.tamId, x]));
     root.querySelectorAll('.tr[data-tam]').forEach(r => dongBoNutAnh(r, dong.get(r.dataset.tam)));
+    if (el.ben && el.ben.isConnected) veBen(kq); // số "Dọn … tấm trống" bỏ tấm vừa gắn ảnh
   }
   let ngheAnh = false;
 
@@ -211,7 +216,7 @@
   function veBen(kq) {
     const s = st(cur);
     const xem = kq.canXem.filter(c => !c.lyDo.every(l => l === 'trong'));
-    const soTrong = kq.canXem.filter(c => c.lyDo[0] === 'trong').length;
+    const soTrong = tamTrongDon(kq).length;
     el.ben.replaceChildren(
       h('section', { class: 'tongso' }, h('small', { text: 'Tổng số đo' }),
         h('div', { class: 'hai' }, h('div', null, h('b', { text: String(kq.tongTam) }), h('span', { text: 'tấm kính' })), h('div', null, h('b', { text: fmtM2(kq.tongM2) }), h('span', { text: 'm² thành phẩm' }))),
@@ -389,9 +394,12 @@
     if (so && !(await V3.xacNhan('Xóa ' + (tg.ten || 'tầng') + '?', 'Tầng có ' + so + ' tấm đã nhập. Bấm Hoàn tác trong 8 giây nếu xóa nhầm.', 'Xóa tầng', true))) return;
     lam([{ loai: 'xoaTang', tangId: tg.id }], { veLai: true, cau: 'Đã xóa ' + (tg.ten || 'tầng') + (so ? ' (' + so + ' tấm)' : '') + '.' });
   }
+  // Tấm trống đã gắn ảnh (tấm hình đặc biệt chưa có số) không dọn, kẻo ảnh mất chỗ.
+  const tamTrongDon = kq => kq.canXem.filter(c => c.lyDo[0] === 'trong' && !soAnh(c.tamId));
   function donTrong() {
-    const n = DomSoDo.tinh(st(cur).local).canXem.filter(c => c.lyDo[0] === 'trong').length;
-    lam([{ loai: 'donTrong' }], { veLai: true, cau: 'Đã dọn ' + n + ' tấm trống.' });
+    const kq = DomSoDo.tinh(st(cur).local), ds = tamTrongDon(kq), giu = kq.canXem.filter(c => c.lyDo[0] === 'trong').length - ds.length;
+    if (!ds.length) return;
+    lam(giu ? ds.map(c => ({ loai: 'xoaTam', tamId: c.tamId })) : [{ loai: 'donTrong' }], { veLai: true, cau: 'Đã dọn ' + ds.length + ' tấm trống' + (giu ? ', giữ ' + giu + ' tấm có ảnh' : '') + '.' });
   }
 
   // ---------- Dán từ Excel / Zalo ----------
@@ -465,7 +473,7 @@
     o.addEventListener('input', phanTich);
     chon.addEventListener('change', () => { tuChon = true; veXem(); });
     const d = V3.hop({ tieuDe: 'Dán số đo từ Excel / Zalo', than: h('div', { class: 'dan', style: 'display:flex;flex-direction:column;gap:10px' },
-      h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Dán một lần hết các tầng: ghi tên tầng (Tầng 1, Trệt, T2…) ở dòng riêng phía trên các tấm, hoặc chép cả bảng Excel có cột Tầng / Ký hiệu. Kích thước dạng 1284x1823x2.' }), o, h('label', { class: 'fld' }, h('span', { text: 'Đưa vào' }), chon), xem),
+      h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Dán một lần hết các tầng: ghi tên tầng (Tầng 1, Trệt, T2…) ở dòng riêng phía trên các tấm, hoặc chép cả bảng Excel / phiếu nhập có cột Tầng, Ký hiệu, Kiểu lắp (để trống một hàng giữa hai nhóm). Kích thước dạng 1284x1823x2.' }), o, h('label', { class: 'fld' }, h('span', { text: 'Đưa vào' }), chon), xem),
       chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Thôi'), nut) });
     phanTich();
   }

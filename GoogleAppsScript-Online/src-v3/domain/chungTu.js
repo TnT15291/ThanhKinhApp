@@ -83,6 +83,23 @@ const DomChungTu = (function () {
   }
 
   // ---------- Đặt kính nhà máy ----------
+  // Cách mài xiết ghi cho nhà máy gia công (góp ý khách 13/12/2026): Phủ khung mài xiết 4 cạnh; Khung hèm mài xiết 2 cạnh
+  // chiều cao, kèm số chiều cao đặt. Tấm đã tự ghi chữ "xiết" trong ghi chú nhà máy thì theo ghi chú của tấm.
+  const XIET_MAC_DINH = { khung_hem: 'Mài xiết 2 cạnh', phu_bi: 'Mài xiết 4 cạnh' };
+  /** → { chu, so } hoặc null. so = chiều cao đặt (chỉ Khung hèm, khi đã tính được). */
+  function xietNhaMay(kieuLap, ghiChuNM, caoDat) {
+    const chu = XIET_MAC_DINH[kieuLap];
+    if (!chu || /xiet/.test(C().fold(ghiChuNM))) return null;
+    const so = kieuLap === 'khung_hem' ? C().so(caoDat) : null;
+    return { chu, so };
+  }
+  const soCham = n => { const [nguyen, le] = String(n).split('.'); return nguyen.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (le ? ',' + le : ''); }; // 1790 → "1.790" như file cũ
+  /** Ghi chú nhà máy của một dòng đặt kính thành một chuỗi: "Mài xiết 2 cạnh 1.790, mài bóng". */
+  function chuGhiChu(d) {
+    const x = d && d.xiet, dau = x ? x.chu + (x.so !== null && x.so !== undefined ? ' ' + soCham(x.so) : '') : '';
+    return [dau, String((d && d.ghiChu) || '').trim()].filter(Boolean).join(', ');
+  }
+
   /** Kích thước nhà máy từ DomSoDo.tinh() + giá nhập → tiền hàng nhập (giá vốn kính). */
   function datKinh(kq, dcVao) {
     const K = C(), dc = dcVao || {};
@@ -91,7 +108,7 @@ const DomChungTu = (function () {
       const g = giaTang[d.tangId] !== undefined ? K.so(giaTang[d.tangId]) : chung;
       return { stt: d.stt, tangId: d.tangId, tangTen: d.tangTen, tamId: d.tamId, kyHieu: d.kyHieu, kieuLap: d.kieuLap,
         rong: d.nmRong, cao: d.nmCao, m2Tam: d.nmM2Tam, sl: d.sl, m2: d.nmM2, truRong: d.truRong, truCao: d.truCao,
-        ghiChu: d.ghiChuNM || '', giaNhap: g, tienNhap: d.nmM2 === null || g === null ? null : K.gon(d.nmM2 * g) };
+        ghiChu: d.ghiChuNM || '', xiet: xietNhaMay(d.kieuLap, d.ghiChuNM, d.nmCao), giaNhap: g, tienNhap: d.nmM2 === null || g === null ? null : K.gon(d.nmM2 * g) };
     });
     const thieuGia = dong.filter(d => d.m2 !== null && d.giaNhap === null).length;
     return { dong, tongTam: K.cong(dong.map(d => (d.m2 === null ? 0 : d.sl))), tongM2: K.cong(dong.map(d => d.m2)),
@@ -187,13 +204,34 @@ const DomChungTu = (function () {
     if (ds.length === 1 && !ds[0].viTri && ds[0].kieuLap === 'lot_khung' && /^(t ?1)?$/.test(C().fold(ds[0].ten))) return [];
     return ds.map(t => ({ id: t.id, nhan: DomSoDo.tieuDeTang(t) }));
   }
-  /** Chia các dòng của ảnh chụp theo tầng để in: [{ nhan, dong }]. nhan '' = không có dòng tiêu đề. */
+  /**
+   * Chia các dòng của ảnh chụp theo tầng để in: [{ dong, ky }]. Bản in / PDF / Excel không có dòng tiêu đề tầng
+   * ("T1 · Lọt khung", "Phủ khung"…): góp ý khách 13/12/2026, chỉ cần cột Ký hiệu T1, T2… như file cũ.
+   * ky = gopKyHieu(dong): cột Ký hiệu gộp ô theo nhóm như file cũ (T1 gộp 6 hàng, Tr1 gộp 4 hàng…).
+   */
   function theoTang(a, dong) {
-    const nhan = new Map(((a && a.tang) || []).map(t => [t.id, t.nhan])), out = [];
+    const out = [];
     let truoc = null;
     (dong || []).forEach(d => {
-      if (!out.length || d.tangId !== truoc) { out.push({ nhan: nhan.get(d.tangId) || '', dong: [] }); truoc = d.tangId; }
+      if (!out.length || d.tangId !== truoc) { out.push({ dong: [] }); truoc = d.tangId; }
       out[out.length - 1].dong.push(d);
+    });
+    out.forEach(t => { t.ky = gopKyHieu(t.dong); });
+    return out;
+  }
+  /**
+   * Cột Ký hiệu của một tầng (góp ý 13/12/2026: nhóm tầng phải hiện như file cũ). Hàng có ký hiệu khác nhóm đang gộp → nhóm mới;
+   * hàng trống ký hiệu hoặc cùng ký hiệu → thuộc nhóm trên. Hàng đầu tầng chưa ghi ký hiệu → lấy tên tầng (tangTen; bản chốt cũ không có thì để trống).
+   * Trả [{ ky, gop, phu }] theo từng dòng: gop = số hàng gộp ở hàng đầu nhóm, 0 ở các hàng còn lại (không vẽ ô);
+   * phu = nhóm Phủ khung (ô Ký hiệu tô nền như file cũ; ảnh chụp không có kieuLap thì không tô).
+   */
+  function gopKyHieu(dong) {
+    const f = C().fold, out = [];
+    let dau = -1;
+    (dong || []).forEach((d, i) => {
+      const k = String(d.kyHieu || '').trim();
+      if (dau < 0 || (k && f(k) !== f(out[dau].ky))) { out.push({ ky: k || String(d.tangTen || '').trim(), gop: 1, phu: d.kieuLap === 'phu_bi' }); dau = i; }
+      else { out.push({ ky: out[dau].ky, gop: 0 }); out[dau].gop++; }
     });
     return out;
   }
@@ -223,7 +261,7 @@ const DomChungTu = (function () {
       s.noiDung = String(dc.noiDung || ''); s.anCongNo = dc.anCongNo === '1';
     } else if (o.loai === 'bien_ban') {
       const nt = DomSoDo.nghiemThu(o.soDo, kq);
-      s.nt = { dong: nt.dong.map(d => ({ stt: d.stt, tangId: d.tangId, tamId: d.tamId, kyHieu: d.kyHieu, dat: d.dat, thucTe: d.thucTe, daNhap: d.daNhap, chenhSL: d.chenhSL, chenhM2: d.chenhM2 })),
+      s.nt = { dong: nt.dong.map(d => ({ stt: d.stt, tangId: d.tangId, tangTen: d.tangTen, tamId: d.tamId, kyHieu: d.kyHieu, dat: d.dat, thucTe: d.thucTe, daNhap: d.daNhap, chenhSL: d.chenhSL, chenhM2: d.chenhM2 })),
         datTam: nt.datTam, thucTam: nt.thucTam, datM2: nt.datM2, thucM2: nt.thucM2, chenhM2: nt.chenhM2, chenhSL: nt.chenhSL, soDaNhap: nt.soDaNhap };
       s.tong = null;
       s.noiDung = String(dc.noiDung || ''); s.anCongNo = dc.anCongNo === '1';
@@ -285,5 +323,5 @@ const DomChungTu = (function () {
     return s;
   }
 
-  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, congNoIn, kiemTraNhomTr, soSanh };
+  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, XIET_MAC_DINH, xietNhaMay, chuGhiChu, soCham, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, gopKyHieu, congNoIn, kiemTraNhomTr, soSanh };
 })();

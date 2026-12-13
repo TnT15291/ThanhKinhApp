@@ -120,5 +120,5 @@ Không có cột mới, nên không cần chạy lại menu Cài đặt.
 0. Phần bổ sung 09/12 đã đưa lên **Web App @21** (09/12/2026, cùng GĐ12; phienBan 'V3 GĐ12 + GĐ9 bổ sung'). Không có cột mới.
 1. Thử với file thật: Cài đặt → Dữ liệu cũ, dán link thư mục khách V2 (hoặc thư mục Test Khách). Tài khoản Quản trị phải xem được các file đó.
 2. **Câu hỏi 7 (mục 7) vẫn chờ sếp:** chuyển những khách nào, từ ngày nào. Màn này cho chọn từng file, nên không chặn GĐ9.
-3. TEST01–08 đã được chép vào V3 bằng tay ngày 08/12 (TK-26-001…008) nhưng chưa có `fileCuId`. Nếu nhập lại các file đó bằng màn này sẽ ra công trình trùng: xóa TK-26-001…008 trước, hoặc bỏ qua các file đó.
+3. ~~TEST01–08 đã được chép vào V3 bằng tay ngày 08/12 (TK-26-001…008)…~~ **Đã dọn 11/12/2026:** xóa hẳn cả 20 công trình thử TK-26-001…020 khỏi file Dữ liệu V3 (mọi bảng: CongTrinh, SoDo, Buoc, ThanhToan, ChiPhi, ChungTu, VatTu, PhienBan; NhatKy chỉ giữ dòng NguoiDung/DanhMuc/CauHinh), bộ đếm `soThuTu_26` về 0. Giữ nguyên NguoiDung, DanhMuc, CauHinh, các sheet `_THU_*`. Bản trước khi xóa: "Thành Kính V3 – sao lưu 2026-12-11 trước khi xóa dữ liệu thử" (thư mục V3 TEST).
 4. Tổng Hợp Tháng của V2 so theo tổng Z6/AA6/AB6 của từng file. Đó chính là số Bảng Tổng Hợp chép về, nên khi chạy thật chỉ cần so tổng ba cột với dòng tổng của Tổng Hợp Tháng.
