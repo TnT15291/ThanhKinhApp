@@ -69,7 +69,9 @@ const DomTaiLieu = (function () {
     const buoc = String(p.buoc || '').trim();
     if (buoc && maBuoc && maBuoc.indexOf(buoc) < 0) loi.buoc = 'Bước ' + buoc + ' không có trong quy trình.';
     const ghiChu = String(p.ghiChu == null ? '' : p.ghiChu).replace(/\r\n/g, '\n').trim().slice(0, GHI_CHU_TOI_DA);
-    return { ok: !Object.keys(loi).length, loi, sach: { ten, mime, kichThuoc: kt, nhom, buoc, ghiChu } };
+    const tamId = String(p.tamId || '').trim();
+    if (tamId && !MA_TAM.test(tamId)) loi.tamId = 'Mã tấm kính không hợp lệ.';
+    return { ok: !Object.keys(loi).length, loi, sach: { ten, mime, kichThuoc: kt, nhom, buoc, ghiChu, tamId } };
   }
 
   // Sửa thông tin một tệp: chỉ nhóm, bước, ghi chú (có gì sửa nấy). Trả { ok, loi, sach }.
@@ -82,10 +84,19 @@ const DomTaiLieu = (function () {
       if (b && maBuoc && maBuoc.indexOf(b) < 0) loi.buoc = 'Bước ' + b + ' không có trong quy trình.'; else sach.buoc = b;
     }
     if ('ghiChu' in p) sach.ghiChu = String(p.ghiChu == null ? '' : p.ghiChu).replace(/\r\n/g, '\n').trim().slice(0, GHI_CHU_TOI_DA);
+    if ('tamId' in p) { const t = String(p.tamId || '').trim(); if (t && !MA_TAM.test(t)) loi.tamId = 'Mã tấm kính không hợp lệ.'; else sach.tamId = t; } // '' = gỡ khỏi tấm
     return { ok: !Object.keys(loi).length, loi, sach };
   }
 
   const MA = /^AN-[A-Za-z0-9]{8,40}$/;
+  const MA_TAM = /^[\w\-]{1,40}$/; // mã tấm trong SoDo.json (DomSoDo.idMoi)
+  /** Ảnh gắn với tấm kính (13/12/2026): { tamId: [tệp ảnh, cũ trước] }. Bỏ tệp đã xóa và tệp không phải ảnh. */
+  function anhTheoTam(ds) {
+    const out = {};
+    (ds || []).filter(r => r && r.tamId && r.trangThai !== 'da_xoa' && loai(r.mime) === 'anh').slice()
+      .sort((a, b) => String(a.taoLuc).localeCompare(String(b.taoLuc))).forEach(r => { (out[r.tamId] = out[r.tamId] || []).push(r); });
+    return out;
+  }
   const laMa = id => MA.test(String(id || ''));
 
   // Giờ Việt Nam dạng "2026-12-09 0930" (tên tệp sắp theo thời gian trong Drive).
@@ -165,6 +176,6 @@ const DomTaiLieu = (function () {
   const urlXem = fileId => 'https://drive.google.com/file/d/' + encodeURIComponent(fileId) + '/view';
   const urlThuMuc = id => 'https://drive.google.com/drive/folders/' + encodeURIComponent(id);
 
-  return { NHOM, TEN_NHOM, MOT_LAN, PHAN, TOI_DA, ANH, doanMime, loai, sachTen, kiemTra, sachSua, laMa, nhanGio, tenTep, tenThuMuc, idThuMuc,
+  return { NHOM, TEN_NHOM, MOT_LAN, PHAN, TOI_DA, ANH, doanMime, loai, sachTen, kiemTra, sachSua, laMa, anhTheoTam, nhanGio, tenTep, tenThuMuc, idThuMuc,
     cacPhan, daNhan, canNen, kichThuocMoi, tenJpg, duocSua, coGia, demNhom, docCo, urlAnhNho, urlXem, urlThuMuc };
 })();

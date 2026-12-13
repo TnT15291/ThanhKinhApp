@@ -12,7 +12,7 @@ const V3_TL_GIU_PHIEN = 21600; // giây: phiên tải từng phần giữ tối 
 function v3BangTaiLieu_(ss) { if (!ss.getSheetByName('TaiLieu')) v3DamBaoBang_(ss, 'TaiLieu'); }
 const v3MaBuoc_ = ss => (v3DanhMucTuDong_(dbDocBang_(ss, 'DanhMuc')).buoc || []).map(b => b.ma);
 const v3TlGui_ = r => ({ id: r.id, congTrinh: r.congTrinh, fileId: r.fileId, ten: r.ten, mime: r.mime, kichThuoc: r.kichThuoc, nhom: r.nhom || 'khac', buoc: r.buoc || '',
-  ghiChu: r.ghiChu || '', trangThai: r.trangThai || '', version: r.version, taoLuc: r.taoLuc, taoBoi: r.taoBoi, capNhatLuc: r.capNhatLuc, capNhatBoi: r.capNhatBoi });
+  ghiChu: r.ghiChu || '', tamId: r.tamId || '', trangThai: r.trangThai || '', version: r.version, taoLuc: r.taoLuc, taoBoi: r.taoBoi, capNhatLuc: r.capNhatLuc, capNhatBoi: r.capNhatBoi });
 
 // Công trình còn đó và người này được xem (thợ: chỉ công trình được giao).
 function v3CtChoTaiLieu_(ss, nd, ctId) {
@@ -79,8 +79,9 @@ function v3GhiTaiLieu_(ss, id, ctId, fileId, ten, s) {
     v3BangTaiLieu_(ss);
     const cu = dbTim_(ss, 'TaiLieu', id);
     if (cu) return v3TlGui_(cu);
-    return v3TlGui_(dbThemK_(ss, 'TaiLieu', { id, congTrinh: ctId, fileId, ten, mime: s.mime, kichThuoc: s.kichThuoc, nhom: s.nhom, buoc: s.buoc, ghiChu: s.ghiChu, trangThai: '' },
-      'tải lên · ' + DomTaiLieu.TEN_NHOM[s.nhom].toLowerCase()));
+    const du = { id, congTrinh: ctId, fileId, ten, mime: s.mime, kichThuoc: s.kichThuoc, nhom: s.nhom, buoc: s.buoc, ghiChu: s.ghiChu, trangThai: '' };
+    if (s.tamId) { du.tamId = s.tamId; v3DamBaoCot_(ss, 'TaiLieu', du); }
+    return v3TlGui_(dbThemK_(ss, 'TaiLieu', du, 'tải lên · ' + DomTaiLieu.TEN_NHOM[s.nhom].toLowerCase() + (s.tamId ? ' · ảnh tấm' : '')));
   });
 }
 function v3TimTaiLieu_(ss, id) { return ss.getSheetByName('TaiLieu') ? dbTim_(ss, 'TaiLieu', id) : null; }
@@ -182,6 +183,7 @@ function v3SuaTaiLieu_(p, nd) {
   v3TaiLieuDuocSua_(ss, nd, id);
   const kt = DomTaiLieu.sachSua(p.du || {}, v3MaBuoc_(ss));
   if (!kt.ok) { const e = Error(Object.keys(kt.loi).map(k => kt.loi[k]).join(' ')); e.ma = 'DU_LIEU'; e.chiTiet = kt.loi; throw e; }
+  if ('tamId' in kt.sach) v3DamBaoCot_(ss, 'TaiLieu', kt.sach);
   const r = dbGhi_(ss, 'TaiLieu', id, kt.sach, { version: p.version, goc: p.goc || {} }, 'sửa thông tin tệp');
   return { taiLieu: v3TlGui_(r.banGhi), gop: !!r.gop, khongDoi: !!r.khongDoi };
 }
@@ -218,4 +220,23 @@ function v3AnhNho_(p, nd) {
     if (url && url.length < 95000) { try { c.put(khoa, url, 21600); } catch (e) { /* bộ đệm đầy */ } }
   });
   return { anh };
+}
+
+/**
+ * Ảnh tấm kính để in kèm đơn đặt kính (13/12/2026): ảnh thật (đã nén trên máy khi tải, cạnh dài ≤ 2048) dạng data URL,
+ * để trình duyệt chụp được vào PDF / ảnh gửi Telegram. Tệp lớn hơn 1,5 MB hoặc không phải JPEG/PNG/WebP: ảnh thu nhỏ của Drive.
+ * p = { congTrinh, id: mã tệp }. Trả { id, dataUrl | null }. Một tệp mỗi lần gọi để câu trả lời không quá lớn.
+ */
+function v3AnhTamIn_(p, nd) {
+  const ss = v3Ss_(), ctId = String(p.congTrinh || ''), id = String(p.id || '');
+  v3CtChoTaiLieu_(ss, nd, ctId);
+  const r = v3TimTaiLieu_(ss, id);
+  if (!r || r.congTrinh !== ctId || r.trangThai === 'da_xoa' || !v3TlDuocXem_(r, nd)) return { id, dataUrl: null };
+  let url = null;
+  try {
+    const f = DriveApp.getFileById(String(r.fileId)), mime = String(f.getMimeType() || r.mime || '');
+    const b = /^image\/(jpeg|png|webp)$/i.test(mime) && f.getSize() <= 1.5 * 1024 * 1024 ? f.getBlob() : f.getThumbnail();
+    if (b) url = 'data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(b.getBytes());
+  } catch (e) { url = null; }
+  return { id, dataUrl: url };
 }

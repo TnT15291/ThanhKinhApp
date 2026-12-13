@@ -127,9 +127,38 @@
       h('span', { class: 'm2 mono', text: d ? fmtM2(d.m2) : '' }),
       h('span', { class: 'nm mono', text: d && d.nmRong ? d.nmRong + '×' + d.nmCao : '', title: d ? 'Trừ ' + d.truRong + '×' + d.truCao + ' mm' : '' }),
       rieng ? o(tam, 'truRong', nhan) : null, rieng ? o(tam, 'truCao', nhan) : null,
-      o(tam, 'ghiChuNM', nhan),
+      h('span', { class: 'gco' }, o(tam, 'ghiChuNM', nhan), nutAnh(tam, d)),
       coSua() ? h('button', { type: 'button', class: 'x xoa', tabindex: '-1', 'aria-label': 'Xóa ' + nhan, onclick: () => xoaTam(tam.id) }, ico('x')) : h('span'));
   }
+  // Ảnh / hình vẽ của tấm hình đặc biệt (13/12/2026): nút máy ảnh cạnh ghi chú nhà máy, số = số ảnh đã gắn.
+  const nhanAnh = d => 'Tấm ' + d.stt + (d.kyHieu ? ' · ' + d.kyHieu : '') + (d.nmRong ? ' · nhà máy ' + d.nmRong + '×' + d.nmCao : '');
+  function nutAnh(tam, d) {
+    if (!d || !V3.ANH) return null;
+    const n = (layAnh()[tam.id] || []).length;
+    if (!n && !V3.coQuyen('tho')) return null;
+    const b = h('button', { type: 'button', class: 'x anh-tam', tabindex: '-1', 'data-anh-tam': tam.id, onclick: () => V3.ANH.hopTam(cur, tam.id, nhanAnh(d)) });
+    datSoAnh(b, n, d);
+    return b;
+  }
+  function datSoAnh(b, n, d) {
+    b.classList.toggle('co', n > 0);
+    b.title = n ? n + ' ảnh / hình vẽ của tấm (in kèm đơn đặt kính)' : 'Thêm ảnh / hình vẽ cho tấm hình đặc biệt';
+    b.setAttribute('aria-label', (n ? n + ' ảnh của ' : 'Thêm ảnh cho ') + 'tấm ' + d.stt);
+    b.replaceChildren(ico('camera'), n ? h('b', { text: String(n) }) : '');
+  }
+  // Danh sách ảnh đổi (tải xong, gỡ): chỉ cập nhật số trên các nút, không vẽ lại bảng.
+  let theoAnh = null; // ảnh theo tấm của công trình đang mở; tính lại khi danh sách ảnh đổi
+  const layAnh = () => theoAnh || (theoAnh = V3.ANH.anhTam(cur));
+  function capNhatAnh() {
+    theoAnh = null;
+    if (!root || !root.isConnected || !cur || !st(cur).local) return;
+    const theo = layAnh();
+    if (!V3.coQuyen('tho') && Object.keys(theo).some(id => !root.querySelector('[data-anh-tam="' + id + '"]'))) { ve(); return; } // người chỉ xem: nút chỉ có khi có ảnh
+    const dong = new Map(DomSoDo.tinh(st(cur).local, { truMacDinh: st(cur).truMD }).dong.map(x => [x.tamId, x]));
+    root.querySelectorAll('[data-anh-tam]').forEach(b => { const d = dong.get(b.dataset.anhTam); if (d) datSoAnh(b, (theo[b.dataset.anhTam] || []).length, d); });
+  }
+  let ngheAnh = false;
+
   function veTang(tg, kq, vi, n) {
     const s = st(cur), sua = coSua();
     const tt = kq.tang.find(t => t.id === tg.id) || { soTam: 0, m2: 0 };
@@ -141,7 +170,7 @@
     const viTri = sua || tg.viTri ? h('input', { class: 'vitri', value: tg.viTri || '', 'aria-label': 'Vị trí của tầng ' + (tg.ten || ''), title: 'Vị trí trong nhà: Trệt, Tầng 1, Tum… In ở tiêu đề tầng.', placeholder: 'Vị trí…', list: 'dl-sd-vitri',
       'data-tang': tg.id, 'data-k': 'viTri', readonly: !sua, maxlength: 40, autocomplete: 'off' }) : null;
     const tru = s.truMD;
-    const kieu = h('div', { class: 'seg nho', role: 'group', 'aria-label': 'Kiểu lắp ' + (tg.ten || '') }, KIEU.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': (tg.kieuLap || 'lot_khung') === k ? 'true' : 'false', disabled: !sua, title: k === 'phu_bi' ? 'Không trừ: kích thước nhà máy = kích thước đo' : null,
+    const kieu = h('div', { class: 'seg nho', role: 'group', 'aria-label': 'Kiểu lắp ' + (tg.ten || '') }, KIEU.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': (tg.kieuLap || 'lot_khung') === k ? 'true' : 'false', disabled: !sua, title: k === 'phu_bi' || k === 'khung_hem' ? 'Không trừ: kích thước nhà máy = kích thước đo' : null,
       onclick: () => { if ((tg.kieuLap || 'lot_khung') !== k) lam([{ loai: 'suaTang', tangId: tg.id, doi: { kieuLap: k }, goc: { kieuLap: tg.kieuLap || 'lot_khung' } }], { veLai: true }); } },
       k === 'lot_khung' ? t + ' −' + (tg.truRong !== undefined && tg.kieuLap !== 'phu_bi' ? tg.truRong : tru.rong) : t)));
     const tuyChinh = (tg.kieuLap === 'tuy_chinh') ? h('span', { class: 'trutang' }, 'Trừ ',
@@ -457,6 +486,8 @@
       cur = ctx.id;
       const s = st(cur);
       if (doiCT || !s.local) tai(cur); // mỗi lần mở tab lấy bản mới nhất
+      theoAnh = null;
+      if (V3.ANH) { if (!ngheAnh) { ngheAnh = true; V3.ANH.nghe(capNhatAnh); } if (!V3.ANH.st(cur).ds) V3.ANH.tai(cur); }
       ve();
     }
   };

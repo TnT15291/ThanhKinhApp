@@ -27,7 +27,7 @@ const giong = (arr, buf) => arr.length === buf.length && arr.every((x, i) => (x 
 function taiLen(goi, email, ct, buf, o) {
   o = o || {};
   const id = o.id || maMoi();
-  const p = { id, congTrinh: ct, ten: o.ten || 'IMG_0001.jpg', mime: o.mime === undefined ? 'image/jpeg' : o.mime, kichThuoc: buf.length, nhom: o.nhom || 'khao_sat', buoc: o.buoc || '', ghiChu: o.ghiChu || '' };
+  const p = { id, congTrinh: ct, ten: o.ten || 'IMG_0001.jpg', mime: o.mime === undefined ? 'image/jpeg' : o.mime, kichThuoc: buf.length, nhom: o.nhom || 'khao_sat', buoc: o.buoc || '', ghiChu: o.ghiChu || '', tamId: o.tamId || '' };
   if (buf.length <= 4 * MB && !o.tungPhan) return Object.assign(goi(email, 'taiLenBatDau', Object.assign({ b64: b64(buf) }, p)), { id });
   const bd = goi(email, 'taiLenBatDau', p);
   if (!bd.ok) return Object.assign(bd, { id });
@@ -200,6 +200,33 @@ phan('Thư mục bị xóa, chưa cài đặt, ảnh nhỏ, nhật ký, kiểm t
   g('v3CauHinhGhi_')(D.ss, 'thuMucHoSoId', '', '');
   const ch = taiLen(goi, 'nv@gmail.com', 'TK-26-028', bytes(10));
   ok(!ch.ok && /1\. Cài đặt/.test(ch.error), 'chưa có thư mục Hồ sơ → chỉ cách sửa', ch.error);
+});
+
+// 13/12/2026 · ảnh / hình vẽ gắn với tấm kính, in kèm đơn đặt kính
+phan('Ảnh tấm kính: gắn, gỡ, ảnh để in', () => {
+  ok(!T.kiemTra({ ten: 'a.jpg', mime: 'image/jpeg', kichThuoc: 10, tamId: 'a 1;x' }).ok && T.kiemTra({ ten: 'a.jpg', mime: 'image/jpeg', kichThuoc: 10, tamId: 'a12' }).sach.tamId === 'a12', 'mã tấm hợp lệ / không hợp lệ');
+  const ds = [{ id: 1, tamId: 'a', mime: 'image/jpeg', taoLuc: '2' }, { id: 2, tamId: 'a', mime: 'image/png', taoLuc: '1' }, { id: 3, tamId: 'b', mime: 'application/pdf', taoLuc: '1' }, { id: 4, tamId: 'a', mime: 'image/jpeg', trangThai: 'da_xoa' }, { id: 5, mime: 'image/jpeg' }];
+  const theo = T.anhTheoTam(ds);
+  ok(Object.keys(theo).join() === 'a' && theo.a.map(r => r.id).join() === '2,1', 'nhóm theo tấm: chỉ ảnh còn, cũ trước', theo);
+  const { D, goi, doc } = moi();
+  // Bảng TaiLieu cũ (trước 13/12) chưa có cột tamId: tải ảnh thường không thêm cột, ảnh tấm thì tự thêm.
+  const sh = D.ss.getSheetByName('TaiLieu') || D.ss.insertSheet('TaiLieu'), cotCu = D.g('v3Cot_')('TaiLieu').filter(c => c !== 'tamId');
+  sh.getRange(1, 1, 1, cotCu.length + 1).setValues([cotCu.concat([''])]);
+  const cot = () => sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const r0 = taiLen(goi, 'nv@gmail.com', 'TK-26-033', bytes(20));
+  ok(r0.ok && cot().indexOf('tamId') < 0, 'ảnh thường: không thêm cột', [r0.error, cot()]);
+  const r = taiLen(goi, 'tho@gmail.com', 'TK-26-033', bytes(50, 3), { tamId: 'a5', ghiChu: 'Tấm 5' });
+  ok(r.ok && r.data.taiLieu.tamId === 'a5', 'thợ gắn ảnh vào tấm', r.error || r.data);
+  ok(cot().indexOf('tamId') >= 0 && doc('TaiLieu').find(x => x.id === r.id).tamId === 'a5', 'tự thêm cột tamId, ghi đúng dòng', cot());
+  const dsCt = goi('xem@gmail.com', 'docTaiLieu', { congTrinh: 'TK-26-033' }).data.ds;
+  ok(dsCt.find(x => x.id === r.id).tamId === 'a5' && dsCt.find(x => x.id === r0.id).tamId === '', 'danh sách trả tamId');
+  const ai = goi('xem@gmail.com', 'anhTamIn', { congTrinh: 'TK-26-033', id: r.id });
+  ok(ai.ok && /^data:image\/jpeg;base64,/.test(ai.data.dataUrl) && Buffer.from(ai.data.dataUrl.split(',')[1], 'base64').length === 50, 'ảnh để in: nguyên ảnh, dạng data URL', ai);
+  ok(goi('xem@gmail.com', 'anhTamIn', { congTrinh: 'TK-26-028', id: r.id }).data.dataUrl === null, 'ảnh của công trình khác: không trả');
+  const tl = doc('TaiLieu').find(x => x.id === r.id);
+  const go = goi('tho@gmail.com', 'suaTaiLieu', { id: r.id, du: { tamId: '' }, version: tl.version, goc: { tamId: 'a5' } });
+  ok(go.ok && go.data.taiLieu.tamId === '' && doc('TaiLieu').find(x => x.id === r.id).tamId === '', 'gỡ khỏi tấm (ảnh vẫn còn)', go.error);
+  ok(!goi('nv@gmail.com', 'suaTaiLieu', { id: r.id, du: { tamId: 'x y' }, version: go.data.taiLieu.version }).ok, 'mã tấm sai → từ chối');
 });
 
 console.log('\n' + (soLoi ? '✗ ' + soLoi + ' lỗi, ' : '✓ 0 lỗi, ') + soDat + ' phép kiểm đạt.');

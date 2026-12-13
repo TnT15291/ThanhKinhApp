@@ -39,6 +39,7 @@
   let henLogo = null;
   const logo = () => henLogo || (henLogo = V3.goi('logoCongTy').then(r => r.dataUrl || '').catch(() => ''));
   async function chuanBi(a) {
+    a = await V3.IN.chuanBiIn(a); // đặt kính: ảnh tấm hình đặc biệt
     const ct = a.congTy || {};
     if (!ct.logo || /^data:/.test(ct.logo)) return a;
     return Object.assign({}, a, { congTy: Object.assign({}, ct, { logo: await logo() }) });

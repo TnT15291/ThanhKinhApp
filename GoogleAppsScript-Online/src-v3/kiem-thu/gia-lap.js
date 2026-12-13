@@ -190,6 +190,7 @@ function giaLapDrive(D, opts) {
     if (!t) throw khongCo();
     return {
       getId: () => id, getName: () => t.ten, setDescription: d => { t.moTa = d; },
+      getMimeType: () => t.mime, getSize: () => t.bytes.length, getBlob: () => blob(t.bytes, t.mime, t.ten),
       setTrashed: v => { if (t.boi !== D.env.email && D.env.email !== 'chu@gmail.com') throw Error('Access denied: chỉ chủ tệp bỏ vào thùng rác được.'); t.rac = !!v; },
       getThumbnail: () => (/^image\//.test(t.mime) ? (opts.anhThat ? blob(t.bytes, t.mime, 'thumb') : blob(t.bytes.slice(0, 64), 'image/png', 'thumb.png')) : null)
     };

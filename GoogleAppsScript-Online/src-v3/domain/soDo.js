@@ -2,7 +2,7 @@
  * domain/soDo.js — số đo theo tầng/tấm (DU-LIEU.md, bảng SoDo).
  * Thay cho công thức của Bảng Số Liệu Gốc (E = Rộng×Cao/1e6, G = E×SL) và Bảng Đặt Hàng Nhà Máy (Rộng−15, Cao−15).
  *
- * soDo = { tang: [{ id, ten, viTri ('Trệt', 'Tum'…, có thể trống), kieuLap: 'lot_khung'|'phu_bi'|'tuy_chinh', truRong, truCao, loaiKinh,
+ * soDo = { tang: [{ id, ten, viTri ('Trệt', 'Tum'…, có thể trống), kieuLap: 'lot_khung'|'phu_bi'|'khung_hem'|'tuy_chinh', truRong, truCao, loaiKinh,
  *                   tam: [{ id, kyHieu, rong, cao, sl, ghiChuNM, truRong, truCao }] }],
  *          phuKien: [{ id, ten, donVi, sl }],
  *          nghiemThu: { <id tấm>: { rong, cao, sl } } }
@@ -24,7 +24,9 @@ const DomSoDo = (function () {
     trung_id: 'Trùng mã tấm (lỗi dữ liệu)'
   };
 
-  const TEN_KIEU = { lot_khung: 'Lọt khung', phu_bi: 'Phủ khung (phủ bì)', tuy_chinh: 'Tùy chỉnh' };
+  const TEN_KIEU = { lot_khung: 'Lọt khung', phu_bi: 'Phủ khung (phủ bì)', khung_hem: 'Khung hèm', tuy_chinh: 'Tùy chỉnh' };
+  // Kiểu lắp không trừ kích thước nhà máy (trừ khi tầng / tấm ghi mức trừ riêng). Khung hèm: không trừ (chốt 13/12/2026).
+  const KHONG_TRU = { phu_bi: true, khung_hem: true };
   // Vị trí tầng có sẵn trong ô gợi ý; quản trị thêm chỗ khác ở Cài đặt → Danh mục → Vị trí tầng (loại "vi_tri_tang").
   const VI_TRI = ['Hầm', 'Trệt', 'Lửng', 'Tầng 1', 'Tầng 2', 'Tầng 3', 'Tầng 4', 'Tầng 5', 'Tum'];
   function dsViTri(them) {
@@ -39,9 +41,9 @@ const DomSoDo = (function () {
   // Dòng tiêu đề tầng trên bản in: "Trệt · T1 · Lọt khung". Tên tầng đã là kiểu lắp ("Phủ bì") thì không ghi hai lần. Tùy chỉnh là cách trừ nội bộ: không in.
   function tieuDeTang(t) {
     const kieu = (t && t.kieuLap) || 'lot_khung', f = C().fold(t && t.ten), nhan = kieu === 'tuy_chinh' ? '' : TEN_KIEU[kieu];
-    const RE = kieu === 'phu_bi' ? /^phu ?(bi|khung)/ : /^lot ?khung/;
+    const RE = kieu === 'phu_bi' ? /^phu ?(bi|khung)/ : kieu === 'khung_hem' ? /^khung ?hem/ : /^lot ?khung/;
     if (!nhan || !RE.test(f)) return [tenTang(t), nhan].filter(Boolean).join(' · ');
-    return /^(phu ?(bi|khung)|lot ?khung)( \(phu bi\))?$/.test(f) ? [String(t.viTri || '').trim(), nhan].filter(Boolean).join(' · ') : tenTang(t);
+    return /^(phu ?(bi|khung)|lot ?khung|khung ?hem)( \(phu bi\))?$/.test(f) ? [String(t.viTri || '').trim(), nhan].filter(Boolean).join(' · ') : tenTang(t);
   }
 
   function rong() { return { tang: [], phuKien: [], nghiemThu: {} }; }
@@ -51,13 +53,13 @@ const DomSoDo = (function () {
       phuKien: Array.isArray(o.phuKien) ? o.phuKien : [], nghiemThu: o.nghiemThu && typeof o.nghiemThu === 'object' ? o.nghiemThu : {} };
   }
 
-  // Mức trừ của một tấm: tấm (nếu ghi) → tầng → mặc định. Tầng Phủ bì luôn 0 nếu tầng không ghi.
+  // Mức trừ của một tấm: tấm (nếu ghi) → tầng → mặc định. Tầng Phủ bì, Khung hèm luôn 0 nếu tầng không ghi.
   function muTru(tam, tang, md) {
     const so = C().so, m = md || TRU_MAC_DINH;
     const tuTang = k => {
       const v = so(tang[k]);
       if (v !== null) return v;
-      return tang.kieuLap === 'phu_bi' ? 0 : so(m[k === 'truRong' ? 'rong' : 'cao']) || 0;
+      return KHONG_TRU[tang.kieuLap] ? 0 : so(m[k === 'truRong' ? 'rong' : 'cao']) || 0;
     };
     const r = so(tam.truRong), c = so(tam.truCao);
     return { rong: r !== null ? r : tuTang('truRong'), cao: c !== null ? c : tuTang('truCao') };
@@ -332,7 +334,7 @@ const DomSoDo = (function () {
   const TRUONG_TANG = ['ten', 'kieuLap', 'truRong', 'truCao', 'loaiKinh', 'viTri'];
   const TRUONG_PK = ['ten', 'donVi', 'sl'];
   const TRUONG_NT = ['rong', 'cao', 'sl'];
-  const KIEU_LAP = ['lot_khung', 'phu_bi', 'tuy_chinh'];
+  const KIEU_LAP = ['lot_khung', 'phu_bi', 'khung_hem', 'tuy_chinh'];
   const SO = ['rong', 'cao', 'sl', 'truRong', 'truCao'];
   const DAI = { kyHieu: 30, ghiChuNM: 200, ten: 60, viTri: 40, loaiKinh: 80, donVi: 20 };
 

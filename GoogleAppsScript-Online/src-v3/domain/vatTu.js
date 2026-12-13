@@ -148,6 +148,7 @@ const DomVatTu = (function () {
     const t = txt(nhom).replace(/[\s.\-_]/g, ''), L = VT.loai;
     if (/^tr\d*$/.test(t)) return L.TR;                 // MS-01: Tr thắng mọi dấu hiệu
     if (/phubi|phukhung/.test(t)) return L.PHU;
+    if (kieuLap === 'khung_hem') return L.HEM;          // V3: tầng chọn kiểu lắp Khung hèm
     const theoT = q.phu3 ? L.PHU : q.hem ? L.HEM : L.LOT; // phủ 3 mặt thắng hèm
     if (/^t\d+$/.test(t)) return theoT;
     if (kieuLap === 'lot_khung' || kieuLap === 'tuy_chinh') return theoT; // V3: tầng ghi rõ kiểu lắp

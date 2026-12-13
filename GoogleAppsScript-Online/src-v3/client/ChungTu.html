@@ -319,7 +319,7 @@
             h('tr', null, h('th', { text: 'Rộng' }), h('th', { text: 'Cao' }))),
           h('tbody', null, thanTheoTang(a, dk.dong, 8, d => h('tr', null, td(d.stt), td(d.kyHieu), td(d.rong, { class: 's' }), td(d.cao, { class: 's' }), td(so(d.m2Tam, 6), { class: 's' }), td(d.sl, { class: 's' }), td(so(d.m2, 6), { class: 's' }), td(d.ghiChu)))),
           h('tfoot', null, h('tr', null, td('TỔNG =', { colspan: 5 }), td(so(dk.tongTam), { class: 's' }), td(so(dk.tongM2, 6), { class: 's' }), td('')))),
-        ...chan(a, meta, null));
+        ...chan(a, meta, null), hinhTam(a));
     } else if (a.loai === 'bien_ban') {
       const nt = a.nt, ch = n => (n === null || n === undefined || n === 0 ? '' : (n > 0 ? '+' : '') + so(n, 6));
       trang.append(...dau(a, [['Ngày lắp đặt:', a.thongTin.ngayLap ? K.ngayVN(a.thongTin.ngayLap) : '']]),
@@ -333,11 +333,36 @@
     } else if (VE_THEM[a.loai]) VE_THEM[a.loai](trang, a, meta);
     return trang;
   }
+  /**
+   * Ảnh / hình vẽ của tấm hình đặc biệt, in sau bảng đặt kính (13/12/2026). Ảnh lấy theo mã tấm lúc in (bản chốt cũng in ảnh hiện có).
+   * In / PDF / Telegram: a._hinh = { tamId: [data URL] } do chuanBiIn chuẩn bị. Xem trước trên màn hình: ảnh nhỏ của Drive.
+   */
+  const henAnh = {};
+  function hinhTam(a) {
+    if (!a.dk || !V3.ANH) return null;
+    const ctId = a.thongTin && a.thongTin.id;
+    if (!a._hinh && ctId && !V3.ANH.st(ctId).ds && V3.ANH.st(ctId).tt !== 'loi') { if (!henAnh[ctId]) henAnh[ctId] = V3.ANH.tai(ctId).then(() => { delete henAnh[ctId]; baoDoi(ctId); }); return null; }
+    const theo = a._hinh ? null : V3.ANH.anhTam(ctId);
+    const src = d => (a._hinh ? a._hinh[d.tamId] || [] : (theo[d.tamId] || []).map(V3.ANH.srcXem));
+    const ds = a.dk.dong.map(d => ({ d, anh: src(d) })).filter(x => x.anh.length);
+    if (!ds.length) return null;
+    const kt = d => (d.rong || '?') + ' × ' + (d.cao || '?') + ' mm';
+    return h('section', { class: 'a4-hinh' }, h('h2', { text: 'Hình tấm đặc biệt (' + ds.length + ' tấm)' }),
+      h('table', null, h('tbody', null, ds.map(({ d, anh }) => h('tr', null, h('td', null,
+        h('div', { class: 'a4-hinh-nhan' }, h('b', { text: 'Tấm ' + d.stt + (d.kyHieu ? ' · ' + d.kyHieu : '') }), ' · Kích thước đặt ' + kt(d) + (d.sl > 1 ? ' · SL ' + d.sl : '') + (d.ghiChu ? ' · ' + d.ghiChu : '')),
+        h('div', { class: 'a4-hinh-anh' }, anh.map(u => { const i = h('img', { src: u, alt: 'Ảnh tấm ' + d.stt }); i.addEventListener('error', () => i.replaceWith(h('i', { class: 'muted', text: '(ảnh hiện khi In / PDF)' }))); return i; }))))))));
+  }
+  // Trước khi in / xuất PDF / gửi: đổi ảnh tấm sang data URL (trình duyệt chụp được vào PDF).
+  async function chuanBiIn(a) {
+    if (!a || a.loai !== 'dat_kinh' || !a.dk || !V3.ANH || a._hinh) return a;
+    try { return Object.assign({}, a, { _hinh: await V3.ANH.anhIn(a.thongTin.id, a.dk.dong.map(d => d.tamId)) }); }
+    catch (e) { V3.bao('Chưa lấy được ảnh tấm để in: ' + e.message, { loi: true }); return a; }
+  }
   // Bản in của tab khác (GĐ7: đơn vật tư, phiếu cắt sập) đăng ký vào đây, dùng chung đầu trang / chân trang / hộp in.
   const VE_THEM = {};
   // In bằng hộp in của trình duyệt (chọn "Lưu dưới dạng PDF" để có file). Chỉ in trang A4, ẩn phần còn lại.
   async function inRa(a, meta) {
-    try { a = await V3.coTen(a, meta); } catch (e) { V3.bao('Chưa in được: ' + e.message, { loi: true }); return; }
+    try { a = await chuanBiIn(await V3.coTen(a, meta)); } catch (e) { V3.bao('Chưa in được: ' + e.message, { loi: true }); return; }
     const vung = document.getElementById('vung-in') || document.body.appendChild(h('div', { id: 'vung-in' }));
     vung.replaceChildren(veThat(a, meta));
     const tieuDe = document.title;
@@ -353,6 +378,6 @@
   const baoDoiTang = (chot, khac) => h('p', { class: 'bao', style: 'margin:0', text: 'Tên, vị trí hoặc kiểu lắp của tầng đã đổi sau bản chốt v' + chot.phienBan + ' (số tấm và tiền không đổi). Bản chốt vẫn in theo tên cũ; chốt lại nếu muốn in tên mới.' });
   // Dòng tiêu đề tầng trong bảng trên màn hình: đặt trước dòng i nếu dòng đó mở đầu một tầng.
   const hangTang = (a, ds, i, soCot) => { const t = (a.tang || []).find(x => x.id === ds[i].tangId); return t && (!i || ds[i - 1].tangId !== ds[i].tangId) ? h('tr', { class: 'tang' }, h('td', { colspan: soCot, text: t.nhan })) : null; };
-  V3.IN = { baoDoiTang, hangTang, ve, veThat, inRa, so, tien, td, dau, chan, congNo, them: (loai, fn) => { VE_THEM[loai] = fn; } };
+  V3.IN = { baoDoiTang, hangTang, ve, veThat, inRa, chuanBiIn, so, tien, td, dau, chan, congNo, them: (loai, fn) => { VE_THEM[loai] = fn; } };
 })();
 </script>

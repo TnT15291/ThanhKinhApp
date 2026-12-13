@@ -48,19 +48,42 @@ const DomPhieu = (function () {
     [/^luu y/, 'luuY'], [/^link/, 'linkDrive']
   ];
   const TRUONG_TT = ['tenKhach', 'sdt', 'diaChi', 'loaiKinh', 'loaiSap', 'mauSonNgoai', 'ngayDat', 'ngayLap', 'luuY', 'linkDrive'];
+  // Trường chữ được chia nhiều ô trên cùng hàng (phiếu tự làm: "Kính | An Toàn | 8.38 mm | Hải Long"): ghép lại.
+  const GHEP_TT = ['tenKhach', 'diaChi', 'loaiKinh', 'loaiSap', 'mauSonNgoai', 'luuY'];
   const laNhan = v => typeof v === 'string' && /\S\s*:\s*$/.test(v);
+  const khoaNhan = v => { if (!laNhan(v)) return ''; const f = fold(v).replace(/\s*:\s*$/, ''); return (NHAN_TT.find(x => x[0].test(f)) || [])[1] || ''; };
+  const laGoiY = v => typeof v === 'string' && /\S\s*[:=]\s*$/.test(v); // "Màu sập:", "Bát to =": chỉ lấy khi có ô điền sau
+  const laChuThich = v => /^\(.*\)$/.test(chu(v)); // "(lấy theo sheet Số đo)"
   function docNhan(m, denHang) {
     const out = {};
     for (let r = 1; r <= Math.min(denHang, (m || []).length); r++) {
       const row = m[r - 1] || [];
       for (let c = 1; c <= row.length; c++) {
-        if (!laNhan(row[c - 1])) continue;
-        const f = fold(row[c - 1]).replace(/\s*:\s*$/, '');
-        const k = (NHAN_TT.find(x => x[0].test(f)) || [])[1];
+        const k = khoaNhan(row[c - 1]);
         if (!k || out[k] !== undefined) continue;
-        let gt = '';
-        for (let j = c + 1; j <= Math.min(row.length, c + 3); j++) { const x = row[j - 1]; if (laNhan(x)) break; if (chu(x) !== '') { gt = x; break; } }
-        out[k] = gt;
+        if (GHEP_TT.indexOf(k) < 0) { // một ô: số điện thoại, ngày, mã, link giữ nguyên kiểu
+          let gt = '';
+          for (let j = c + 1; j <= Math.min(row.length, c + 3); j++) { const x = row[j - 1]; if (laNhan(x)) break; if (chu(x) !== '' && !laChuThich(x)) { gt = x; break; } }
+          out[k] = gt;
+          continue;
+        }
+        // Ghép các ô tới nhãn kế tiếp. Ô gợi ý không có giá trị điền sau thì bỏ.
+        // Ô gợi ý chỉ nhận giá trị ở ô liền bên phải (ô trống = chưa điền, không lấy ô xa hơn).
+        const phan = [];
+        let goiY = '', cotGoiY = 0;
+        for (let j = c + 1; j <= row.length; j++) {
+          const x = row[j - 1];
+          if (khoaNhan(x)) break;
+          if (chu(x) === '' || laChuThich(x)) continue;
+          if (laGoiY(x)) { goiY = chu(x); cotGoiY = j; continue; }
+          if (goiY && j === cotGoiY + 1) phan.push({ goiY, gt: x }); else phan.push({ gt: x });
+          goiY = '';
+        }
+        // Mẫu có chữ cố định "Kính " ở ô đầu loại kính: chỉ có chữ đó = chưa điền. Sơn ngoài "CÓ | màu" → lấy màu.
+        if (k === 'loaiKinh' && phan.length === 1 && fold(phan[0].gt) === 'kinh') { out[k] = ''; continue; }
+        if (k === 'mauSonNgoai' && phan.length > 1 && !phan[0].goiY && fold(phan[0].gt) === 'co') phan.shift();
+        if (phan.length === 1 && !phan[0].goiY) { out[k] = phan[0].gt; continue; }
+        out[k] = phan.map((p, i) => (i ? (p.goiY || phan[i - 1].goiY ? ', ' : ' ') : '') + (p.goiY ? p.goiY + ' ' : '') + chu(p.gt)).join('');
       }
     }
     return out;
@@ -129,6 +152,7 @@ const DomPhieu = (function () {
   function docKieu(v) {
     const f = fold(v);
     if (!f) return null;
+    if (/khung ?hem/.test(f)) return { kieuLap: 'khung_hem' };
     if (/phu ?(bi|khung)|khong tru/.test(f)) return { kieuLap: 'phu_bi' };
     const m = /(\d+(?:[.,]\d+)?)\s*[\/x×*\-]\s*(\d+(?:[.,]\d+)?)/.exec(f);
     if (m) return { kieuLap: 'tuy_chinh', truRong: soO(m[1]), truCao: soO(m[2]) };
@@ -558,14 +582,42 @@ const DomPhieu = (function () {
     wb.eachSheet(ws => {
       if (!laSheet(ws.name)) return;
       const nr = Math.min(ws.rowCount || 0, TOI_DA.hang), nc = Math.min(ws.columnCount || 0, TOI_DA.cot), rows = [];
-      for (let r = 1; r <= nr; r++) { const row = ws.getRow(r), a = []; for (let c = 1; c <= nc; c++) a.push(giaTriExcel(row.getCell(c).value)); rows.push(a); }
+      // Ô gộp: chỉ ô đầu có giá trị (ExcelJS chép giá trị vào mọi ô con), giống Google Sheets, để không ghép / không tách tầng hai lần.
+      const oCon = o2 => o2.isMerged && o2.master && o2.master.address !== o2.address;
+      for (let r = 1; r <= nr; r++) { const row = ws.getRow(r), a = []; for (let c = 1; c <= nc; c++) { const o2 = row.getCell(c); a.push(oCon(o2) ? '' : giaTriExcel(o2.value)); } rows.push(a); }
       sheets[ws.name] = rows;
     });
     return { ten: ten || '', sheets };
   }
 
   // ---------- Dựng tệp mẫu .xlsx (ExcelJS) ----------
-  const MAU = { nen: 'FFF1F5F9', vien: 'FFCBD5E1', dien: 'FFFFF7E6', chi: 'FF64748B', cam: 'FFC2410C', tieuDe: 'FF0F172A' };
+  const MAU = { nen: 'FFF1F5F9', vien: 'FFCBD5E1', dien: 'FFFFF7E6', goiY: 'FFFEF1CC', chi: 'FF64748B', cam: 'FFC2410C', tieuDe: 'FF0F172A' };
+  // Ô chọn của mẫu Drive "Phiếu nhập V3 - Quản trị - mẫu trống" (13/12/2026). Chỉ gợi ý: gõ chữ khác vẫn được.
+  const DS_PHIEU = {
+    loaiKinh: ['Cường Lực', 'An Toàn'], doDay: ['8.38 mm', '10.38 mm', '10.0 mm', '6.38 mm', '8.00mm'], hang: ['Hải Long', 'Việt Nhật', 'Thành Đồng'],
+    mauKinh: ['Màu Trắng trong', 'Màu ghi', 'Màu Trà', 'TFD', 'HL102'], sap: ['Sập 25mm', 'Sập 38mm', 'Khung hèm'],
+    mauSap: ['Màu ghi', 'Màu Trắng', 'Màu Cà Phê', 'Màu đen', 'Khung hèm'], son: ['CÓ', 'Không'],
+    kieuLap: ['Lọt khung', 'Phủ khung (phủ bì)', 'Khung hèm', 'Tùy chỉnh 10/10']
+  };
+  // Chia chữ đã lưu trên app ra các ô của phiếu điền sẵn; đọc lại (docNhan) ghép ra đúng chữ cũ. Không chia được thì để cả chữ ở ô đầu.
+  function tachKinh(s) {
+    const goc = chu(s);
+    if (!goc) return { loai: '', day: '', hang: '', mau: '' };
+    let con = goc.replace(/^kính\s+/i, '');
+    if (con === goc) return { ca: goc };
+    const lay = ds => { const f = fold(con); const x = ds.filter(v => f === fold(v) || f.indexOf(fold(v) + ' ') === 0).sort((a, b) => b.length - a.length)[0];
+      if (!x) return null; const v = con.slice(0, x.length); con = con.slice(x.length).trim(); return v; };
+    const loai = lay(DS_PHIEU.loaiKinh), day = loai && lay(DS_PHIEU.doDay), hang = day && lay(DS_PHIEU.hang);
+    return hang ? { loai, day, hang, mau: con } : { ca: goc };
+  }
+  function tachSap(s) { const g = chu(s), m = /^(.*?), Màu sập: (.+)$/.exec(g); return m ? { sap: m[1], mau: m[2] } : { sap: g, mau: '' }; }
+  function tachSon(s) { const g = chu(s), f = fold(g); return !g ? { co: '', mau: '' } : f === 'khong' || f === 'co' ? { co: g, mau: '' } : { co: 'CÓ', mau: g }; }
+  function tachLuuY(s) {
+    let con = String(s === null || s === undefined ? '' : s), to = '', nho = '';
+    const m1 = /^Bát to = ([^,\n]*)(?:, |$)/.exec(con); if (m1) { to = m1[1]; con = con.slice(m1[0].length); }
+    const m2 = /^Bát nhỏ = ([^,\n]*)(?:, |$)/.exec(con); if (m2) { nho = m2[1]; con = con.slice(m2[0].length); }
+    return { to, nho, khac: con };
+  }
   const chuCot = n => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   // Ngày ghi dạng số sê-ri của Excel (số ngày từ 30/12/1899) + định dạng dd/mm/yyyy: Excel và Google Sheets đều hiện là ngày.
   const ngayExcel = iso => { const n = C().isoNgay(iso); if (!n) return iso || ''; const p = n.split('-').map(Number); return Math.round((Date.UTC(p[0], p[1] - 1, p[2]) - Date.UTC(1899, 11, 30)) / 864e5); };
@@ -616,8 +668,9 @@ const DomPhieu = (function () {
       ['• Ngày gõ dạng 07/12/2026. Tiền gõ 2000000, 2.000.000 hoặc 2tr.', {}],
       ['', {}], ['Sheet "Số đo" (giống Bảng Số Liệu Gốc của File Mẫu)', { bold: true }],
       ['• Mỗi hàng một tấm: Rộng, Cao (mm), SL. Ghi tên tầng (Trệt, Tầng 1, Tum, T1, Phủ khung…) ở cột "Tầng / nhóm" tại hàng đầu của tầng; các hàng dưới thuộc tầng đó.', {}],
-      ['• Kiểu lắp ghi ở hàng đầu của tầng: Lọt khung (trừ ' + ((du.truMacDinh && du.truMacDinh.rong) || 15) + '/' + ((du.truMacDinh && du.truMacDinh.cao) || 15) + ' mm), Phủ khung (phủ bì, không trừ) hoặc "Tùy chỉnh 10/20" (trừ rộng/cao).', {}],
+      ['• Kiểu lắp ghi ở hàng đầu của tầng: Lọt khung (trừ ' + ((du.truMacDinh && du.truMacDinh.rong) || 15) + '/' + ((du.truMacDinh && du.truMacDinh.cao) || 15) + ' mm), Phủ khung (phủ bì, không trừ), Khung hèm (không trừ) hoặc "Tùy chỉnh 10/20" (trừ rộng/cao).', {}],
       ['• Phụ kiện: gõ tên vào cột Rộng (vd "V inox cây 3m"), đơn vị vào cột Cao (cây, bộ…), số lượng vào SL.', {}],
+      ['• Thông tin khách: loại kính chọn từng ô (Cường Lực / An Toàn, độ dày, hãng, màu), loại sập + màu sập, sơn ngoài (CÓ + màu), Lưu ý có ô Bát to, Bát nhỏ và ô ghi thêm. Ô chọn chỉ là gợi ý, gõ chữ khác vẫn được. App ghép các ô trên cùng hàng lại.', {}],
       ['• Có số đo trong phiếu thì bảng này là TOÀN BỘ số đo của công trình: tấm có trên app mà không có trong phiếu sẽ bị xóa. Muốn sửa số đo đã có, tải "phiếu điền sẵn" của công trình rồi sửa trên đó.', {}],
       ['• Cột "Nghiệm thu thực tế" (Rộng TT, Cao TT, SL TT): điền sau khi lắp, chỉ khi số thực tế khác số đặt.', {}]];
     if (nv) dongHD.push(['• Cột "Đơn giá": giá mỗi m² của tấm (phụ kiện: giá mỗi đơn vị). App ghi vào bản nháp báo giá; chốt báo giá vẫn làm trên app.', {}]);
@@ -654,13 +707,25 @@ const DomPhieu = (function () {
     nhanO(5, P2, 'Điện thoại:', tt.sdt || '', rongP, '@');
     nhanO(6, 1, 'Địa chỉ thi công:', tt.diaChi, 5);
     nhanO(6, P2, 'Link Drive:', tt.linkDrive, rongP);
-    nhanO(7, 1, 'Chủng loại kính:', tt.loaiKinh, 5);
-    nhanO(8, 1, 'Loại Sập:', tt.loaiSap, 5);
-    nhanO(8, P2, 'Sơn ngoài màu:', tt.mauSonNgoai, rongP);
+    // Hàng 7, 8, 10 theo mẫu Drive của chủ (13/12/2026): ô chọn chia nhiều cột, ô gợi ý; app ghép lại khi đọc (docNhan).
+    const oDien = (r, c, gt, ds, den) => {
+      if (den > c) ws.mergeCells(r, c, r, den);
+      const o2 = ws.getCell(r, c);
+      o2.value = gt === undefined || gt === null || gt === '' ? null : gt;
+      o2.alignment = { vertical: 'top', wrapText: true };
+      if (sua) { o2.fill = nen(MAU.dien); o2.border = vien(); dsChon(ws, o2, ds); }
+    };
+    const oGoiY = (r, c, chuGoiY) => { const o2 = ws.getCell(r, c); o2.value = chuGoiY; o2.font = { color: { argb: MAU.chi } }; if (sua) o2.fill = nen(MAU.goiY); };
+    const nhan = (r, c, chuNhan) => { ws.getCell(r, c).value = chuNhan; ws.getCell(r, c).font = { bold: true }; };
+    const kinh = tachKinh(tt.loaiKinh), sap = tachSap(tt.loaiSap), son = tachSon(tt.mauSonNgoai), ly = tachLuuY(tt.luuY);
+    nhan(7, 1, 'Chủng loại kính:');
+    if (kinh.ca) oDien(7, 3, kinh.ca, null, 7);
+    else { ws.getCell(7, 3).value = 'Kính '; oDien(7, 4, kinh.loai, DS_PHIEU.loaiKinh); oDien(7, 5, kinh.day, DS_PHIEU.doDay); oDien(7, 6, kinh.hang, DS_PHIEU.hang); oDien(7, 7, kinh.mau, DS_PHIEU.mauKinh); }
+    nhan(8, 1, 'Loại Sập:'); oDien(8, 2, sap.sap, DS_PHIEU.sap); oGoiY(8, 3, 'Màu sập: '); oDien(8, 4, sap.mau, DS_PHIEU.mauSap, 7);
+    nhan(8, P2, 'Sơn ngoài màu:'); oDien(8, P2 + 1, son.co, DS_PHIEU.son); oDien(8, P2 + 2, son.mau, null, soCot);
     nhanO(9, 1, 'Ngày lắp đặt:', tt.ngayLap ? ngayExcel(tt.ngayLap) : '', 2, 'dd/mm/yyyy');
-    nhanO(10, 1, 'Lưu ý:', tt.luuY, soCot - 2);
+    nhan(10, 1, 'Lưu ý:'); oGoiY(10, 2, 'Bát to = '); oDien(10, 3, ly.to); oGoiY(10, 4, 'Bát nhỏ = '); oDien(10, 5, ly.nho); oDien(10, 6, ly.khac, null, soCot);
     ws.getRow(10).height = 32;
-    if (du.dsLoaiKinh && sua) dsChon(ws, ws.getCell(7, 3), du.dsLoaiKinh);
     // Hàng 11 (nhóm) + 12 (tên cột)
     hangTieuDe(ws, HANG_TIEU_DE, cot.map(c => [c[0], c[1], c[3]]));
     cot.forEach((c, i) => { if (c[2]) { const o2 = ws.getCell(HANG_TIEU_DE - 1, i + 1); o2.value = c[2]; o2.font = { bold: true, size: 9 }; o2.fill = nen(MAU.nen); o2.alignment = { horizontal: 'center' }; o2.border = vien(); } });
@@ -693,7 +758,7 @@ const DomPhieu = (function () {
         if (c[0] === 'tang') o2.font = { bold: true };
         if (['rong', 'cao', 'ttRong', 'ttCao'].indexOf(c[0]) >= 0) o2.numFmt = '0';
         if (c[0] === 'donGia') o2.numFmt = '#,##0';
-        if (c[0] === 'kieuLap') dsChon(ws, o2, ['Lọt khung', 'Phủ khung (phủ bì)', 'Tùy chỉnh 10/10']);
+        if (c[0] === 'kieuLap') dsChon(ws, o2, DS_PHIEU.kieuLap);
       });
     }
     const rT = cuoi + 1;
@@ -839,6 +904,6 @@ const DomPhieu = (function () {
   const tenTep = (vaiTro, ct) => ('Phiếu nhập V3 - ' + VAI[vaiTro].ten + (ct ? ' - ' + ct.id + ' - ' + (ct.tenKhach || '') : ' - mẫu trống'))
     .replace(/[\\/:*?"<>|\r\n\t]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120) + '.xlsx';
 
-  return { MAU_SO, SHEET, VAI, coQuyen, laSheet, tenSheet, docKieu, tenKieu, docBuoc, docLoaiTC, docNhan, doc, coCongTrinh, keHoach,
+  return { MAU_SO, SHEET, VAI, TRUONG_TT, DS_PHIEU, coQuyen, laSheet, tenSheet, docKieu, tenKieu, docBuoc, docLoaiTC, docNhan, doc, coCongTrinh, keHoach,
     soSanhSoDo, soSanhGia, giaTriExcel, docSo, taoSo, tenTep, layHienTai, thucHien };
 })();

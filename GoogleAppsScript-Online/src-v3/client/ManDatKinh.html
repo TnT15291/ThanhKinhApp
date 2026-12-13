@@ -92,7 +92,7 @@
       dk.dong.length ? h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon dk' },
         h('thead', null, h('tr', null, ['#', 'Ký hiệu', 'Đo (R×C)', 'Trừ', 'Đặt (R×C)', 'SL', 'm²', 'Ghi chú nhà máy'].concat(tho ? [] : ['Tiền nhập']).map((t, i) => h('th', { class: [2, 3, 4, 5, 6, 8].indexOf(i) >= 0 ? 'so' : null, text: t })))),
         h('tbody', null, kq.dong.map((d, i) => { const x = dk.dong[i]; return [V3.IN.hangTang(anh, dk.dong, i, tho ? 8 : 9), h('tr', { class: x.m2 === null ? 'thieu' : null },
-          h('td', { text: d.stt }), h('td', null, d.kyHieu || '', d.kieuLap === 'tuy_chinh' ? h('span', { class: 'tag', text: 'tùy chỉnh' }) : null),
+          h('td', { text: d.stt }), h('td', null, d.kyHieu || '', d.kieuLap === 'tuy_chinh' ? h('span', { class: 'tag', text: 'tùy chỉnh' }) : d.kieuLap === 'khung_hem' ? h('span', { class: 'tag', text: 'khung hèm' }) : null),
           h('td', { class: 'so mono muted', text: (d.rong || '?') + '×' + (d.cao || '?') }), h('td', { class: 'so mono muted', text: d.truRong || d.truCao ? '−' + d.truRong + '/' + d.truCao : '0' }),
           h('td', { class: 'so mono', text: x.rong ? x.rong + '×' + x.cao : '—' }), h('td', { class: 'so', text: d.sl }), h('td', { class: 'so mono', text: m2(x.m2) }),
           h('td', { class: 'gc' }, ghiChuNM(id, d)), tho ? null : h('td', { class: 'so mono', text: V3.IN.tien(x.tienNhap) }))]; })),

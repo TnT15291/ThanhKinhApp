@@ -143,7 +143,7 @@ const DomChungTu = (function () {
         if (!go(x.rong) && !go(x.cao)) return; // tấm trống: không đánh số (như DomSoDo.tinh)
         stt++;
         if (String(x.kyHieu || '').trim()) ky = String(x.kyHieu).trim();
-        if (!ky || t.kieuLap === 'tuy_chinh' || K.so(x.truRong) !== null || K.so(x.truCao) !== null) return;
+        if (!ky || t.kieuLap === 'tuy_chinh' || t.kieuLap === 'khung_hem' || K.so(x.truRong) !== null || K.so(x.truCao) !== null) return;
         const nhan = ky + ' (tấm ' + stt + ')';
         if ((t.kieuLap || 'lot_khung') === 'lot_khung' && laTr(ky)) out.trTru.push(nhan);
         else if (t.kieuLap === 'phu_bi' && laLot(ky)) out.khongTr.push(nhan);

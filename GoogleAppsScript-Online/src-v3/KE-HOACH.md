@@ -245,6 +245,14 @@ Checklist 107 YC: nhóm 01, 02, 04, 05, 06, 09 được đáp ứng trực tiế
 | 11 | Trán: rộng ≈ mặt sau, cao 300–1200; Sườn: rộng 250–800, cao > 2000; ≥ 4 tấm cùng rộng là 2 bên | `VT.vai`, `doanVai` gợi ý vai trò tấm ở mục Cần xác nhận (vẫn chọn tay) |
 | 12 | A: danh sách NCC + giá mặc định, không tồn kho | Danh mục **Vật tư** (9 mục cố định: giá + NCC mặc định) và **Nhà cung cấp** (SĐT, vật tư cung cấp, ghi chú); đơn vật tư lấy mặc định khi ô trống (chữ xám). **Chờ sếp gửi danh sách NCC** |
 
+### 7.3 Đã chốt 13/12/2026
+
+| Việc | Chốt |
+|---|---|
+| Phiếu nhập | File "Phiếu nhập V3 - Quản trị - mẫu trống" trên Drive là mẫu chung cho mọi khách sau; phiếu app tải về phải giống mẫu này. Tên khách điền theo thực tế |
+| Kiểu lắp Khung hèm | Không trừ khi đặt nhà máy (như phủ bì) |
+| Ảnh tấm kính đặc biệt | Gắn ở tab Số đo, in kèm đơn đặt kính (In, PDF, Telegram) |
+
 ## 8. Rủi ro và cách giảm
 
 | Rủi ro | Cách giảm |
@@ -293,3 +301,5 @@ Checklist 107 YC: nhóm 01, 02, 04, 05, 06, 09 được đáp ứng trực tiế
 | Thợ tự ghi thu chi | Xong (13/12/2026), Web App **@37** | Màn và tab Thu chi của thợ có nút **Ghi khoản đã thu**, **Ghi khoản đã chi**. Chỉ ở công trình được giao; máy chủ luôn lấy tên tài khoản làm Người thu / Người chi; thợ chỉ sửa, xóa khoản tự mình ghi. Khoản thợ ghi tính ngay vào đã thu, còn nợ (chưa có bước duyệt). Xem [GD6.md](GD6.md) |
 | Thu chi tại từng bước | Xong (13/12/2026), Web App **@38** | Danh sách Tiến độ và hộp Sửa bước hiện từng khoản thu, chi của bước (số tiền, chi cho việc gì, ai chi) kèm nút **Chi** ở mọi bước, **Thu** chỉ ở bước đánh dấu "Thu tiền" trong Cài đặt → Quy trình (hiện B3, B6, B9, B11). Khoản chi có cột `buoc`, tự thêm khi lưu. Tab Thu chi: thẻ "Thu chi theo bước". Xem [GD6.md](GD6.md) |
 | Dán số đo nhiều tầng | Xong (13/12/2026), Web App **@39** | Hộp Dán từ Excel / Zalo đọc tên tầng (dòng riêng, đầu dòng, hoặc cột Tầng của bảng) và chia tấm về đúng tầng, chưa có thì tạo; một lần Hoàn tác là gỡ hết. Đã bấm thử trên trình duyệt với bản nén (dữ liệu giả lập). Còn lại: thử với tin Zalo / file đo thật của thợ; chưa đọc được các tầng nằm cạnh nhau theo cột (chỉ cảnh báo). Xem [GD4.md](GD4.md) |
+| Phiếu nhập: thông tin chia nhiều ô | Xong (13/12/2026), Web App **@40** | Loại kính, loại sập, sơn ngoài, khách, địa chỉ, lưu ý chia nhiều ô trên một hàng (phiếu có ô chọn) được ghép lại; ô gợi ý "Màu sập:", "Bát to =" chỉ lấy khi có điền; ô gộp trong .xlsx không bị lặp. run-phieu 78 đạt. Còn: kiểu lắp "Khung hèm" chưa hiểu. Xem [GD11.md](GD11.md) |
+| Phiếu theo mẫu Drive, Khung hèm, ảnh tấm | Xong (13/12/2026), Web App **@41** | Phiếu app tải về giống mẫu chung trên Drive (loại kính 4 ô chọn, sập + màu, sơn CÓ/Không + màu, bát to / bát nhỏ); kiểu lắp **Khung hèm** không trừ; **ảnh / hình vẽ cho từng tấm** ở tab Số đo, in kèm đơn đặt kính (In, PDF, Telegram). Cột mới TaiLieu.`tamId`, lệnh `anhTamIn`. run-phieu 90, run-tailieu 78, run-tho-gia 85, cả 12 bộ đạt. Xem [GD11.md](GD11.md), [GD12.md](GD12.md) |

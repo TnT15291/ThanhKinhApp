@@ -130,6 +130,7 @@ const V3_API = {
   // GĐ12 · Ảnh, video, tệp của công trình (TaiLieu.gs). Thợ: công trình được giao; sửa / xóa tệp mình tải.
   docTaiLieu: { quyen: 'xem', fn: (p, nd) => v3DocTaiLieu_(p, nd) },
   anhNho: { quyen: 'xem', fn: (p, nd) => v3AnhNho_(p, nd) },
+  anhTamIn: { quyen: 'xem', fn: (p, nd) => v3AnhTamIn_(p, nd) },
   taiLenBatDau: { quyen: 'tho', fn: (p, nd) => v3TaiLenBatDau_(p, nd) },
   taiLenPhan: { quyen: 'tho', fn: p => v3TaiLenPhan_(p) },
   suaTaiLieu: { quyen: 'tho', fn: (p, nd) => v3SuaTaiLieu_(p, nd) },
@@ -156,7 +157,7 @@ const V3_API = {
 const V3_LOI_GOOGLE = /DEADLINE_EXCEEDED|\bINTERNAL\b|UNAVAILABLE|reading from storage|đọc từ bộ nhớ|server error occurred|máy chủ đã gặp phải lỗi|Service (Spreadsheets|Drive|DriveApp)\b[^\n]*(timed out|unavailable|error)|Dịch vụ [^\n]*(hết thời gian|không khả dụng)/i;
 // Lệnh CHỈ ĐỌC: gặp lỗi thoáng qua thì máy chủ tự đọc lại (tối đa 2 lần). Lệnh ghi không tự gọi lại (tránh ghi hai lần).
 const V3_API_CHI_DOC = { khoiDong: 1, chiTiet: 1, docSoDo: 1, docChungTu: 1, docBanChot: 1, docThuChi: 1, docVatTu: 1, docHoSo: 1,
-  docPhienBan: 1, docCaiDat: 1, chuyenDoc: 1, phieuDocLink: 1, dsNhomTG: 1, logoCongTy: 1, docTaiLieu: 1, anhNho: 1, tenKhachIn: 1 };
+  docPhienBan: 1, docCaiDat: 1, chuyenDoc: 1, phieuDocLink: 1, dsNhomTG: 1, logoCongTy: 1, docTaiLieu: 1, anhNho: 1, anhTamIn: 1, tenKhachIn: 1 };
 
 function api(action, payloadJson) {
   const lenh = V3_API[action];

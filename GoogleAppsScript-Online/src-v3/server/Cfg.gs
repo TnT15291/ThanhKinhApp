@@ -4,7 +4,7 @@
  * thêm cột mới vào cuối mảng là an toàn; KHÔNG đổi tên hay xóa cột đã có dữ liệu.
  */
 const V3 = Object.freeze({
-  phienBan: 'V3 · Dán số đo nhiều tầng (13/12/2026)',
+  phienBan: 'V3 · Phiếu theo mẫu Drive, Khung hèm, ảnh tấm kính (13/12/2026)',
   tenFileDuLieu: 'Thành Kính – Dữ liệu V3 (TEST)',
   tenFileMauIn: 'Thành Kính – Mẫu in V3 (TEST)',
   // Thư mục "Thành Kính V3 (TEST)" trong thư mục TEST. Bản thật sẽ có thư mục riêng (GĐ10).
@@ -46,7 +46,8 @@ const V3_BANG = Object.freeze({
   // GĐ10 · góp ý / báo lỗi khi chạy thử (VanHanh.gs). Tự tạo khi có người gửi góp ý đầu tiên. nguoi = tên người gửi.
   GopY: ['id', 'loai', 'noiDung', 'man', 'nguoi', 'trangThai', 'traLoi'],
   // GĐ12 · ảnh, video, tệp của công trình (TaiLieu.gs). Tệp nằm trong Drive (fileId); tự tạo bảng khi tải tệp đầu tiên.
-  TaiLieu: ['id', 'congTrinh', 'fileId', 'ten', 'mime', 'kichThuoc', 'nhom', 'buoc', 'ghiChu', 'trangThai']
+  // tamId (13/12/2026): ảnh / hình vẽ gắn với một tấm kính (mã tấm trong SoDo.json), in kèm đơn đặt kính. Tự thêm cột khi gắn ảnh đầu tiên.
+  TaiLieu: ['id', 'congTrinh', 'fileId', 'ten', 'mime', 'kichThuoc', 'nhom', 'buoc', 'ghiChu', 'trangThai', 'tamId']
 });
 const V3_KHONG_META = ['NhatKy', 'CauHinh', 'PhienBan'];
 

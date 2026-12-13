@@ -52,6 +52,7 @@ Quy ước:
 ```
 
 - Thứ tự in theo thứ tự mảng; `id` của tầng và tấm không đổi khi sắp xếp (YC-026).
+- `kieuLap`: `lot_khung` (trừ theo tầng, mặc định 15/15), `phu_bi` và `khung_hem` (không trừ), `tuy_chinh` (mức trừ tự nhập).
 - `truRong`/`truCao` của tấm để `null` thì lấy theo tầng; tầng để `null` thì lấy mặc định trong Cài đặt (15/15).
 - Kích thước nhà máy = `rong − trừ`, `cao − trừ`, chỉ tính khi đủ hai chiều > 0 (YC-019). Đơn giá **không** nằm ở đây mà ở chứng từ báo giá, để sửa báo giá không đụng số đo (YC-017, 045).
 
@@ -140,6 +141,8 @@ Khóa–giá trị:
 ## TaiLieu (GĐ12)
 
 `id` (`AN-…`, trình duyệt tạo để gửi lại không trùng), `congTrinh`, `fileId` (tệp trong Drive), `ten` (tên trong Drive: "TK-26-031 · Sự cố · 2026-12-09 0930 · IMG_1234.jpg"), `mime`, `kichThuoc` (byte, số), `nhom` (`khao_sat` / `thi_cong` / `su_co` / `nghiem_thu` / `giay_to` / `khac`), `buoc` (mã bước, có thể trống), `ghiChu`, `trangThai` (`da_xoa` = xóa mềm, tệp vào thùng rác Drive), + 6 cột meta (`taoBoi` = người tải). Ảnh, video, tệp của công trình. Tệp nằm trong thư mục Drive **Hồ sơ V3 / "<mã> – <tên khách>"**; mã thư mục ghi ở `CongTrinh.thuMucHoSo` (ghi thẳng, không tăng version). Tự tạo bảng khi tải tệp đầu tiên (hoặc khi chạy menu Cài đặt).
+
+Cột thêm 13/12/2026: `tamId` (cuối bảng) = `id` của tấm trong `SoDo.json` khi ảnh là hình của một tấm đặc biệt (in kèm đơn đặt kính). Trống = ảnh chung của công trình. Cột tự thêm khi gắn ảnh đầu tiên.
 
 ## Ước lượng dung lượng
 

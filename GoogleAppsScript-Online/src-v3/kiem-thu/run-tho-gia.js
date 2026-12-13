@@ -55,7 +55,7 @@ const LENH = {
   logoCongTy: [{}], guiGopY: [{ loai: 'loi', noiDung: 'thử góp ý', man: 'hom-nay' }], dsGopY: [{}], docThuChi: [{}, { congTrinh: CT }],
   ghiPhieu: [{ bang: 'ThanhToan', id: 'PT-thogia01', congTrinh: CT, du: { ngay: '2026-12-01', soTien: 1000 } }, { bang: 'ChiPhi', id: 'CP-thogia01', congTrinh: NGOAI, du: { loai: 'khac', ngay: '2026-12-01', soTien: 1000 } }],
   xoaPhieu: [{ bang: 'ThanhToan', id: 'PT-thogia01', version: 1 }], docVatTu: [{ congTrinh: CT }, { congTrinh: NGOAI }],
-  docHoSo: [{ congTrinh: CT }], docPhienBan: [{ id: 'PB-x' }], docTaiLieu: [{ congTrinh: CT }, { congTrinh: NGOAI }], anhNho: [{ congTrinh: CT, ids: ['AN-baogia0001'] }],
+  docHoSo: [{ congTrinh: CT }], docPhienBan: [{ id: 'PB-x' }], docTaiLieu: [{ congTrinh: CT }, { congTrinh: NGOAI }], anhNho: [{ congTrinh: CT, ids: ['AN-baogia0001'] }], anhTamIn: [{ congTrinh: CT, id: 'AN-baogia0001' }],
   phieuDocLink: [{ link: 'https://la' }], taiLenBatDau: [{}], taiLenPhan: [{}], suaTaiLieu: [{ id: 'AN-baogia0001', du: { ghiChu: 'x' } }], xoaTaiLieu: [{ id: 'AN-baogia0001' }]
 };
 phan('Quét mọi lệnh thợ gọi được: không có giá', () => {
@@ -88,6 +88,7 @@ phan('Tệp trong Drive: thợ không thấy báo giá, bảng kê, biên bản 
   ok(n.data.ds.length === 7 && goi(XEM, 'docTaiLieu', { congTrinh: CT }).data.ds.length === 7, 'nhân viên, xem thấy đủ');
   ok(t.data.thuMuc === '', 'không có link thư mục Drive');
   ok(goi(THO, 'anhNho', { congTrinh: CT, ids: ['AN-baogia0001'] }).data.anh['AN-baogia0001'] === undefined, 'không lấy được ảnh nhỏ của báo giá');
+  ok(goi(THO, 'anhTamIn', { congTrinh: CT, id: 'AN-baogia0001' }).data.dataUrl === null, 'không lấy được tệp báo giá qua ảnh in tấm');
   ok(!TL.coGia({ ten: 'TK-26-033 · Thi công · 2026-12-09 0930 · IMG_1.jpg', ghiChu: 'chờ báo giá' }), 'ảnh thường không bị ẩn nhầm');
 });
 

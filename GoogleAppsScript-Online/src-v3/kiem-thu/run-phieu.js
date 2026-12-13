@@ -64,6 +64,59 @@ function phieuSoDo(info, dong, cot) {
     ok(p.soDo.phuKien.length === 1 && p.soDo.phuKien[0].ten === 'V inox cây 3m' && p.soDo.phuKien[0].donVi === 'cây' && p.soDo.phuKien[0].sl === 14, 'phụ kiện ở cột Rộng', p.soDo.phuKien);
   });
 
+  // Phiếu người dùng tự sửa (13/12/2026): loại kính, sập, sơn ngoài chia nhiều ô có danh sách chọn; ô gợi ý "Màu sập:", "Bát to =".
+  await phan('Domain: thông tin chia nhiều ô trên một hàng', async () => {
+    const m = [['BẢNG SỐ LIỆU GỐC'], [''], [''],
+      ['Mã công trình:', '', '', '', '', '', '', 'Ngày đặt:'],
+      ['Khách hàng:', '', 'Asahi', 'Thăng test 2', '', '', '', 'Điện thoại:', '', '0912 000 111'],
+      ['Địa chỉ thi công:', '', 'Văn Hương – Đồ Sơn – Hải Phòng', '', '', '', '', 'Link Drive:'],
+      ['Chủng loại kính:', '', 'Kính ', 'An Toàn', '8.38 mm', 'Hải Long', 'FTD'],
+      ['Loại Sập:', 'Sập 25mm', 'Màu sập: ', 'Màu ghi', '', '', '', 'Sơn ngoài màu:', 'CÓ', 'Khung màu vàng, sơn màu 1292'],
+      ['Ngày lắp đặt:', '', 46380],
+      ['Lưu ý:', 'Bát to = ', '', 'Bát nhỏ = '],
+      ['', '', 'Kích thước (mm)'],
+      ['TT', 'Tầng / nhóm', 'Rộng', 'Cao', 'm²/tấm', 'SL', '∑ m²'], [1, 'T1', 1303, 1720, '', 1]];
+    const t = P.doc({ sheets: { 'Số đo': m } }).thongTin;
+    ok(t.tenKhach === 'Asahi Thăng test 2' && t.sdt === '0912 000 111' && t.diaChi === 'Văn Hương – Đồ Sơn – Hải Phòng', 'khách 2 ô ghép, sđt giữ nguyên', t);
+    ok(t.loaiKinh === 'Kính An Toàn 8.38 mm Hải Long FTD', 'loại kính 5 ô', t.loaiKinh);
+    ok(t.loaiSap === 'Sập 25mm, Màu sập: Màu ghi', 'loại sập + màu sập, dừng ở nhãn Sơn ngoài màu', t.loaiSap);
+    ok(t.mauSonNgoai === 'Khung màu vàng, sơn màu 1292', 'sơn ngoài "CÓ | màu" → màu', t.mauSonNgoai);
+    ok(t.luuY === '' && t.ngayLap === '2026-12-24', 'ô gợi ý chưa điền → trống (giữ nguyên trên app); ngày một ô', t);
+    m[7][3] = ''; m[9][2] = 2; m[9][4] = 3;
+    const t2 = P.doc({ sheets: { 'Số đo': m } }).thongTin;
+    ok(t2.loaiSap === 'Sập 25mm' && t2.luuY === 'Bát to = 2, Bát nhỏ = 3', 'gợi ý có điền thì ghép; gợi ý trống thì bỏ', t2);
+    const td = P.doc({ sheets: { 'Tiến độ': [['TIẾN ĐỘ'], [''], [''], ['Mã công trình:', '', '', '', '(lấy theo sheet Số đo)'], ['Bước', 'Công việc', 'Ngày', 'Người phụ trách', 'Trạng thái', 'Ghi chú']] } });
+    ok(td.ok && td.ma === '', 'chú thích trong ngoặc không phải mã', td.ma);
+    m[6] = ['Chủng loại kính:', '', 'Kính ', '', '', '', '']; m[7][8] = 'Không'; m[7][9] = '';
+    const t3 = P.doc({ sheets: { 'Số đo': m } }).thongTin;
+    ok(t3.loaiKinh === '' && t3.mauSonNgoai === 'Không', 'chỉ có chữ cố định "Kính" = chưa điền; sơn ngoài Không', t3);
+  });
+
+  await phan('Khung hèm: không trừ, vật tư loại hèm', async () => {
+    ok(P.docKieu('Khung hèm').kieuLap === 'khung_hem' && P.tenKieu({ kieuLap: 'khung_hem' }) === 'Khung hèm', 'đọc / ghi kiểu lắp');
+    const kq = g('DomSoDo').tinh({ tang: [{ id: 't1', ten: 'T1', kieuLap: 'khung_hem', tam: [{ id: 'a', rong: 1000, cao: 2000, sl: 1 }] }], phuKien: [] }, { truMacDinh: { rong: 15, cao: 15 } });
+    ok(kq.dong[0].nmRong === 1000 && kq.dong[0].nmCao === 2000, 'kích thước nhà máy giữ nguyên', kq.dong[0]);
+    ok(g('DomSoDo').tieuDeTang({ ten: 'T1', kieuLap: 'khung_hem' }) === 'T1 · Khung hèm', 'tiêu đề tầng', g('DomSoDo').tieuDeTang({ ten: 'T1', kieuLap: 'khung_hem' }));
+    ok(g('DomSoDo').giaTriO('kieuLap', 'khung_hem') === 'khung_hem', 'lưu được kiểu lắp');
+    const lech = g('DomChungTu').kiemTraNhomTr({ tang: [{ id: 't', ten: 'Tr1', kieuLap: 'khung_hem', tam: [{ id: 'a', kyHieu: 'Tr1', rong: 1, cao: 1 }] }] });
+    ok(!lech.trTru.length && !lech.khongTr.length, 'không cảnh báo nhóm Tr', lech);
+  });
+
+  await phan('Phiếu theo mẫu Drive: tạo rồi đọc lại', async () => {
+    if (!ExcelJS) { console.log('    (bỏ qua: chưa có exceljs)'); return; }
+    const docLai = async ct => { const wb = P.taoSo(ExcelJS, 'quan_tri', { congTrinh: ct, dsBuoc: [] }); const wb2 = new ExcelJS.Workbook(); await wb2.xlsx.load(await wb.xlsx.writeBuffer()); return { p: P.doc(P.docSo(wb2)), ws: wb2.getWorksheet('Số đo') }; };
+    const trong = await docLai(null);
+    ok(trong.ws.getCell('C7').value === 'Kính ' && trong.ws.getCell('C8').value === 'Màu sập: ' && trong.ws.getCell('B10').value === 'Bát to = ' && trong.ws.getCell('D10').value === 'Bát nhỏ = ', 'bố cục hàng 7, 8, 10 như mẫu Drive');
+    ok(trong.ws.getCell('D7').dataValidation && /An Toàn/.test(trong.ws.getCell('D7').dataValidation.formulae[0]) && /Khung hèm/.test(trong.ws.getCell('J13').dataValidation.formulae[0]), 'có ô chọn loại kính, kiểu lắp Khung hèm');
+    ok(P.TRUONG_TT.every(k => !trong.p.thongTin[k]), 'phiếu trống đọc lại: không có thông tin nào', trong.p.thongTin);
+    const ct = { id: 'TK-26-099', tenKhach: 'Đồng Hải Phát', diaChi: 'Văn Hương – Đồ Sơn', loaiKinh: 'Kính An Toàn 8.38 mm Hải Long FTD', loaiSap: 'Sập 25mm, Màu sập: Màu ghi', mauSonNgoai: 'Khung màu vàng, sơn màu 1292', luuY: 'Bát to = 12, Bát nhỏ = 4, Giao trước 8h' };
+    const lai = await docLai(ct);
+    ok(lai.ws.getCell('D7').value === 'An Toàn' && lai.ws.getCell('G7').value === 'FTD' && lai.ws.getCell('D8').value === 'Màu ghi' && lai.ws.getCell('I8').value === 'CÓ' && lai.ws.getCell('C10').value === '12', 'chia đúng ô');
+    ok(['tenKhach', 'diaChi', 'loaiKinh', 'loaiSap', 'mauSonNgoai', 'luuY'].every(k => String(lai.p.thongTin[k]) === ct[k]), 'điền sẵn đọc lại ra đúng chữ cũ', lai.p.thongTin);
+    const khac = await docLai({ id: 'TK-26-098', loaiKinh: 'Cường lực 10 ly', loaiSap: 'Sập màu ghi bạc (sơn)', mauSonNgoai: 'Không', luuY: 'Nhà 3 tầng\nT3 có ô nhỏ' });
+    ok(khac.p.thongTin.loaiKinh === 'Cường lực 10 ly' && khac.p.thongTin.loaiSap === 'Sập màu ghi bạc (sơn)' && khac.p.thongTin.mauSonNgoai === 'Không' && khac.p.thongTin.luuY === 'Nhà 3 tầng\nT3 có ô nhỏ', 'chữ không chia được: giữ nguyên', khac.p.thongTin);
+  });
+
   // ---------- Vòng tròn: tải phiếu điền sẵn → đọc lại → không có thay đổi ----------
   let nvBuf = null;
   await phan('Phiếu điền sẵn (Nhân viên) đọc lại không đổi gì', async () => {
