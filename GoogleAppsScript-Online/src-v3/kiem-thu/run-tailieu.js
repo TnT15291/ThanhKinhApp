@@ -137,7 +137,7 @@ phan('Vai trò: Thợ (công trình được giao, tệp của mình), Xem chỉ
   ok(nv.ok && th.ok && doc('TaiLieu').length === 2, 'thợ Phú tải ảnh lên công trình được giao (TK-26-033)', th.error);
   ok(!taiLen(goi, 'tho@gmail.com', 'TK-26-031', bytes(100)).ok && !goi('tho@gmail.com', 'docTaiLieu', { congTrinh: 'TK-26-031' }).ok, 'thợ không tải / xem được công trình không giao');
   const ds = goi('tho@gmail.com', 'docTaiLieu', { congTrinh: 'TK-26-033' });
-  ok(ds.ok && ds.data.ds.length === 2 && ds.data.ds[0].id === th.id && ds.data.thuMuc, 'thợ xem cả ảnh người khác của công trình mình (mới nhất trước)', ds.data && ds.data.ds.map(x => x.id));
+  ok(ds.ok && ds.data.ds.length === 2 && ds.data.ds[0].id === th.id && ds.data.thuMuc === '' && goi('nv@gmail.com', 'docTaiLieu', { congTrinh: 'TK-26-033' }).data.thuMuc, 'thợ xem cả ảnh người khác của công trình mình (mới nhất trước)', ds.data && ds.data.ds.map(x => x.id));
   const tlTho = ds.data.ds.find(x => x.id === th.id), tlNv = ds.data.ds.find(x => x.id === nv.id);
   ok(goi('tho@gmail.com', 'suaTaiLieu', { id: th.id, du: { ghiChu: 'tường lệch 2cm' }, version: tlTho.version, goc: { ghiChu: tlTho.ghiChu } }).ok, 'thợ sửa ghi chú ảnh của mình');
   const s2 = goi('tho@gmail.com', 'suaTaiLieu', { id: nv.id, du: { ghiChu: 'x' }, version: tlNv.version, goc: {} });

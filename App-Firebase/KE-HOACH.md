@@ -11,6 +11,7 @@ Gốc: bộ khung V3 trong `GoogleAppsScript-Online/src-v3/` ([KE-HOACH V3](../G
 | Quan hệ V3 ↔ Firebase | **Firebase thay V3.** Hai bản chạy song song một thời gian. Đến ngày chốt, chuyển dữ liệu V3 sang Firestore một lần (chạy lại được), rồi V3 chỉ còn để đọc. Mỗi đêm xuất một file Google Sheets để sếp xem và lọc |
 | Ảnh, video, tệp | **Google Drive** (thư mục "Hồ sơ V3" như hiện nay). Firebase Storage chỉ miễn phí 5 GB và chỉ khi đặt bucket ở Mỹ, còn video công trình sẽ vượt mức này nhanh. Anh/chị dặn "có phí thì lưu Drive" |
 | Nhắc việc Telegram | Làm **cả 4 loại**: tóm tắt buổi sáng cho nhóm, nhắc riêng từng người, cảnh báo tức thì, nhắc tự tạo |
+| Nhập số đo từ ảnh (thêm 13/12/2026) | Thợ đo và vẽ trên giấy → chụp trong app → AI tạo **bản nháp số đo + vật tư (Excel)** → thợ bấm **Xác nhận** → số liệu mới vào app để tính các bước sau (mục 7.2). Trong lúc chưa có app Firebase, thợ xác nhận qua Telegram |
 | Các câu đã chốt ở V3 | Giữ nguyên: bản in giữ bố cục cũ, phiếu thu, mã `TK-26-031`, làm tròn tổng, một đơn giá chung, quy tắc sơn sập, cách nhận biết trán/sườn… (xem [TRA-LOI-CAU-HOI-CHOT.md](../GoogleAppsScript-Online/src-v3/TRA-LOI-CAU-HOI-CHOT.md)) |
 
 ## 1. Một câu tóm tắt
@@ -79,7 +80,7 @@ Giữ nguyên tên trường. Mỗi bản ghi vẫn có `id`, `version`, `taoLuc
 | NhatKy | `nhatKy/{tự sinh}` | Mỗi lần ghi vẫn tạo đúng 1 dòng |
 | CauHinh | `cauHinh/{khoa}` | `soThuTu_26` tăng trong transaction |
 | Script Properties `V3_TELEGRAM` | `biMat/telegram` | Trình duyệt không đọc được (Rules chặn); token vẫn bị che khi gửi xuống |
-| (mới) | `nhacViec/{id}`, `daGuiNhac/{khoa}`, `aiNhatKy/{id}` | Mục 6 và 7 |
+| (mới) | `nhacViec/{id}`, `daGuiNhac/{khoa}`, `aiNhatKy/{id}`, `banNhapSoDo/{id}` (ảnh, vật tư thợ chọn, kết quả AI, trạng thái, người và giờ xác nhận) | Mục 6 và 7 |
 
 **Firestore Rules: chặn mọi truy cập thẳng từ trình duyệt.** Mọi đọc/ghi đi qua function `api`. Đây là cách đơn giản và an toàn nhất, vì toàn bộ phân quyền của V3 (Thợ chỉ thấy công trình được giao, không thấy tiền…) đã nằm sẵn ở máy chủ và không phải viết lại thành Rules.
 
@@ -150,7 +151,7 @@ Cỡ việc: S ≈ 1–2 buổi, M ≈ 3–5 buổi, L ≈ 6–10 buổi. Làm *
 | **F6. Telegram: gửi chứng từ + nhắc việc** | Chuyển `guiTG`; làm **4 loại nhắc** (mục 6) | Mục 6.5 đạt | M | F-03, F-04, F-05 |
 | **F7. Chuyển dữ liệu, sao lưu, bản xem** | Script chuyển V3 Sheets → Firestore (chạy lại được, ghi đè theo id); sao lưu JSON đêm; khôi phục từ bản sao lưu; bản xem Sheets đêm | Sau khi chuyển, đếm số bản ghi từng bảng và tổng giá trị / đã thu / còn nợ của mọi công trình **khớp V3**; chạy chuyển 2 lần kết quả như nhau; khôi phục từ JSON vào emulator ra đúng dữ liệu | M | F-13 |
 | **F8. Chạy song song & chuyển hẳn** | Từ ngày X: chuyển dữ liệu lần cuối, công trình mới chỉ tạo trên Firebase, V3 khóa còn chỉ đọc. Cập nhật màn Hướng dẫn; nghiệm thu theo `Checklist_NghiemThu_V3.xlsx` | Dùng thật 2–3 tuần không mất dữ liệu; sếp ký nghiệm thu; V3 chỉ đọc | M | ngày X |
-| **F9. AI: đọc ảnh số liệu gốc** | Mục 7.2 | Bộ đo mục 7.2 đạt ngưỡng | M | F-06, F-07, F-08 |
+| **F9. AI: đọc ảnh số liệu gốc, thợ xác nhận** | Mục 7.2: chụp ảnh → bản nháp số đo + vật tư → thợ xác nhận → nhập vào app | Mục 7.2 đạt | M–L | F-01, F-06, F-07, F-08 |
 | **F10. AI: vật tư theo từng kiểu lắp** | Mục 7.3 | Mục 7.3 đạt | M–L | **F-09** |
 | **F11. AI: trợ lý chat** | Mục 7.4 | Bộ đo mục 7.4 đạt | M | F-06, F-07, F-10, F-11 |
 
@@ -195,13 +196,16 @@ Thứ tự trên cũng là thứ tự giá trị và rủi ro. F1–F5 là chuy�
 - Ước tính (đo lại ở F0-d): đọc 1 ảnh số đo khoảng 0,03–0,10 USD; 1 câu hỏi chat khoảng 0,01–0,05 USD.
 
 ### 7.2 Đọc ảnh số liệu gốc của thợ (F9)
-- **Luồng:**
-  1. Ở tab Số đo, bấm **Đọc từ ảnh**: chụp mới, hoặc chọn ảnh có sẵn trong Ảnh & tệp, nhóm Khảo sát.
-  2. Function `docAnhSoDo` gửi ảnh (đã nén 2048 px như V3) cùng danh sách kiểu lắp và quy ước ký hiệu, rồi nhận về JSON theo khuôn cố định (structured outputs): `tang[{ten, kieuLap?, tam[{kyHieu, rong, cao, sl, ghiChu, chacChan}]}]`, `phuKien[]`, `canXem[]`.
-  3. Kết quả đổi thành các thao tác `themTang`/`themTam` của `domain/soDo.js`, rồi hiện trong **khung xem trước của "Dán từ Excel/Zalo" sẵn có**. Ô AI không chắc được tô màu "Cần xem lại", và có ảnh gốc đặt cạnh để đối chiếu.
-  4. Người nhập sửa, bấm Áp dụng, rồi `luuSoDo` như bình thường. Nhật ký ghi nguồn là `anh`. **Không bao giờ tự lưu.**
+- **Luồng (chốt 13/12/2026):**
+  1. **Thợ đo và vẽ tay trên giấy** như hiện nay.
+  2. **Thợ chụp trong app.** Ở tab Số đo, bấm **Đọc từ ảnh**: chụp mới (một hoặc nhiều tờ), hoặc chọn ảnh có sẵn trong Ảnh & tệp, nhóm Khảo sát. Cùng lúc thợ chọn vật tư sẽ dùng: loại kính, loại sập, màu sập, màu keo, kiểu lắp; ô nào bỏ trống thì lấy theo thông tin công trình.
+  3. **AI đọc ảnh.** Function `docAnhSoDo` gửi ảnh (đã nén 2048 px như V3) cùng danh sách kiểu lắp và quy ước ký hiệu, rồi nhận về JSON theo khuôn cố định (structured outputs): `tang[{ten, kieuLap?, tam[{kyHieu, rong, cao, sl, ghiChu, theoHinh, chacChan}]}]`, `phuKien[]`, `canXem[]`. Tấm không thể hiện được bằng rộng × cao thì ghi `theoHinh: true` và giữ ảnh gốc, không đoán kích thước.
+  4. **App tạo bản nháp.** Số đo lấy từ AI; **số lượng vật tư do `domain/vatTu.js` tính**, không do AI (mục 7.3). Bản nháp lưu ở `banNhapSoDo/{id}`, **chưa ghi vào `soDo`**, và xuất được ra Excel theo mẫu phiếu nhập của V3 (GĐ11) kèm một sheet vật tư.
+  5. **Thợ kiểm tra.** Xem bản nháp trong app, ảnh gốc đặt cạnh, ô AI không chắc được tô "Cần xem lại". Sửa ngay trong app, hoặc sửa trên Excel rồi nhập lại bằng phiếu nhập.
+  6. **Thợ bấm Xác nhận.** Lúc này bản nháp mới đổi thành các thao tác `themTang`/`themTam` của `domain/soDo.js` và ghi qua `luuSoDo`. Nhật ký ghi nguồn là `anh`, người xác nhận và giờ. Còn ô "Cần xem lại" chưa xử lý thì nút Xác nhận bị khóa. **Không bao giờ tự lưu khi chưa có người xác nhận.**
+  7. **Các bước tiếp theo** (báo giá, đặt kính, đơn vật tư) tính từ số đo đã xác nhận. Văn phòng được báo khi có bản vừa xác nhận.
 - **Bộ đo (làm trước khi chỉnh câu lệnh):** 20–30 ảnh thật + bản gõ tay đúng (câu F-08). Script tính tỉ lệ ô đúng, tỉ lệ tấm đúng cả dòng, và tỉ lệ ô sai đã được đánh dấu "Cần xem lại".
-- **Xong khi:** ≥ 95% ô đúng; **mọi ô sai đều đã nằm trong "Cần xem lại"** (không có ô sai lọt qua im lặng); nhập 1 ảnh khoảng 40 tấm mất dưới 1 phút kể cả khi duyệt.
+- **Xong khi:** ≥ 95% ô đúng; **mọi ô sai đều đã nằm trong "Cần xem lại"** (không có ô sai lọt qua im lặng); nhập 1 ảnh khoảng 40 tấm mất dưới 1 phút kể cả khi duyệt; bản nháp chưa xác nhận thì số đo, báo giá, vật tư của công trình không đổi; bấm Xác nhận hai lần không nhập trùng.
 
 ### 7.3 Tính vật tư theo từng kiểu lắp đặt (F10)
 - **Tính bằng mã, không bằng AI**, vì số lượng phải đúng từng cây, từng chai và có test. AI không tự đưa ra số lượng vật tư.
@@ -248,7 +252,7 @@ Câu nào chưa trả lời thì làm tạm theo **đề xuất** và ghi lại,
 
 | Câu | Nội dung | Đề xuất | Chặn GĐ |
 |---|---|---|---|
-| F-01 | Thợ không có Gmail đăng nhập thế nào? | Như V3: thợ không có Gmail chỉ có tên để giao việc, không vào app. Phương án khác là đăng nhập bằng số điện thoại (mã SMS), nhưng mỗi tin SMS **có phí** | F2 |
+| F-01 | Thợ không có Gmail đăng nhập thế nào? | Như V3: thợ không có Gmail chỉ có tên để giao việc, không vào app. Phương án khác là đăng nhập bằng số điện thoại (mã SMS), nhưng mỗi tin SMS **có phí**. Lưu ý: quy trình mục 7.2 cần thợ đăng nhập được để chụp ảnh và bấm Xác nhận; thợ không có tài khoản thì văn phòng bấm thay | F2, F9 |
 | F-02 | Tài khoản Gmail nào làm chủ Drive (ảnh, tệp, sao lưu)? Dung lượng miễn phí 15 GB dùng chung với Gmail của tài khoản đó; nếu quay nhiều video có thể phải mua thêm Google One | Tài khoản đang sở hữu thư mục Hồ sơ V3 | F0, F5 |
 | F-03 | Tóm tắt sáng gửi mấy giờ, vào nhóm nào? Có gửi Chủ nhật / ngày lễ không? | 07:00, nhóm Telegram mặc định, gửi cả 7 ngày | F6 |
 | F-04 | Bước hiện chỉ có **ngày**, chưa có **giờ**. Để "nhắc trước giờ hẹn" (đo, giao kính, lắp) cần thêm ô Giờ cho bước. Đồng ý không, và nhắc trước bao lâu? | Thêm ô Giờ (không bắt buộc), nhắc trước 60 phút; bước không có giờ thì chỉ nhắc lúc 07:00 | F6 |

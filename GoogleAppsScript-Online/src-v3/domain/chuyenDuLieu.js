@@ -239,9 +239,9 @@ const DomChuyen = (function () {
         const le = ds.filter(x => tru[x.id].r !== chinh[0] || tru[x.id].c !== chinh[1]);
         le.forEach(x => { x.truRong = tru[x.id].r; x.truCao = tru[x.id].c; });
         if (le.length) cb.push('Tầng ' + t.ten + ': ' + le.length + ' tấm có mức trừ riêng ở Nhà máy (' + [...new Set(le.map(x => tru[x.id].r + '/' + tru[x.id].c))].join(', ') + ' mm), giữ theo từng tấm.');
-        if (t._ho === 'pb' && t.kieuLap !== 'phu_bi') cb.push('Tầng ' + t.ten + ': nhóm Phủ bì nhưng Nhà máy có trừ: theo số Nhà máy.');
+        if (t._ho === 'pb' && t.kieuLap !== 'phu_bi') cb.push('Tầng ' + t.ten + ': nhóm Phủ khung (phủ bì) nhưng Nhà máy có trừ: theo số Nhà máy.');
       } else if (coNM || nm.length) {
-        if (t.tam.some(x => x.rong && x.cao)) cb.push('Tầng ' + t.ten + ': Nhà máy không có số → kiểu lắp theo tên nhóm (' + (t.kieuLap === 'phu_bi' ? 'Phủ bì' : 'Lọt khung') + ').');
+        if (t.tam.some(x => x.rong && x.cao)) cb.push('Tầng ' + t.ten + ': Nhà máy không có số → kiểu lắp theo tên nhóm (' + DomSoDo.TEN_KIEU[t.kieuLap === 'phu_bi' ? 'phu_bi' : 'lot_khung'] + ').');
       }
       delete t._ho;
     });
@@ -416,6 +416,13 @@ const DomChuyen = (function () {
     return td;
   }
 
+  // File cũ không có vị trí tầng: đồng bộ lại thì giữ vị trí đã ghi trên V3 (khớp theo tên tầng). Trả số đo mới, không sửa soDoMoi.
+  function giuViTri(soDoCu, soDoMoi) {
+    const vt = new Map(((soDoCu && soDoCu.tang) || []).filter(t => t.viTri).map(t => [fold(t.ten), t.viTri]));
+    if (!vt.size || !soDoMoi) return soDoMoi;
+    return Object.assign({}, soDoMoi, { tang: soDoMoi.tang.map(t => (vt.has(fold(t.ten)) ? Object.assign({}, t, { viTri: vt.get(fold(t.ten)) }) : t)) });
+  }
+
   /**
    * So bản V3 đang có với bản mới đọc từ file cũ. hienCo = { congTrinh, soDo (json), buoc: [hàng Buoc], phieu, chiPhi: [chỉ dòng từ file cũ],
    * dieuChinh (nháp báo giá) }. Trả [{ phan, ten, cu, moi }] để hiện trong hộp Duyệt; rỗng = đã giống file cũ.
@@ -425,8 +432,9 @@ const DomChuyen = (function () {
     const tien = v => (v === null || v === undefined || v === '' ? '' : C().lamTron(Number(v)).toLocaleString('vi-VN') + ' đ');
     const td = capNhatCT(hienCo.congTrinh || {}, kq, giaTri);
     Object.keys(td).forEach(k => out.push({ phan: 'Thông tin', ten: k === 'giaTri' ? 'Giá trị' : TRUONG_CT[k], cu: k === 'giaTri' ? tien(hienCo.congTrinh.giaTri) : s(hienCo.congTrinh[k]), moi: k === 'giaTri' ? tien(td[k]) : s(td[k]) }));
-    if (JSON.stringify(hienCo.soDo || null) !== JSON.stringify(kq.soDo)) {
-      const a = DomSoDo.tinh(hienCo.soDo || { tang: [] }), b = DomSoDo.tinh(kq.soDo);
+    const soDoMoi = giuViTri(hienCo.soDo, kq.soDo);
+    if (JSON.stringify(hienCo.soDo || null) !== JSON.stringify(soDoMoi)) {
+      const a = DomSoDo.tinh(hienCo.soDo || { tang: [] }), b = DomSoDo.tinh(soDoMoi);
       out.push({ phan: 'Số đo', ten: 'Số đo', cu: a.tongTam + ' tấm · ' + a.tongM2 + ' m²', moi: b.tongTam + ' tấm · ' + b.tongM2 + ' m²' + (a.tongTam === b.tongTam && a.tongM2 === b.tongM2 ? ' (sửa ký hiệu / kiểu lắp / ghi chú)' : '') });
     }
     if (JSON.stringify(hienCo.dieuChinh || null) !== JSON.stringify(kq.dieuChinh || null))
@@ -480,5 +488,5 @@ const DomChuyen = (function () {
     return { ds, loi };
   }
 
-  return { SHEET, DONG_DAU, timTong, thongTin, quyTrinh, soDo, dieuChinh, chiPhi, dau, doc, laTuFileCu, giaTriNhap, capNhatCT, khacBiet, docTongHop };
+  return { SHEET, DONG_DAU, timTong, thongTin, quyTrinh, soDo, dieuChinh, chiPhi, dau, doc, laTuFileCu, giaTriNhap, capNhatCT, giuViTri, khacBiet, docTongHop };
 })();

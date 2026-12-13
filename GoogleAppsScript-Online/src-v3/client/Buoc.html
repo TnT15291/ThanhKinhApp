@@ -154,8 +154,7 @@ V3.BUOC = (function () {
       fld('ngay', 'Ngày', oNgay),
       fld('nguoi', 'Người phụ trách' + (nhanVien ? '' : ' (nhân viên mới giao lại được)'), h('div', { class: 'chips' }, oTho), oKhac),
       fld('ghiChu', 'Ghi chú', oGhi),
-      i.thuTien ? h('p', { class: 'muted full', style: 'margin:0;font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, 'Bước có thu tiền: số tiền ghi bằng phiếu thu.',
-        nhanVien && V3.THU ? h('button', { type: 'button', class: 'btn nho', onclick: () => V3.THU.moPhieu({ congTrinh: ctId, buoc: ma }) }, ico('plus'), 'Ghi phiếu thu cho bước này') : null) : null);
+      V3.THU ? h('div', { class: 'full' }, V3.THU.oBuoc(ctId, { ma, thuTien: i.thuTien }, h('b', { class: 'nd', style: 'font-size:13px;align-self:center', text: i.thuTien ? 'Thu chi ở bước này' : 'Chi ở bước này' }), true), V3.THU.oBaoTai()) : null);
     const nut = h('button', { type: 'submit', class: 'btn pri', form: 'f-buoc' }, 'Lưu');
     const moi = () => ({ trangThai: tt, ngay: K.isoNgay(oNgay.value) || '', nguoi: docNguoi(), ghiChu: oGhi.value.replace(/\r\n?/g, '\n').trim() });
     const thayDoi = () => { const m = moi(), td = {}; Object.keys(m).forEach(k => { if (m[k] !== String(goc[k] || '').trim() && !(k === 'trangThai' && !goc[k] && m[k] === 'Chưa làm')) td[k] = m[k]; }); return td; };

@@ -111,16 +111,115 @@ phan('Chi phí, giá vốn, lãi gộp; dòng tự động chỉ đọc (YC-070)
   ok(!sai.ok && sai.ma === 'DU_LIEU' && sai.chiTiet.ngay && sai.chiTiet.soTien, 'thiếu ngày, tiền sai: báo từng ô', sai);
 });
 
-phan('Quyền: Xem chỉ đọc, Thợ không thấy tiền, công trình đã xóa', () => {
+phan('Quyền: Xem chỉ đọc, công trình đã xóa', () => {
   const { goi, tao, thu } = moi();
   const id = tao('Cô Hằng');
   ok(goi('xem@gmail.com', 'docThuChi').ok && !goi('xem@gmail.com', 'ghiPhieu', { bang: 'ThanhToan', id: 'PT-xemxem01', congTrinh: id, du: { ngay: '2026-12-01', soTien: 1 } }).ok, 'Xem: đọc được, không ghi được');
-  const t = goi('tho@gmail.com', 'docThuChi');
-  ok(!t.ok && /Thợ/.test(t.error), 'Thợ: không đọc được thu chi (YC-091)', t);
   ok(!goi('la@gmail.com', 'docThuChi').ok, 'người lạ bị chặn');
   ok(!thu(id, 1000, '2026-12-01', 'b99').ok, 'bước không có trong quy trình bị chặn');
   goi('nv@gmail.com', 'xoaCongTrinh', { id, version: 1, trangThaiCu: 'dang_lam' });
   ok(!thu(id, 1000, '2026-12-01').ok, 'công trình đã xóa: không ghi phiếu');
+});
+
+phan('Thu chi theo tài khoản: Quản trị, Nhân viên thấy hết; Thợ (Phú) chỉ thấy khoản mình thu / chi', () => {
+  const { D, goi, tao, datGia, thu, chi } = moi();
+  const THO = 'tho@gmail.com', giao = 'TK-26-033', ngoai = tao('Chị Ngoài'), xoa = tao('Anh Xóa'); // TK-26-033 có bước giao cho Phú
+  datGia(ngoai, 50000000);
+  const id = r => r.data.banGhi.id;
+  const cua = [thu(giao, 2000000, '2026-12-01', 'b03', { nguoiThu: 'phú' }), thu(ngoai, 3000000, '2026-12-02', '', { nguoiThu: 'Tuấn, Phú' }), thu(xoa, 9000000, '2026-12-02', '', { nguoiThu: 'Phú' })].map(id);
+  const chiCua = id(chi(ngoai, 'khac', 150000, '2026-12-03', { nguoiChi: 'Phú', nhaCungCap: 'Cây xăng' }));
+  thu(giao, 7000000, '2026-12-01', 'b03', { nguoiThu: 'Tuấn' }); thu(giao, 1000000, '2026-12-01', 'b03');
+  thu(giao, 1100000, '2026-12-01', 'b03', { nguoiThu: 'Phúc' });
+  chi(giao, 'nhan_cong', 800000, '2026-12-03', { nhaCungCap: 'Phú', nguoiChi: 'Tuấn' }); chi(giao, 'vat_tu', 900000, '2026-12-03');
+  goi('nv@gmail.com', 'xoaCongTrinh', { id: xoa, version: 1, trangThaiCu: 'dang_lam' });
+
+  const t = goi(THO, 'docThuChi');
+  ok(t.ok && t.data.thanhToan.map(r => r.id).sort().join() === cua.slice(0, 2).sort().join(), 'phiếu thu: đúng phiếu ghi tên mình (không dấu, ô nhiều người), bỏ công trình đã xóa, không lẫn "Phúc"', t);
+  ok(t.data.chiPhi.length === 1 && t.data.chiPhi[0].id === chiCua, 'khoản chi: chỉ khoản mình là Người chi; "Trả cho Phú" không tính', t.data.chiPhi);
+  ok(t.data.congTrinh.length === 2 && t.data.congTrinh.find(c => c.id === ngoai).tenKhach === 'Chị Ngoài' && !/giaTri|@gmail|50000000/.test(JSON.stringify(t.data)), 'có tên công trình không giao cho mình; không có giá trị, email', t.data);
+  const so = CN.soKy(t.data, '2026-12-01', '2026-12-31');
+  ok(so.thu === 5000000 && so.chi === 150000 && so.dong.find(d => d.kieu === 'chi').nguoiChi === 'Phú', 'sổ của thợ: thu 5tr, chi 150k', so);
+  ok(goi(THO, 'docThuChi', { congTrinh: giao }).data.thanhToan.length === 1 && !goi(THO, 'docThuChi', { congTrinh: giao }).data.chiPhi.length, 'lọc theo công trình');
+  ok(!goi(THO, 'khoiDong').data.thanhToan.length && !goi(THO, 'chiTiet', { id: giao }).data.thanhToan.length, 'khoiDong, chiTiet vẫn không gửi phiếu thu cho thợ');
+  ok(!goi(THO, 'xoaPhieu', { bang: 'ChiPhi', id: chiCua, version: 1 }).ok && t.data.thanhToan.concat(t.data.chiPhi).every(r => !r.duocSua && r.version === undefined), 'khoản nhân viên ghi hộ: thợ chỉ xem');
+  ['nv@gmail.com', 'chu@gmail.com'].forEach(e => { const r = goi(e, 'docThuChi', { congTrinh: giao }).data; ok(r.thanhToan.length === 4 && r.chiPhi.length === 2 && !r.congTrinh, e + ' thấy hết', r); });
+  goi('chu@gmail.com', 'luuAnTen', { vaiTro: 'tho', an: true });
+  ok(goi(THO, 'docThuChi').data.congTrinh.every(c => c.tenKhach === ''), 'bật ẩn tên với Thợ: không có tên khách');
+  D.g('dbGhi_')(D.ss, 'NguoiDung', THO, { tenTho: '' }, {}, 'thử');
+  const k = goi(THO, 'docThuChi').data;
+  ok(!k.thanhToan.length && !k.chiPhi.length, 'tài khoản thợ chưa có tên: không thấy khoản nào (kể cả khoản để trống người thu)', k);
+});
+
+phan('Thợ tự ghi khoản đã thu / đã chi', () => {
+  const { D, goi, tao, datGia, thu } = moi();
+  const THO = 'tho@gmail.com', NV = 'nv@gmail.com', giao = 'TK-26-033', ngoai = tao('Chị Ngoài');
+  datGia(giao, 50000000);
+  const dem = () => goi(NV, 'docThuChi').data, cu = dem();
+  const pt = { bang: 'ThanhToan', id: 'PT-thotho01', congTrinh: giao, du: { ngay: '2026-12-05', soTien: '2tr', hinhThuc: 'tien_mat', nguoiThu: 'Tuấn' } };
+  const cp = { bang: 'ChiPhi', id: 'CP-thotho01', congTrinh: giao, du: { loai: 'vat_tu', ngay: '2026-12-05', soTien: 150000, nhaCungCap: 'Cửa hàng keo', nguoiChi: 'Tuấn' } };
+  const a = goi(THO, 'ghiPhieu', pt), b = goi(THO, 'ghiPhieu', cp);
+  ok(a.ok && a.data.banGhi.nguoiThu === 'Phú' && a.data.banGhi.soTien === 2000000 && a.data.banGhi.duocSua && a.data.banGhi.version === 1, 'ghi phiếu thu: luôn đứng tên tài khoản, không theo tên gửi lên', a);
+  ok(b.ok && b.data.banGhi.nguoiChi === 'Phú' && b.data.banGhi.duocSua, 'ghi khoản chi', b);
+  ok(!/@gmail|giaTri|50000000/.test(JSON.stringify([a, b])), 'câu trả lời không có email, giá trị');
+  ok(goi(THO, 'ghiPhieu', pt).data.daCo && dem().thanhToan.length === cu.thanhToan.length + 1, 'gửi lại: không ghi hai lần');
+  const n = dem(); ok(n.thanhToan.some(r => r.id === pt.id && r.taoBoi === THO) && n.chiPhi.some(r => r.id === cp.id), 'nhân viên thấy khoản thợ ghi, biết ai ghi');
+  const t = goi(THO, 'docThuChi').data; ok(t.thanhToan.length === 1 && t.chiPhi.length === 1 && t.thanhToan[0].duocSua, 'thợ thấy khoản vừa ghi', t);
+  // Sửa
+  const s = goi(THO, 'ghiPhieu', Object.assign({}, pt, { version: 1, goc: { ngay: '2026-12-05', soTien: '2000000', buoc: '', hinhThuc: 'tien_mat', nguoiThu: 'Phú', ghiChu: '' }, du: { ngay: '2026-12-05', soTien: 2500000, hinhThuc: 'tien_mat', nguoiThu: '' } }));
+  ok(s.ok && s.data.banGhi.soTien === 2500000 && s.data.banGhi.nguoiThu === 'Phú' && s.data.banGhi.version === 2, 'sửa khoản mình ghi, tên giữ nguyên', s);
+  goi(NV, 'ghiPhieu', Object.assign({}, pt, { version: 2, goc: { soTien: 2500000 }, du: { ngay: '2026-12-05', soTien: 2600000, hinhThuc: 'tien_mat', nguoiThu: 'Phú' } }));
+  const x = goi(THO, 'ghiPhieu', Object.assign({}, pt, { version: 2, goc: { ngay: '2026-12-05', soTien: 2500000, hinhThuc: 'tien_mat' }, du: { ngay: '2026-12-05', soTien: 2700000, hinhThuc: 'tien_mat' } }));
+  ok(!x.ok && x.ma === 'XUNG_DOT' && x.banGhi.version === 3 && !/@gmail/.test(JSON.stringify(x.banGhi)), 'nhân viên vừa sửa cùng ô: báo xung đột, không lộ email', x);
+  // Chặn
+  const xoaCua = goi(THO, 'xoaPhieu', { bang: 'ChiPhi', id: cp.id, version: 1 });
+  ok(xoaCua.ok && xoaCua.data.banGhi.trangThai === 'da_xoa' && !goi(THO, 'docThuChi').data.chiPhi.length, 'xóa khoản mình ghi', xoaCua);
+  ok(goi(THO, 'xoaPhieu', { bang: 'ChiPhi', id: cp.id, version: xoaCua.data.banGhi.version, khoiPhuc: true }).ok && goi(THO, 'docThuChi').data.chiPhi.length === 1, 'hoàn tác xóa');
+  ok(/chưa giao việc/.test(goi(THO, 'ghiPhieu', Object.assign({}, pt, { id: 'PT-thotho02', congTrinh: ngoai })).error), 'công trình không giao cho mình: không ghi được');
+  const ho = thu(giao, 1000000, '2026-12-01', '', { nguoiThu: 'Phú' }).data.banGhi, khac = thu(giao, 3000000, '2026-12-01', '', { nguoiThu: 'Tuấn' }).data.banGhi;
+  [ho, khac].forEach(r => {
+    const g = goi(THO, 'ghiPhieu', Object.assign({}, pt, { id: r.id })), v = goi(THO, 'ghiPhieu', Object.assign({}, pt, { id: r.id, version: 1 })), d = goi(THO, 'xoaPhieu', { bang: 'ThanhToan', id: r.id, version: 1 });
+    ok([g, v, d].every(q => !q.ok && /tự mình ghi/.test(q.error)) && !/3000000/.test(JSON.stringify([g, v, d])), 'phiếu người khác ghi (' + r.nguoiThu + '): không sửa, xóa, đọc được qua mã', [g, v, d]);
+  });
+  ok(!goi('xem@gmail.com', 'ghiPhieu', Object.assign({}, pt, { id: 'PT-thotho03' })).ok, 'vai trò Xem vẫn không ghi được');
+  D.g('dbGhi_')(D.ss, 'NguoiDung', THO, { tenTho: '' }, {}, 'thử');
+  ok(/chưa có tên/.test(goi(THO, 'ghiPhieu', Object.assign({}, pt, { id: 'PT-thotho04' })).error), 'tài khoản chưa có tên: không ghi được');
+});
+
+phan('Khoản chi gắn với bước', () => {
+  const { D, goi, tao } = moi();
+  const NV = 'nv@gmail.com', THO = 'tho@gmail.com', id = tao('Cô Bước'), giao = 'TK-26-033';
+  // Bảng đang chạy thiếu cả hai cột mới (nguoiChi, buoc ở cuối)
+  const sh = D.ss.getSheetByName('ChiPhi'), bang = () => D.g('dbBang_')(D.ss, 'ChiPhi');
+  const bo = ['nguoiChi', 'buoc'].map(c => bang().viTri[c]).sort((x, y) => y - x), n = bang().cot.length;
+  for (let r = 1; r <= Math.max(1, sh.getLastRow()); r++) { const v = sh.getRange(r, 1, 1, n).getValues()[0]; bo.forEach(i => { v.splice(i, 1); v.push(''); }); sh.getRange(r, 1, 1, n).setValues([v]); }
+  const du = { loai: 'khac', ngay: '2026-12-13', soTien: 150000, buoc: 'b02', ghiChu: 'Xăng xe đi đo' };
+  const ghi = (ma, d, them, ai, ct) => goi(ai || NV, 'ghiPhieu', Object.assign({ bang: 'ChiPhi', id: ma, congTrinh: ct || id, du: d }, them));
+  const a = ghi('CP-buoc0001', du);
+  ok(a.ok && a.data.banGhi.buoc === 'b02' && a.data.banGhi.ghiChu === 'Xăng xe đi đo' && bang().viTri.buoc !== undefined && bang().viTri.nguoiChi !== undefined, 'lưu bước, tự thêm cột còn thiếu', a);
+  ghi('CP-buoc0002', Object.assign({}, du, { soTien: 200000, ghiChu: 'Công đo' })); ghi('CP-buoc0003', Object.assign({}, du, { buoc: '', soTien: 70000 }));
+  const ds = goi(NV, 'docThuChi', { congTrinh: id }).data, t = J(CN.theoBuoc(ds.chiPhi, id));
+  ok(t.b02 === 350000 && t[''] === 70000 && CN.soKy({ congTrinh: [{ id }], chiPhi: ds.chiPhi }, '', '').dong.filter(d => d.buoc === 'b02').length === 2, 'tổng chi theo bước; sổ thu chi có bước', t);
+  ok(/Không có bước/.test(ghi('CP-buoc0004', Object.assign({}, du, { buoc: 'b99' })).error), 'bước không có trong quy trình: chặn');
+  const s = ghi('CP-buoc0001', { loai: 'khac', ngay: '2026-12-13', soTien: 160000, ghiChu: 'Xăng xe đi đo' }, { version: 1, goc: { soTien: 150000 } });
+  ok(s.ok && s.data.banGhi.buoc === 'b02' && s.data.banGhi.soTien === 160000, 'sửa từ phiếu Sheets (không có ô Bước): giữ bước đang có', s);
+  const x = ghi('CP-buoc0001', Object.assign({}, du, { soTien: 160000, buoc: 'b07' }), { version: 2, goc: { loai: 'khac', ngay: '2026-12-13', soTien: 160000, buoc: 'b02', ghiChu: 'Xăng xe đi đo' } });
+  ok(x.ok && x.data.banGhi.buoc === 'b07', 'đổi bước', x);
+  const p = ghi('CP-buoc0005', du, null, THO, giao);
+  ok(p.ok && p.data.banGhi.buoc === 'b02' && goi(THO, 'docThuChi').data.chiPhi.find(r => r.id === 'CP-buoc0005').buoc === 'b02', 'thợ ghi và thấy bước của khoản mình chi', p);
+});
+
+phan('Cột "Người chi" ở bảng ChiPhi của file đang chạy (chưa có cột)', () => {
+  const { D, goi, tao } = moi();
+  const id = tao('Cô Cột'), sh = D.ss.getSheetByName('ChiPhi'), bang = () => D.g('dbBang_')(D.ss, 'ChiPhi');
+  const i = bang().viTri.nguoiChi, n = bang().cot.length;
+  for (let r = 1; r <= Math.max(1, sh.getLastRow()); r++) { const v = sh.getRange(r, 1, 1, n).getValues()[0]; v.splice(i, 1); v.push(''); sh.getRange(r, 1, 1, n).setValues([v]); }
+  ok(bang().viTri.nguoiChi === undefined, 'giả lập bảng cũ');
+  const p = { bang: 'ChiPhi', id: 'CP-cotcu001', congTrinh: id, du: { loai: 'khac', ngay: '2026-12-01', soTien: 5000 } };
+  ok(goi('tho@gmail.com', 'docThuChi').ok && goi('nv@gmail.com', 'ghiPhieu', p).ok && bang().viTri.nguoiChi === undefined, 'chưa có cột: đọc được; trang bản cũ (không gửi Người chi) vẫn ghi được');
+  const r = goi('nv@gmail.com', 'ghiPhieu', Object.assign({}, p, { id: 'CP-cotcu002', du: Object.assign({ nguoiChi: 'Phú' }, p.du) }));
+  ok(r.ok && r.data.banGhi.nguoiChi === 'Phú' && J(D.g('dbTim_')(D.ss, 'ChiPhi', 'CP-cotcu001')).soTien === 5000, 'lần ghi đầu có Người chi: tự thêm cột, dòng cũ không lệch', r);
+  const s = goi('nv@gmail.com', 'ghiPhieu', Object.assign({}, p, { id: 'CP-cotcu002', du: Object.assign({}, p.du, { soTien: 6000 }), version: 1, goc: p.du }));
+  ok(s.ok && s.data.banGhi.soTien === 6000 && s.data.banGhi.nguoiChi === 'Phú', 'sửa từ phiếu Sheets (không có ô Người chi): giữ tên đang có', s);
 });
 
 // ---------- 10 công trình thử, số liệu tính tay ----------

@@ -36,14 +36,19 @@ function v3LoiDrive_(ma, noiDung) {
   return Error('Google Drive báo lỗi ' + ma + (cau ? ': ' + cau : '') + '. Thử lại sau ít phút.');
 }
 
+// Thợ không thấy tệp báo giá / bảng kê / biên bản do app lưu vào Drive (có tiền), trừ tệp chính mình tải.
+const v3TlDuocXem_ = (r, nd) => !(nd && nd.vaiTro === 'tho' && DomTaiLieu.coGia(r) && !DomTaiLieu.duocSua(r, v3Email_(), 'tho'));
+
 /** p = { congTrinh }. Trả { ds: [tệp, mới nhất trước], thuMuc }. */
 function v3DocTaiLieu_(p, nd) {
   const ss = v3Ss_(), id = String((p && p.congTrinh) || '');
   const ct = v3CtChoTaiLieu_(ss, nd, id);
   const ds = ss.getSheetByName('TaiLieu')
-    ? dbDocBang_(ss, 'TaiLieu').filter(r => r.congTrinh === id).map(v3TlGui_).sort((a, b) => String(b.taoLuc).localeCompare(String(a.taoLuc)))
+    ? dbDocBang_(ss, 'TaiLieu').filter(r => r.congTrinh === id && v3TlDuocXem_(r, nd)).map(v3TlGui_).sort((a, b) => String(b.taoLuc).localeCompare(String(a.taoLuc)))
     : [];
-  return { ds, tenKhach: ct.tenKhach || '', thuMuc: DomTaiLieu.idThuMuc(ct.thuMucHoSo), luc: dbBay_() };
+  // Thư mục Drive chứa cả tệp báo giá: không đưa link cho thợ.
+  const thuMuc = nd && nd.vaiTro === 'tho' ? '' : DomTaiLieu.idThuMuc(ct.thuMucHoSo);
+  return { ds, thuMuc, tenKhach: ct.tenKhach || '', luc: dbBay_() };
 }
 
 // Thư mục Drive của công trình. Có rồi thì mở; chưa có (hoặc đã bị xóa) thì tạo trong khóa và ghi mã vào CongTrinh.thuMucHoSo.
@@ -201,7 +206,7 @@ function v3AnhNho_(p, nd) {
   const can = new Set((p.ids || []).slice(0, 8).map(String)), anh = {};
   if (!can.size || !ss.getSheetByName('TaiLieu')) return { anh };
   const c = CacheService.getScriptCache();
-  dbDocBang_(ss, 'TaiLieu').filter(r => r.congTrinh === ctId && can.has(String(r.id))).forEach(r => {
+  dbDocBang_(ss, 'TaiLieu').filter(r => r.congTrinh === ctId && can.has(String(r.id)) && v3TlDuocXem_(r, nd)).forEach(r => {
     const khoa = 'v3:an:' + r.fileId, co = c.get(khoa);
     if (co) { anh[r.id] = co; return; }
     let url = null;

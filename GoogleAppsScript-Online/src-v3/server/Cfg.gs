@@ -4,7 +4,7 @@
  * thêm cột mới vào cuối mảng là an toàn; KHÔNG đổi tên hay xóa cột đã có dữ liệu.
  */
 const V3 = Object.freeze({
-  phienBan: 'V3 · Ẩn tên khách (12/12/2026)',
+  phienBan: 'V3 · Thu chi theo bước (13/12/2026)',
   tenFileDuLieu: 'Thành Kính – Dữ liệu V3 (TEST)',
   tenFileMauIn: 'Thành Kính – Mẫu in V3 (TEST)',
   // Thư mục "Thành Kính V3 (TEST)" trong thư mục TEST. Bản thật sẽ có thư mục riêng (GĐ10).
@@ -27,7 +27,9 @@ const V3_BANG = Object.freeze({
   SoDo: ['id', 'json', 'json2', 'tongTam', 'tongM2', 'soTang'],
   Buoc: ['id', 'congTrinh', 'buoc', 'ngay', 'nguoi', 'trangThai', 'ghiChu'],
   ThanhToan: ['id', 'congTrinh', 'ngay', 'soTien', 'buoc', 'hinhThuc', 'nguoiThu', 'ghiChu', 'trangThai'],
-  ChiPhi: ['id', 'congTrinh', 'loai', 'ngay', 'soTien', 'nhaCungCap', 'ghiChu', 'tuDong', 'trangThai'],
+  // nguoiChi (13/12/2026): người đứng ra chi; thợ chỉ xem được khoản có tên mình. Tự thêm cột khi lưu khoản chi đầu tiên.
+  // buoc (13/12/2026): bước phát sinh khoản chi, trống = không gắn bước. Cột tự thêm như nguoiChi.
+  ChiPhi: ['id', 'congTrinh', 'loai', 'ngay', 'soTien', 'nhaCungCap', 'ghiChu', 'tuDong', 'trangThai', 'nguoiChi', 'buoc'],
   // anhChup2: phần sau của ảnh chụp dài (> 45.000 ký tự, khoảng trên 250 tấm). Thêm ở GĐ5; chạy lại menu Cài đặt để có cột này.
   ChungTu: ['id', 'congTrinh', 'loai', 'phienBan', 'dieuChinh', 'anhChup', 'tong', 'pdfId', 'chotLuc', 'chotBoi', 'daGui', 'anhChup2'],
   // ketQua2: phần sau của bản tóm tắt dài (GĐ7, công trình rất lớn). Chạy lại menu Cài đặt để có cột này.

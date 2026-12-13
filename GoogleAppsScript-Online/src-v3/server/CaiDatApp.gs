@@ -172,13 +172,13 @@ function v3KiemLoai_(loai) {
 }
 function v3LoiDuLieu_(kt) { const e = Error(Object.keys(kt.loi).map(k => kt.loi[k]).join(' ')); e.ma = 'DU_LIEU'; e.chiTiet = kt.loi; return e; }
 
-// Bảng DanhMuc chưa có cột mới (sdt, nhaCungCap, ghiChu – câu 12): tự thêm vào cuối (như menu Cài đặt), không cần chạy lại menu.
-function v3DmDamBaoCot_(ss, sach) {
-  const b = dbBang_(ss, 'DanhMuc');
-  const thieu = v3Cot_('DanhMuc').filter(c => b.viTri[c] === undefined);
+// Bảng chưa có cột mới (DanhMuc: sdt, nhaCungCap, ghiChu – câu 12; ChiPhi: nguoiChi, buoc): tự thêm vào cuối (như menu Cài đặt), không cần chạy lại menu.
+function v3DamBaoCot_(ss, ten, sach) {
+  const b = dbBang_(ss, ten);
+  const thieu = v3Cot_(ten).filter(c => b.viTri[c] === undefined);
   if (!thieu.length || !Object.keys(sach || {}).some(k => thieu.indexOf(k) >= 0)) return;
   const cuoi = b.cot.length; // chỉ thêm tên cột vào cuối hàng 1, không đổi chỗ cột cũ (như v3DamBaoBang_)
-  // Cột A:Z đã định dạng chữ từ menu Cài đặt (giữ số 0 đầu của SĐT); DanhMuc có 23 cột nên cột mới vẫn trong A:Z.
+  // Cột A:Z đã định dạng chữ từ menu Cài đặt (giữ số 0 đầu của SĐT); DanhMuc có 23 cột, ChiPhi 16 cột nên cột mới vẫn trong A:Z.
   b.sh.getRange(1, cuoi + 1, 1, thieu.length).setValues([thieu]).setFontWeight('bold').setBackground('#E3F2EF');
 }
 
@@ -195,7 +195,7 @@ function v3LuuDanhMuc_(p) {
     if (ma && !taoCoDinh && !ds.some(x => x.ma === ma)) throw Error('Không thấy mục này. Tải lại Cài đặt.');
     const kt = DomCaiDat.kiemTraMuc(loai, Object.assign({}, ma ? ds.find(x => x.ma === ma) : {}, p.du || {}), ds, ma);
     if (!kt.ok) throw v3LoiDuLieu_(kt);
-    v3DmDamBaoCot_(ss, kt.sach);
+    v3DamBaoCot_(ss, 'DanhMuc', kt.sach);
     if (taoCoDinh) {
       dbThemK_(ss, 'DanhMuc', Object.assign({ id: loai + ':' + ma, loai, ma, thuTu: DomCaiDat.VAT_TU_CO_DINH.findIndex(v => v[0] === ma) + 1 }, kt.sach), 'thêm ' + loai);
       return { muc: v3DmCua_(ss, loai).find(x => x.ma === ma) };
@@ -235,7 +235,7 @@ function v3ThemNhieuDanhMuc_(p) {
       }
       const kt = DomCaiDat.kiemTraMuc(loai, o, ds, null);
       if (!kt.ok) { kq.boQua.push({ ten: String((o && o.ten) || '(trống)'), ly: Object.keys(kt.loi).map(k => kt.loi[k]).join(' ') }); return; }
-      v3DmDamBaoCot_(ss, kt.sach);
+      v3DamBaoCot_(ss, 'DanhMuc', kt.sach);
       const m = DomCaiDat.maMoi(loai, ds);
       dbThemK_(ss, 'DanhMuc', Object.assign({ id: loai + ':' + m, loai, ma: m, thuTu: ds.length + 1 }, kt.sach), 'thêm ' + loai);
       ds.push(Object.assign({ ma: m, thuTu: ds.length + 1 }, kt.sach));
@@ -330,11 +330,14 @@ function v3TgDoc_() {
   try { c = JSON.parse(PropertiesService.getScriptProperties().getProperty(V3_TG_KHOA) || 'null'); } catch (e) { c = null; }
   c = c && typeof c === 'object' ? c : {};
   const nhom = Array.isArray(c.nhom) ? c.nhom.filter(n => n && n.id && n.chatId && n.token) : [];
-  return { nhom, macDinh: nhom.some(n => n.id === c.macDinh) ? c.macDinh : (nhom[0] ? nhom[0].id : '') };
+  // theoLoai = { bao_gia: <id nhóm> … }: nhóm chọn sẵn khi gửi từng loại giấy (như V2). Loại không có ở đây dùng nhóm mặc định.
+  const theoLoai = {}, tl = c.theoLoai && typeof c.theoLoai === 'object' ? c.theoLoai : {};
+  V3_LOAI_CHUNG_TU.forEach(l => { if (nhom.some(n => n.id === tl[l])) theoLoai[l] = tl[l]; });
+  return { nhom, macDinh: nhom.some(n => n.id === c.macDinh) ? c.macDinh : (nhom[0] ? nhom[0].id : ''), theoLoai };
 }
 function v3TgGhi_(c) { PropertiesService.getScriptProperties().setProperty(V3_TG_KHOA, JSON.stringify(c)); }
 // Bản gửi xuống trình duyệt: token che.
-function v3TgXem_(c) { return { nhom: c.nhom.map(n => ({ id: n.id, ten: n.ten, chatId: n.chatId, token: DomCaiDat.cheToken(n.token) })), macDinh: c.macDinh }; }
+function v3TgXem_(c) { return { nhom: c.nhom.map(n => ({ id: n.id, ten: n.ten, chatId: n.chatId, token: DomCaiDat.cheToken(n.token) })), macDinh: c.macDinh, theoLoai: c.theoLoai }; }
 
 /** p = { id (trống = thêm), du: { ten, chatId, token (trống khi sửa = giữ token cũ) } }. */
 function v3LuuNhomTG_(p) {
@@ -360,6 +363,7 @@ function v3XoaNhomTG_(p) {
     const ten = c.nhom[i].ten;
     c.nhom.splice(i, 1);
     if (c.macDinh === p.id) c.macDinh = c.nhom[0] ? c.nhom[0].id : '';
+    Object.keys(c.theoLoai).forEach(l => { if (c.theoLoai[l] === String(p.id)) delete c.theoLoai[l]; }); // giấy đang trỏ tới nhóm này về nhóm mặc định
     v3TgGhi_(c);
     v3TgNhatKy_('xóa nhóm ' + ten);
     return { telegram: v3TgXem_(c) };
@@ -371,6 +375,17 @@ function v3MacDinhTG_(p) {
     if (!c.nhom.some(n => n.id === String(p.id || ''))) throw Error('Không thấy nhóm này.');
     c.macDinh = String(p.id);
     v3TgGhi_(c);
+    return { telegram: v3TgXem_(c) };
+  });
+}
+/** Nhóm chọn sẵn cho một loại giấy. p = { loai, id ('' = dùng nhóm mặc định) }. */
+function v3LoaiTG_(p) {
+  return v3Khoa_(() => {
+    const c = v3TgDoc_(), loai = v3LoaiCT_(p.loai), id = String(p.id || ''), g = c.nhom.find(n => n.id === id);
+    if (id && !g) throw Error('Không thấy nhóm này.');
+    if (id) c.theoLoai[loai] = id; else delete c.theoLoai[loai];
+    v3TgGhi_(c);
+    v3TgNhatKy_('nhóm nhận ' + DomChungTu.LOAI[loai] + ': ' + (g ? g.ten : 'theo nhóm mặc định'));
     return { telegram: v3TgXem_(c) };
   });
 }

@@ -42,11 +42,13 @@ function v3DsNguoiChon_(nguoiDung, dmTho) {
  * Dữ liệu cho màn Công trình: CongTrinh + Buoc + ThanhToan + DanhMuc + NguoiDung, đọc gộp và giữ trong bộ đệm theo phiên.
  * p.phien = phiên trình duyệt đang có: trùng thì chỉ trả { khongDoi: true } (không gửi lại cả khối).
  * Thợ (GĐ8): chỉ nhận công trình có bước mình phụ trách, không nhận phiếu thu (v3LocChoTho_).
+ * Thợ: phiên có đuôi ":tho:<tên>", nên đổi vai trò / tên (kể cả sửa thẳng trong file) thì không dùng lại bản đang giữ trên máy.
  * Vai trò bị ẩn tên khách: phiên có đuôi ":an", nên bật/tắt trong Cài đặt thì trình duyệt thay luôn bản đang giữ trên máy.
  */
 function v3KhoiDong_(p, nd) {
   const phien = dbPhien_(); // đọc phiên TRƯỚC dữ liệu: có lần ghi chen giữa thì phiên đã đổi, bản đệm này không bị dùng lại
-  const anTen = !!(nd && nd.anTen), phienGui = phien + (anTen ? ':an' : '');
+  const anTen = !!(nd && nd.anTen), laTho = !!nd && nd.vaiTro === 'tho';
+  const phienGui = phien + (laTho ? ':tho:' + DomChung.fold(nd.tenTho) : '') + (anTen ? ':an' : '');
   if (p && p.phien && String(p.phien) === phienGui) return { phien: phienGui, khongDoi: true };
   const khoa = 'v3:ds:' + phien;
   let ds = dbDemLay_(khoa);
@@ -64,7 +66,7 @@ function v3KhoiDong_(p, nd) {
     };
     dbDemDat_(khoa, ds, 600);
   }
-  if (nd && nd.vaiTro === 'tho') ds = v3LocChoTho_(ds, nd.tenTho);
+  if (laTho) ds = v3LocChoTho_(ds, nd.tenTho);
   return Object.assign({ phien: phienGui, luc: new Date().toISOString(), anTenKhach: anTen }, ds);
 }
 
@@ -73,13 +75,19 @@ function v3LocChoTho_(ds, ten) {
   const cua = new Set(ds.buoc.filter(b => DomTienDo.laNguoi(b.nguoi, ten)).map(b => b.congTrinh));
   return Object.assign({}, ds, {
     congTrinh: ds.congTrinh.filter(c => cua.has(c.id)).map(c => { const x = Object.assign({}, c); delete x.giaTri; return x; }),
-    // Giá vật tư mặc định (câu 12) là giá vốn: không gửi cho thợ.
-    danhMuc: Object.assign({}, ds.danhMuc, { vat_tu: (ds.danhMuc.vat_tu || []).map(x => { const y = Object.assign({}, x); delete y.giaMacDinh; return y; }) }),
+    // Giá mặc định trong danh mục (loại kính, phụ kiện: giá bán; vật tư: giá vốn): không gửi cho thợ.
+    danhMuc: Object.keys(ds.danhMuc).reduce((o, k) => { o[k] = ds.danhMuc[k].map(x => { const y = Object.assign({}, x); delete y.giaMacDinh; return y; }); return o; }, {}),
     buoc: ds.buoc.filter(b => cua.has(b.congTrinh)),
     thanhToan: []
   });
 }
-// Thợ mở một công trình không được giao (link gửi nhầm, gõ tay ?ct=) → chặn. Dùng ở chiTiet, docSoDo.
+// Dòng CongTrinh gửi xuống trình duyệt. Thợ: không có giá trị công trình (= báo giá đã chốt). Lệnh nào thợ gọi được mà trả công trình thì dùng hàm này.
+function v3CtGui_(ct, nd) {
+  const x = dbSach_(ct);
+  if (x && nd && nd.vaiTro === 'tho') delete x.giaTri;
+  return x;
+}
+// Thợ mở một công trình không được giao (link gửi nhầm, gõ tay ?ct=) → chặn. Dùng ở docSoDo, docChungTu, docBanChot, tài liệu.
 function v3ChanThoNgoai_(ss, nd, ctId) {
   if (!nd || nd.vaiTro !== 'tho') return;
   const coViec = dbDocBang_(ss, 'Buoc').some(b => b.congTrinh === ctId && DomTienDo.laNguoi(b.nguoi, nd.tenTho));
@@ -95,10 +103,8 @@ function v3ChiTiet_(p, nd) {
   const laTho = !!nd && nd.vaiTro === 'tho';
   if (laTho && !d.Buoc.some(b => b.congTrinh === id && DomTienDo.laNguoi(b.nguoi, nd.tenTho))) return { khongThay: true, id, khongGiao: true };
   const sd = d.SoDo.find(x => x.id === id);
-  const ctGui = dbSach_(ct);
-  if (laTho) delete ctGui.giaTri;
   return {
-    congTrinh: ctGui,
+    congTrinh: v3CtGui_(ct, nd),
     buoc: d.Buoc.filter(b => b.congTrinh === id).map(dbSach_),
     thanhToan: laTho ? [] : d.ThanhToan.filter(t => t.congTrinh === id).map(dbSach_),
     soDo: sd ? { tongTam: sd.tongTam, tongM2: sd.tongM2, soTang: sd.soTang, version: sd.version } : null

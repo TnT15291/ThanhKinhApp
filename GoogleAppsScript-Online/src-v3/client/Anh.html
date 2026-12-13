@@ -450,7 +450,7 @@ dialog.an-lon .an-gc .gian { flex: 1; }
         : h('div', { class: 'an-tha' }, h('p', { text: s.loc ? 'Chưa có tệp nhóm ' + T.TEN_NHOM[s.loc] + '.' : 'Chưa có ảnh, video hay tệp nào.' }),
           h('small', { text: coTai() ? (cham ? 'Bấm Chụp ảnh / Quay video ở trên.' : 'Bấm Tải ảnh / tệp lên, kéo thả tệp vào đây, hoặc dán ảnh (Ctrl V).') : 'Tài khoản Xem không tải tệp lên được.' })),
       h('div', { class: 'an-chan muted' },
-        s.thuMuc ? h('a', { href: T.urlThuMuc(s.thuMuc), target: '_blank', rel: 'noopener' }, ico('folder'), ' Thư mục Drive của công trình') : h('span', { text: 'Thư mục Drive tạo khi tải tệp đầu tiên.' }),
+        s.thuMuc ? h('a', { href: T.urlThuMuc(s.thuMuc), target: '_blank', rel: 'noopener' }, ico('folder'), ' Thư mục Drive của công trình') : V3.toi && V3.toi.vaiTro === 'tho' ? null : h('span', { text: 'Thư mục Drive tạo khi tải tệp đầu tiên.' }),
         ct.linkDrive ? h('a', { href: ct.linkDrive, target: '_blank', rel: 'noopener' }, ico('link'), ' Link ảnh cũ (ghi ở thông tin khách)') : null,
         h('span', { class: 'gian', style: 'flex:1' }),
         h('button', { type: 'button', class: 'btn nho', disabled: !!s.cho, onclick: () => tai(id, true) }, ico('refresh'), 'Tải lại'))), id, layO);

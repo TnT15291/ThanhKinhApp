@@ -24,7 +24,7 @@ var DomHoSo = (function () {
     tenKhach: 'Tên khách', sdt: 'Điện thoại', diaChi: 'Địa chỉ', loaiKinh: 'Loại kính', loaiSap: 'Loại sập', mauSonNgoai: 'Màu sơn ngoài',
     ngayDat: 'Ngày đặt', ngayLap: 'Ngày lập', luuY: 'Lưu ý', linkDrive: 'Link Drive', thuMucHoSo: 'Thư mục hồ sơ', trangThai: 'Trạng thái',
     giaTri: 'Giá trị', suCo: 'Sự cố', buocHienTai: 'Bước hiện tại', ngay: 'Ngày', nguoi: 'Người phụ trách', ghiChu: 'Ghi chú',
-    soTien: 'Số tiền', hinhThuc: 'Hình thức', nguoiThu: 'Người thu', nhaCungCap: 'Nhà cung cấp', loai: 'Loại', buoc: 'Bước',
+    soTien: 'Số tiền', hinhThuc: 'Hình thức', nguoiThu: 'Người thu', nguoiChi: 'Người chi', nhaCungCap: 'Nhà cung cấp', loai: 'Loại', buoc: 'Bước',
     tongTam: 'Số tấm', tongM2: 'Diện tích', soTang: 'Số tầng', json: 'Số đo', xacNhan: 'Lựa chọn vật tư', donVatTu: 'Đơn vật tư',
     dieuChinh: 'Điều chỉnh', ketQua: 'Kết quả chốt', tinhLuc: 'Lúc chốt', anhChup: 'Ảnh chụp chốt', tong: 'Tổng', phienBan: 'Phiên bản',
     chotLuc: 'Lúc chốt', chotBoi: 'Người chốt', daGui: 'Đã gửi', pdfId: 'PDF', tuDong: 'Tự động', ten: 'Tệp', nhom: 'Nhóm'
@@ -124,7 +124,7 @@ var DomHoSo = (function () {
   // ---------- Phiên bản: tóm tắt và so khác ----------
   function demTam(sd) {
     const tang = (sd && Array.isArray(sd.tang)) ? sd.tang : [];
-    return tang.map(t => ({ ten: String(t.ten || ''), n: (t.tam || []).length }));
+    return tang.map(t => ({ ten: String(t.ten || ''), viTri: String(t.viTri || ''), n: (t.tam || []).length }));
   }
   /** Một câu ngắn mô tả nội dung một phiên bản. */
   function tomTat(bang, nd) {
@@ -152,6 +152,7 @@ var DomHoSo = (function () {
       const a = demTam(cu.json), b = demTam(nay.json);
       a.forEach(t => { const x = b.find(y => y.ten === t.ten); if (!x) out.push('Tầng ' + t.ten + ': có ở bản cũ, hiện không còn'); else if (x.n !== t.n) out.push('Tầng ' + t.ten + ': ' + t.n + ' → ' + x.n + ' tấm'); });
       b.forEach(t => { if (!a.some(y => y.ten === t.ten)) out.push('Tầng ' + t.ten + ': mới thêm (' + t.n + ' tấm)'); });
+      a.forEach(t => { const x = b.find(y => y.ten === t.ten); if (x && x.viTri !== t.viTri) out.push('Vị trí tầng ' + t.ten + ': ' + giaTri('', t.viTri) + ' → ' + giaTri('', x.viTri)); });
       if (!out.length && !giong(cu.json, nay.json)) out.push('Kích thước / ký hiệu một số tấm khác nhau');
     } else if (bang === 'VatTu') {
       const xa = (cu.xacNhan || {}), xb = (nay.xacNhan || {});

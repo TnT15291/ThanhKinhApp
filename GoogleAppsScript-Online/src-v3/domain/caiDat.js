@@ -11,7 +11,7 @@ const DomCaiDat = (function () {
   const VAI_TRO = [
     ['quan_tri', 'Quản trị', 'Mọi việc, cả Cài đặt. Mặc định xem việc cả đội.'],
     ['nhan_vien', 'Nhân viên', 'Công trình, số đo, báo giá, thu chi. Mặc định xem Việc của tôi, chuyển sang Cả đội được.'],
-    ['tho', 'Thợ', 'Chỉ thấy công trình và việc mình phụ trách; cập nhật bước, nhập số đo. Không thấy tiền.'],
+    ['tho', 'Thợ', 'Chỉ thấy công trình và việc mình phụ trách; cập nhật bước, nhập số đo. Không thấy báo giá, giá nhập. Thu chi: chỉ thấy khoản mình đã thu / chi.'],
     ['xem', 'Xem', 'Chỉ xem, không sửa gì.']
   ];
   const TEN_VAI_TRO = {}; VAI_TRO.forEach(v => { TEN_VAI_TRO[v[0]] = v[1]; });
@@ -85,6 +85,7 @@ const DomCaiDat = (function () {
     ['loai_sap', 'Loại sập', false, false],
     ['mau_son', 'Màu sơn', false, false],
     ['nha_cung_cap', 'Nhà cung cấp', false, false],
+    ['vi_tri_tang', 'Vị trí tầng', false, false],
     ['vat_tu', 'Vật tư', true, true],
     ['trang_thai', 'Trạng thái thêm của bước', false, false]
   ];

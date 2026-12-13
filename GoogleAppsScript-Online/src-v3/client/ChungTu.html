@@ -138,7 +138,7 @@
   const DAU_IN = a => JSON.stringify([a.thongTin, a.ghiChuIn, a.nhaCungCap || '', a.ngayHenGiao || '', a.tong === undefined ? null : a.tong, a.noiDung || '', !!a.anCongNo]);
   function banXuat(id, loai) {
     const anh = xem(id, loai), chot = chotMoi(id, loai), khac = chot ? DomChungTu.soSanh(chot, anh) : null;
-    if (chot && khac && !khac.coKhac && DAU_IN(chot) === DAU_IN(anh)) return { a: chot, meta: st(id).du.moiNhat[loai] };
+    if (chot && khac && !khac.coKhac && !khac.doiTang && DAU_IN(chot) === DAU_IN(anh)) return { a: chot, meta: st(id).du.moiNhat[loai] };
     return { a: anh, meta: null };
   }
   // Gửi Telegram bản chốt xong → đánh dấu "đã gửi" trong danh sách bản chốt.
@@ -285,6 +285,8 @@
         x[2] ? h('div', { style: 'margin-top:22mm;font-weight:bold', text: x[2] }) : null))) : null,
       h('div', { class: 'a4-ma', text: (a.thongTin.id || '') + ' · ' + a.tieuDe + (meta && meta.phienBan ? ' · bản chốt v' + meta.phienBan : (a.phienBan ? ' · bản chốt v' + a.phienBan : ' · bản nháp')) })].filter(Boolean);
   }
+  // Thân bảng có dòng tiêu đề tầng ("Trệt · T1 · Lọt khung") trước nhóm tấm của tầng đó. Bản chốt cũ không có tiêu đề: in như trước.
+  const thanTheoTang = (a, ds, soCot, dong) => DomChungTu.theoTang(a, ds).map(t => [t.nhan ? h('tr', { class: 'tang' }, td(t.nhan, { colspan: soCot })) : null, t.dong.map(dong)]);
   function bangGia(a) {
     const bg = a.bg, nK = bg.dong.length;
     const coDieuChinh = bg.chietKhau || bg.vat;
@@ -294,7 +296,7 @@
           h('th', { rowspan: 2, text: 'SL' }), h('th', { rowspan: 2, text: '∑ diện tích thành phẩm (m²)' }), h('th', { rowspan: 2, text: 'Đơn giá (vnđ)' }), h('th', { rowspan: 2, text: 'Thành tiền (VNĐ)' })),
         h('tr', null, h('th', { text: 'Rộng' }), h('th', { text: 'Cao' }))),
       h('tbody', null,
-        bg.dong.map(d => h('tr', null, td(d.stt), td(d.kyHieu), td(d.rong, { class: 's' }), td(d.cao, { class: 's' }), td(so(d.m2Tam, 6), { class: 's' }), td(d.sl, { class: 's' }), td(so(d.m2, 6), { class: 's' }), td(tien(d.donGia), { class: 's' }), td(tien(d.thanhTien), { class: 's' }))),
+        thanTheoTang(a, bg.dong, 9, d => h('tr', null, td(d.stt), td(d.kyHieu), td(d.rong, { class: 's' }), td(d.cao, { class: 's' }), td(so(d.m2Tam, 6), { class: 's' }), td(d.sl, { class: 's' }), td(so(d.m2, 6), { class: 's' }), td(tien(d.donGia), { class: 's' }), td(tien(d.thanhTien), { class: 's' }))),
         bg.phuKien.map((p, i) => h('tr', null, td(nK + i + 1), td(''), td(p.ten + (p.donVi ? ' (' + p.donVi + ')' : ''), { colspan: 2 }), td(''), td(so(p.sl), { class: 's' }), td(''), td(tien(p.donGia), { class: 's' }), td(tien(p.thanhTien), { class: 's' })))),
       h('tfoot', null,
         h('tr', null, td('TỔNG =', { colspan: 5 }), td(so(bg.tongTam), { class: 's' }), td(so(bg.tongM2, 6), { class: 's' }), td(''), td(tien(coDieuChinh ? bg.tamTinh : bg.tong), { class: 's' })),
@@ -315,7 +317,7 @@
         h('table', { class: 'a4-bang' },
           h('thead', null, h('tr', null, h('th', { rowspan: 2, text: 'TT' }), h('th', { rowspan: 2, text: 'Ký hiệu' }), h('th', { colspan: 2, text: 'Kích thước đặt (mm)' }), h('th', { rowspan: 2, text: 'DTích/Tấm (m²)' }), h('th', { rowspan: 2, text: 'SL' }), h('th', { rowspan: 2, text: '∑ diện tích (m²)' }), h('th', { rowspan: 2, text: 'Ghi chú' })),
             h('tr', null, h('th', { text: 'Rộng' }), h('th', { text: 'Cao' }))),
-          h('tbody', null, dk.dong.map(d => h('tr', null, td(d.stt), td(d.kyHieu), td(d.rong, { class: 's' }), td(d.cao, { class: 's' }), td(so(d.m2Tam, 6), { class: 's' }), td(d.sl, { class: 's' }), td(so(d.m2, 6), { class: 's' }), td(d.ghiChu)))),
+          h('tbody', null, thanTheoTang(a, dk.dong, 8, d => h('tr', null, td(d.stt), td(d.kyHieu), td(d.rong, { class: 's' }), td(d.cao, { class: 's' }), td(so(d.m2Tam, 6), { class: 's' }), td(d.sl, { class: 's' }), td(so(d.m2, 6), { class: 's' }), td(d.ghiChu)))),
           h('tfoot', null, h('tr', null, td('TỔNG =', { colspan: 5 }), td(so(dk.tongTam), { class: 's' }), td(so(dk.tongM2, 6), { class: 's' }), td('')))),
         ...chan(a, meta, null));
     } else if (a.loai === 'bien_ban') {
@@ -324,7 +326,7 @@
         h('table', { class: 'a4-bang nho' },
           h('thead', null, h('tr', null, h('th', { rowspan: 2, text: 'TT' }), h('th', { rowspan: 2, text: 'Ký hiệu' }), h('th', { colspan: 4, text: 'Theo đơn' }), h('th', { colspan: 4, text: 'Thực tế' }), h('th', { colspan: 2, text: 'Chênh lệch (thực tế − theo đơn)' })),
             h('tr', null, ['Rộng', 'Cao', 'SL', 'm²', 'Rộng', 'Cao', 'SL', 'm²', 'SL', 'm²'].map(t => h('th', { text: t })))),
-          h('tbody', null, nt.dong.map(d => h('tr', { class: d.daNhap ? 'nt' : null }, td(d.stt), td(d.kyHieu), td(d.dat.rong, { class: 's' }), td(d.dat.cao, { class: 's' }), td(d.dat.sl, { class: 's' }), td(so(d.dat.m2, 6), { class: 's' }),
+          h('tbody', null, thanTheoTang(a, nt.dong, 12, d => h('tr', { class: d.daNhap ? 'nt' : null }, td(d.stt), td(d.kyHieu), td(d.dat.rong, { class: 's' }), td(d.dat.cao, { class: 's' }), td(d.dat.sl, { class: 's' }), td(so(d.dat.m2, 6), { class: 's' }),
             td(d.thucTe.rong, { class: 's' }), td(d.thucTe.cao, { class: 's' }), td(d.thucTe.sl, { class: 's' }), td(so(d.thucTe.m2, 6), { class: 's' }), td(ch(d.chenhSL), { class: 's' }), td(ch(d.chenhM2), { class: 's' })))),
           h('tfoot', null, h('tr', null, td('TỔNG =', { colspan: 4 }), td(so(nt.datTam), { class: 's' }), td(so(nt.datM2, 6), { class: 's' }), td('', { colspan: 2 }), td(so(nt.thucTam), { class: 's' }), td(so(nt.thucM2, 6), { class: 's' }), td(ch(nt.chenhSL), { class: 's' }), td(ch(nt.chenhM2), { class: 's' })))),
         ...chan(a, meta, [['Đại diện bên A (khách hàng)', '(Ký, ghi rõ họ tên)'], ['Đại diện bên B (thi công)', '(Ký, ghi rõ họ tên)', benB(a)]]));
@@ -347,6 +349,10 @@
   }
 
   V3.CTU = { st, tai, taiNeuCu, sanSang, dc, sua, guiHet, xem, banXuat, chot, chotMoi, moBan, o, veGiu, trangThai, dsBan, xemTruoc, khung, congTrinh, nghe: fn => NGHE.push(fn), tenO };
-  V3.IN = { ve, veThat, inRa, so, tien, td, dau, chan, congNo, them: (loai, fn) => { VE_THEM[loai] = fn; } };
+  // Đổi tên / vị trí tầng sau khi chốt: bản chốt vẫn in tên cũ.
+  const baoDoiTang = (chot, khac) => h('p', { class: 'bao', style: 'margin:0', text: 'Tên, vị trí hoặc kiểu lắp của tầng đã đổi sau bản chốt v' + chot.phienBan + ' (số tấm và tiền không đổi). Bản chốt vẫn in theo tên cũ; chốt lại nếu muốn in tên mới.' });
+  // Dòng tiêu đề tầng trong bảng trên màn hình: đặt trước dòng i nếu dòng đó mở đầu một tầng.
+  const hangTang = (a, ds, i, soCot) => { const t = (a.tang || []).find(x => x.id === ds[i].tangId); return t && (!i || ds[i - 1].tangId !== ds[i].tangId) ? h('tr', { class: 'tang' }, h('td', { colspan: soCot, text: t.nhan })) : null; };
+  V3.IN = { baoDoiTang, hangTang, ve, veThat, inRa, so, tien, td, dau, chan, congNo, them: (loai, fn) => { VE_THEM[loai] = fn; } };
 })();
 </script>

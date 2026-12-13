@@ -34,7 +34,7 @@ table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: 
   const laXong = f => !!(f.kq && f.kq.ok && f.kq.tienDo && f.kq.tienDo.xongHet);
   const boQua = f => laXong(f) && !st.gomXong && !f.daChuyen;
   let ve = () => {};
-  const KIEU = { lot_khung: 'Lọt khung', phu_bi: 'Phủ bì', tuy_chinh: 'Tùy chỉnh' };
+  const KIEU = DomSoDo.TEN_KIEU;
   const so = (n, dv) => (n === null || n === undefined || n === '' ? '—' : (dv === 'đ' ? Math.round(n) : n).toLocaleString('vi-VN') + (dv ? ' ' + dv : ''));
   const ngay = iso => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '');
   const tenBuoc = ma => { const b = V3.dsBuoc().find(x => x.ma === ma); return b ? b.ten : ma; };
@@ -220,7 +220,7 @@ table.tc.cv-bang td.ten small { display: block; color: var(--text-2); overflow: 
       h('section', { class: 'card' }, h('h2', { text: 'Cách chuyển' }),
         h('ul', { class: 'cd-hd' },
           h('li', { text: 'Thông tin khách (C5:C10, hàng 8 Sập/Sơn), ngày đặt (H4), link Drive (N11); 11 bước N5:X9; "Tiền liên quan" thành phiếu thu gắn bước.' }),
-          h('li', { text: 'Số đo lấy ở Bảng Số Liệu Gốc theo nhóm cột B. Ký hiệu, đơn giá và phụ kiện gõ riêng lấy ở Bảng Chốt Báo Giá cùng hàng. Kiểu lắp suy ra từ Bảng Đặt Hàng Nhà Máy (trừ 15 = Lọt khung, không trừ = Phủ bì, khác = Tùy chỉnh).' }),
+          h('li', { text: 'Số đo lấy ở Bảng Số Liệu Gốc theo nhóm cột B. Ký hiệu, đơn giá và phụ kiện gõ riêng lấy ở Bảng Chốt Báo Giá cùng hàng. Kiểu lắp suy ra từ Bảng Đặt Hàng Nhà Máy (trừ 15 = Lọt khung, không trừ = Phủ khung, khác = Tùy chỉnh).' }),
           h('li', { text: 'Ghi chú nhà máy, số nghiệm thu thực tế (Biên Bản), chi phí ở sheet Tài chính cũng được chuyển.' }),
           h('li', { text: 'Báo giá đã chèn/xóa hàng riêng: đơn giá ghép theo rộng × cao; dòng chỉ có trên Báo giá (phí vận chuyển…) thành phụ kiện. Thành tiền gõ tay khác m² × đơn giá được báo theo từng hàng.' }),
           h('li', { text: 'Đồng bộ lại: ghi theo file cũ thông tin, số đo, tiến độ, phiếu thu và chi phí tạo từ file cũ, nháp báo giá. Phiếu thu, chi phí tự ghi trên V3 giữ nguyên.' }),

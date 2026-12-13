@@ -50,7 +50,8 @@
       thongBao.push(h('div', { class: 'bao khac' }, h('b', { text: 'Đã thay đổi sau bản chốt v' + chot.phienBan + ': ' + DomChungTu.tomTatKhac(khac) + '.' }),
         ' Giá trị công trình vẫn là ' + V3.tien(chot.tong) + ' cho tới khi chốt bản mới.',
         h('details', null, h('summary', { text: 'Xem ' + dong.length + ' thay đổi' }), h('ul', null, dong.slice(0, 40).map(t => h('li', { text: t }))))));
-    } else if (chot) thongBao.push(h('p', { class: 'khop' }, ico('check'), 'Khớp bản chốt v' + chot.phienBan + ' (' + V3.tien(chot.tong) + ').'));
+    } else if (chot && khac && khac.doiTang) thongBao.push(V3.IN.baoDoiTang(chot));
+    else if (chot) thongBao.push(h('p', { class: 'khop' }, ico('check'), 'Khớp bản chốt v' + chot.phienBan + ' (' + V3.tien(chot.tong) + ').'));
 
     // Đơn giá chung + điều chỉnh
     const ck = dc.chietKhau || {};
@@ -69,7 +70,7 @@
     const tang = kq.tang.length ? h('section', { class: 'card' }, h('h2', { text: 'Giá theo tầng' }),
       h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon' },
         h('thead', null, h('tr', null, ['Tầng', 'Tấm', 'm²', 'Đơn giá riêng (đ/m²)', 'Thành tiền'].map((t, i) => h('th', { class: i ? 'so' : null, text: t })))),
-        h('tbody', null, kq.tang.map(t => h('tr', null, h('td', null, t.ten || '—', t.kieuLap === 'phu_bi' ? h('span', { class: 'tag', text: 'phủ bì' }) : null), h('td', { class: 'so', text: t.soTam }), h('td', { class: 'so mono', text: m2(t.m2) }),
+        h('tbody', null, kq.tang.map(t => h('tr', null, h('td', null, DomSoDo.tenTang(t) || '—', t.kieuLap === 'phu_bi' ? h('span', { class: 'tag', text: DomSoDo.TEN_KIEU.phu_bi.toLowerCase() }) : null), h('td', { class: 'so', text: t.soTam }), h('td', { class: 'so mono', text: m2(t.m2) }),
           h('td', { class: 'so' }, C.o(id, L, 'giaTang.' + t.id, { kieu: 'tien', nhan: 'Đơn giá riêng ' + (t.ten || ''), placeholder: dc.donGia ? V3.IN.tien(dc.donGia) : 'giá chung', class: 'gia' })),
           h('td', { class: 'so mono', text: V3.IN.tien(tienTang(t)) })))))),
       h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:12px', text: 'Để trống = dùng đơn giá chung. "Mỗi tầng một giá" = ghi giá riêng cho tất cả các tầng.' })) : null;

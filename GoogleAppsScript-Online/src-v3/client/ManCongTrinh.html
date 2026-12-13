@@ -1,13 +1,15 @@
 <script>
-/** Màn Công trình: Bảng tiến độ (5 cột giai đoạn) và Danh sách. Lọc theo chữ + chip; nhớ kiểu xem trên máy. */
+/** Màn Công trình: Bảng tiến độ (5 cột giai đoạn) và Danh sách. Lọc theo chữ + chip; nhớ kiểu xem trên máy. Thợ: không có cột, nút lọc, kiểu xếp theo nợ. */
 (function () {
   'use strict';
   const { h, ico, aDi, S, K } = V3;
-  const CHIP = [['tat_ca', 'Tất cả'], ['cua_toi', 'Của tôi'], ['con_no', 'Còn nợ'], ['su_co', 'Sự cố / quá hạn'], ['da_xong', 'Đã xong'], ['luu_tru', 'Lưu trữ']];
-  const SAP = [['moi', 'Mới sửa'], ['ten', 'Tên khách'], ['buoc', 'Bước xa nhất'], ['no', 'Nợ nhiều nhất']];
+  const laTho = !!V3.toi && V3.toi.vaiTro === 'tho';
+  const CHIP = [['tat_ca', 'Tất cả'], ['cua_toi', 'Của tôi'], ['con_no', 'Còn nợ'], ['su_co', 'Sự cố / quá hạn'], ['da_xong', 'Đã xong'], ['luu_tru', 'Lưu trữ']].filter(([k]) => !(laTho && k === 'con_no'));
+  const SAP = [['moi', 'Mới sửa'], ['ten', 'Tên khách'], ['buoc', 'Bước xa nhất'], ['no', 'Nợ nhiều nhất']].filter(([k]) => !(laTho && k === 'no'));
   const ls = (k, d) => { try { return localStorage.getItem('v3:' + k) || d; } catch (e) { return d; } };
   const lsGhi = (k, v) => { try { localStorage.setItem('v3:' + k, v); } catch (e) { /* bỏ qua */ } };
   const st = { kieu: ls('kieuXem', 'bang'), chip: 'tat_ca', q: '', sap: ls('sapXep', 'moi') };
+  if (!SAP.some(([k]) => k === st.sap)) st.sap = 'moi'; // máy từng dùng tài khoản khác, còn nhớ kiểu xếp theo nợ
   const E = {};
   const tenTho = () => (V3.toi && V3.toi.tenTho) || '';
 
@@ -16,10 +18,11 @@
       : K.fold(d.trangThaiBuoc) === 'dang cho' ? h('span', { class: 'tag vang', text: 'Đang chờ' }) : null;
     return aDi({ man: 'ct', ct: d.id, tab: 'tong-quan' }, { class: 'ctcard', 'aria-label': V3.tenKH(d) + (V3.anTen() ? '' : ', ' + d.id) + ', bước ' + Math.min(d.hienTai, d.n) + ': ' + d.tenBuoc },
       h('div', { class: 'r1' }, h('b', { text: V3.tenKH(d) }), V3.maKem(d.id)),
+      d.diaChi ? h('div', { class: 'dc', text: d.diaChi, title: d.diaChi }) : null,
       h('div', { class: 'buoc', text: (d.xongHet ? '' : 'B' + d.hienTai + ' · ') + d.tenBuoc + (d.ngayBuoc ? ' · ' + V3.ngayNgan(d.ngayBuoc) : '') }),
       h('div', { class: 'dots', 'aria-hidden': 'true' }, d.cham.map(c => h('i', { class: c }))),
       h('div', { class: 'r3' }, h('span', { text: d.nguoiBuoc || d.nguoi.join(', ') || 'Chưa giao người' }), tag,
-        d.conNo > 0 ? h('span', { class: 'no', text: 'nợ ' + V3.tienGon(d.conNo) }) : null));
+        !laTho && d.conNo > 0 ? h('span', { class: 'no', text: 'nợ ' + V3.tienGon(d.conNo) }) : null));
   }
   const uuTien = d => (d.suCo ? 0 : d.quaHan ? 1 : 2);
   function sapXep(ds) {
@@ -45,7 +48,7 @@
   function veDanhSach(ds) {
     const a = sapXep(ds);
     const tbl = h('div', { class: 'tbl-wrap' }, h('table', { class: 'ds' },
-      h('thead', null, h('tr', null, h('th', { text: 'Công trình' }), h('th', { text: 'Bước hiện tại' }), h('th', { style: 'width:180px', text: 'Tiến độ' }), h('th', { text: 'Phụ trách' }), h('th', { class: 'so', text: 'Còn nợ' }))),
+      h('thead', null, h('tr', null, h('th', { text: 'Công trình' }), h('th', { text: 'Bước hiện tại' }), h('th', { style: 'width:180px', text: 'Tiến độ' }), h('th', { text: 'Phụ trách' }), laTho ? null : h('th', { class: 'so', text: 'Còn nợ' }))),
       h('tbody', null, a.map(d => h('tr', null,
         h('td', null, aDi({ man: 'ct', ct: d.id, tab: 'tong-quan' }, { class: 'ten', text: V3.tenKH(d) }),
           h('div', { class: 'ma mono', style: 'font-size:11px;color:var(--text-3)', text: V3.anTen() ? d.diaChi || '' : d.id + (d.diaChi ? ' · ' + d.diaChi : '') })),
@@ -53,7 +56,7 @@
           d.suCo ? [' ', h('span', { class: 'tag do', text: 'Sự cố' })] : d.quaHan ? [' ', h('span', { class: 'tag do', text: 'Quá ' + d.quaHan + ' ngày' })] : null),
         h('td', null, h('div', { class: 'dots to', 'aria-label': 'Đã xong ' + d.cham.filter(c => c === 'xong').length + '/' + d.n + ' bước' }, d.cham.map(c => h('i', { class: c })))),
         h('td', { class: 'muted', text: d.nguoiBuoc || d.nguoi.join(', ') || '—' }),
-        h('td', { class: 'so' }, d.conNo > 0 ? h('span', { class: 'no', style: 'font-size:13px', text: V3.tien(d.conNo) }) : h('span', { class: 'muted', text: d.conNo === null ? 'chưa chốt giá' : '—' })))))));
+        laTho ? null : h('td', { class: 'so' }, d.conNo > 0 ? h('span', { class: 'no', style: 'font-size:13px', text: V3.tien(d.conNo) }) : h('span', { class: 'muted', text: d.conNo === null ? 'chưa chốt giá' : '—' })))))));
     return [tbl, h('div', { class: 'dslist' }, a.map(the))];
   }
 

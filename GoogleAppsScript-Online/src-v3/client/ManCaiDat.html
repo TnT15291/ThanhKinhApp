@@ -225,6 +225,7 @@ table.tc.cd-bang .tag { margin-left: 4px; }
       h('p', { class: 'muted cd-ghi', text: loai === 'loai_kinh' ? 'Giá mặc định là đơn giá/m² gợi ý khi làm báo giá; báo giá từng công trình vẫn sửa được. Ẩn mục không dùng nữa: công trình cũ vẫn giữ chữ đã ghi.'
         : loai === 'trang_thai' ? 'Trạng thái thêm vào 6 trạng thái gốc của bước (Chưa làm, Đang làm, Đang chờ, Đã xong, Sự cố, Đã hủy). Trạng thái lạ được tính như Đang làm.'
         : loai === 'vat_tu' ? 'Giá nhập và nhà cung cấp mặc định điền sẵn vào Đơn đặt vật tư của mọi công trình (ô sửa ở từng đơn vẫn thắng). 9 dòng đầu là vật tư tự tính của đơn; vật tư khác (hộp 40×40, vít…) thêm bằng nút Thêm, đơn khớp theo tên. Thợ không thấy giá.'
+        : loai === 'vi_tri_tang' ? 'Có sẵn trong ô Vị trí của từng tầng (tab Số đo): ' + DomSoDo.VI_TRI.join(', ') + '. Thêm ở đây các chỗ khác hay gặp, vd Sân thượng, Tầng 6. Vị trí được in ở dòng tiêu đề tầng.'
         : loai === 'nha_cung_cap' ? 'Tên nhà cung cấp hiện trong ô gợi ý ở Đặt kính và Vật tư. Dán nhiều dòng: Tên [Tab] Số điện thoại [Tab] Vật tư cung cấp.'
         : 'Các mục hiện trong ô gợi ý khi nhập. Ẩn mục không dùng nữa: dữ liệu cũ vẫn giữ chữ đã ghi.' }),
       dung.length ? bang(dung) : h('p', { class: 'trong', text: 'Chưa có mục nào. Bấm Thêm, Dán nhiều dòng' + (coNhap ? ' hoặc Nhập từ file khách cũ.' : '.') }),
@@ -409,7 +410,7 @@ table.tc.cd-bang .tag { margin-left: 4px; }
       h('section', { class: 'card' },
         h('div', { class: 'tc-thanh' }, h('h2', { text: 'Số đo: mức trừ mặc định (kính lọt khung)' }), h('button', { type: 'button', class: 'btn', onclick: suaTru }, ico('edit'), 'Sửa')),
         h('p', { class: 'cd-tru' }, 'Rộng trừ ', h('b', { class: 'mono', text: tm.rong + ' mm' }), ' · Cao trừ ', h('b', { class: 'mono', text: tm.cao + ' mm' })),
-        h('p', { class: 'muted cd-ghi', text: 'Dùng cho tầng "Lọt khung" khi tầng/tấm không ghi mức trừ riêng. Phủ bì không trừ. Đổi ở đây áp cho mọi công trình chưa chốt đặt kính.' }))];
+        h('p', { class: 'muted cd-ghi', text: 'Dùng cho tầng "Lọt khung" khi tầng/tấm không ghi mức trừ riêng. Phủ khung (phủ bì) không trừ. Đổi ở đây áp cho mọi công trình chưa chốt đặt kính.' }))];
   }
   function suaCongTy() {
     const c = st.du.congTy || {}, o = {};
@@ -438,7 +439,7 @@ table.tc.cd-bang .tag { margin-left: 4px; }
     const tg = st.du.telegram || { nhom: [] };
     return [h('section', { class: 'card' },
       h('div', { class: 'tc-thanh' }, h('h2', { text: 'Nhóm Telegram (' + tg.nhom.length + ')' }), h('button', { type: 'button', class: 'btn pri', onclick: () => suaTG(null) }, ico('plus'), 'Thêm nhóm')),
-      h('p', { class: 'muted cd-ghi', text: 'Dùng cùng bot và nhóm như bản V2. Chat ID xem ở Web V2 → Hệ thống → Telegram. V2 không hiện token đầy đủ: lấy lại token bằng lệnh /token với @BotFather (token cũ vẫn dùng được). Token chỉ lưu trên máy chủ Google, không hiện lại ở đây. Gửi chứng từ qua Telegram làm cùng phần xuất PDF.' }),
+      h('p', { class: 'muted cd-ghi', text: 'Dùng cùng bot và nhóm như bản V2. Chat ID xem ở Web V2 → Hệ thống → Telegram. V2 không hiện token đầy đủ: lấy lại token bằng lệnh /token với @BotFather (token cũ vẫn dùng được). Token chỉ lưu trên máy chủ Google, không hiện lại ở đây. Nhóm mặc định dùng cho giấy chưa chọn nhóm riêng ở bảng dưới.' }),
       tg.nhom.length ? h('div', { class: 'tc-cuon' }, h('table', { class: 'tc cd-bang' },
         h('thead', null, h('tr', null, h('th', { text: 'Nhóm' }), h('th', { text: 'Chat ID' }), h('th', { class: 'an-dt', text: 'Bot token' }), h('th'))),
         h('tbody', null, tg.nhom.map(n => h('tr', null,
@@ -449,7 +450,23 @@ table.tc.cd-bang .tag { margin-left: 4px; }
             h('button', { type: 'button', class: 'btn nho', onclick: () => thuTG(n) }, 'Gửi thử'),
             h('button', { type: 'button', class: 'btn nho', onclick: () => suaTG(n) }, ico('edit'), 'Sửa'),
             h('button', { type: 'button', class: 'btn nho nguy', onclick: () => xoaTG(n) }, ico('trash'))))))))
-        : h('p', { class: 'trong', text: 'Chưa có nhóm nào.' }))];
+        : h('p', { class: 'trong', text: 'Chưa có nhóm nào.' })),
+      tg.nhom.length ? veLoaiTG(tg) : null].filter(Boolean);
+  }
+  // Nhóm chọn sẵn cho từng loại giấy (như V2). Người gửi vẫn đổi được nhóm ở hộp Gửi Telegram.
+  function veLoaiTG(tg) {
+    const theo = tg.theoLoai || {}, md = tg.nhom.find(n => n.id === tg.macDinh);
+    return h('section', { class: 'card' }, h('h2', { text: 'Mỗi loại giấy gửi vào nhóm nào' }),
+      h('p', { class: 'muted cd-ghi', text: 'Hộp Gửi Telegram chọn sẵn nhóm này; người gửi vẫn đổi được trước khi bấm Gửi.' }),
+      h('div', { class: 'form' }, Object.keys(DomChungTu.LOAI).map(l => {
+        const chon = h('select', { onchange: async e => {
+          const id = e.target.value, n = tg.nhom.find(x => x.id === id);
+          e.target.disabled = true;
+          try { await V3.goi('loaiTG', { loai: l, id }); await sauGhi(DomChungTu.LOAI[l] + ': ' + (n ? 'gửi vào ' + n.ten : 'theo nhóm mặc định') + '.'); } catch (er) { V3.bao(er.message, { loi: true }); lai(); }
+        } }, h('option', { value: '', text: 'Nhóm mặc định' + (md ? ' (' + md.ten + ')' : '') }), tg.nhom.map(n => h('option', { value: n.id, text: n.ten })));
+        chon.value = theo[l] || '';
+        return h('label', { class: 'fld' }, h('span', { text: DomChungTu.LOAI[l] }), chon);
+      })));
   }
   function suaTG(n) {
     const ten = oChu(n && n.ten, { maxlength: 60, autofocus: true, placeholder: 'Vd: Nhóm thợ' });

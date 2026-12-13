@@ -210,7 +210,7 @@
   }
 
   // ================= Màn Hướng dẫn =================
-  const VAI = [['xem', 'Xem', 'Xem công trình, tiến độ, bản in. Không sửa gì.'], ['tho', 'Thợ', 'Thấy công trình có bước mình phụ trách; ghi bước, nhập số đo. Không thấy tiền.'],
+  const VAI = [['xem', 'Xem', 'Xem công trình, tiến độ, bản in. Không sửa gì.'], ['tho', 'Thợ', 'Thấy công trình có bước mình phụ trách; ghi bước, nhập số đo. Không thấy báo giá, giá nhập. Thu chi: ghi và xem khoản mình đã thu / chi.'],
     ['nhan_vien', 'Nhân viên', 'Tạo/sửa công trình, báo giá, đặt kính, nghiệm thu, vật tư, thu chi, gửi Telegram.'], ['quan_tri', 'Quản trị', 'Mọi việc của nhân viên + Cài đặt: người dùng, danh mục, quy trình, công ty, Telegram, sao lưu, dữ liệu cũ, vận hành.']];
   const li = (...x) => h('li', null, ...x);
   const kbd = t => h('kbd', { text: t });
@@ -221,7 +221,7 @@
         h('p', { text: 'V3 là app web dùng chung một file Dữ liệu cho mọi công trình: không còn mỗi khách một file, không phải đồng bộ 5 sheet. Mở bằng link Web App, đăng nhập Gmail đã được quản trị thêm vào Cài đặt → Người dùng.' }),
         h('div', { class: 'hd-vai' }, VAI.map(([k, t, m]) => h('div', { 'aria-current': V3.toi && V3.toi.vaiTro === k ? 'true' : null }, h('b', { text: t + (V3.toi && V3.toi.vaiTro === k ? ' (bạn)' : '') }), m))),
         h('ul', { style: 'margin-top:10px' },
-          li('Trên điện thoại: thanh dưới cùng có Hôm nay, Công trình, Tạo mới, Lịch, Thêm. Nên "Thêm vào màn hình chính" để mở như một app.'),
+          li('Trên điện thoại: thanh dưới cùng có Hôm nay, Công trình, Tạo mới (Thợ, Chỉ xem: Thu chi), Lịch, Thêm. Nên "Thêm vào màn hình chính" để mở như một app.'),
           li('Tìm công trình theo tên, số điện thoại, mã: bấm ô tìm hoặc ', kbd('Ctrl K'), ' / ', kbd('/'), '.'),
           li(h('b', { text: 'Ẩn tên khách: ' }), 'nút ở thanh trên (điện thoại: hình con mắt, hoặc Thêm) ẩn tên khách ở mọi màn, hiện mã công trình thay thế; bấm lại để hiện. Chỉ áp trên máy của bạn. Bản in, PDF, Excel, tệp gửi Telegram vẫn có tên khách.'),
           li('Dữ liệu tự cập nhật khi quay lại tab. Góc trên hiện "Cập nhật hh:mm"; muốn lấy ngay: Thêm → Tải lại dữ liệu.'))]],
@@ -241,23 +241,30 @@
         li('Ô Bước hiện tại có nút Xong, Dời ngày, Báo sự cố. Sự cố hiện đỏ ở Hôm nay và danh sách công trình.'),
         li('Lịch thi công: đo (B1–B2), giao kính (B6), lắp (B7), hẹn thu tiền; lọc theo người.'))]],
       ['so-do', 'Số đo', [h('ul', null,
-        li('Tab Số đo: mỗi tầng có kiểu lắp (lọt khung / phủ bì / tùy chỉnh), mức trừ rộng–cao, loại kính. Thêm/xóa/đổi tên/sắp xếp tầng.'),
-        li('Dán nhiều dòng từ Excel/Zalo vào một tầng hoặc cả bảng; app báo dòng nào không đọc được.'),
+        li('Tab Số đo: mỗi tầng có kiểu lắp (lọt khung / phủ khung, tức phủ bì / tùy chỉnh) và mức trừ rộng–cao. Thêm/xóa/đổi tên/sắp xếp tầng.'),
+        li(h('b', { text: 'Vị trí tầng: ' }), 'ô Vị trí cạnh tên tầng, chọn Hầm, Trệt, Lửng, Tầng 1, Tum… hoặc tự gõ. Bản in, Excel, đơn đặt kính và phiếu cắt sập ghi theo vị trí này ở dòng tiêu đề tầng. Quản trị thêm vị trí khác ở Cài đặt → Danh mục → Vị trí tầng.'),
+        li(h('b', { text: 'Dán một lần hết các tầng: ' }), 'bấm Dán từ Excel / Zalo. Ghi tên tầng (Tầng 1, Trệt, T2, Phủ bì…) ở dòng riêng phía trên các tấm của tầng đó, hoặc chép cả bảng Excel có cột Tầng / Ký hiệu. App tự chia tầng, chưa có thì tạo, và cho xem trước; dòng nào không đọc được thì báo.'),
         li('Tấm thiếu một chiều không vào tổng; "Dọn tấm trống" chỉ bỏ tấm trống cả hai chiều.'),
         li('Tự lưu sau mỗi thay đổi. Hai người cùng nhập: thao tác của cả hai được ghép; ô trùng thì báo.'))]],
-      ['chung-tu', 'Báo giá · Đặt kính · Nghiệm thu', [h('ol', null,
+      V3.toi && V3.toi.vaiTro === 'tho' ? ['chung-tu', 'Đặt kính · Nghiệm thu', [h('ul', null,
+        li('Đặt kính: xem kích thước đặt nhà máy, trạng thái đơn; ghi chú nhà máy từng tấm. Bản này không có giá.'),
+        li('Nghiệm thu: nhập số đo thực tế từng tấm, app ra Biên bản có cột chênh lệch.'))]]
+      : ['chung-tu', 'Báo giá · Đặt kính · Nghiệm thu', [h('ol', null,
         li('Mọi bản in tính từ một Số đo. Phần chỉnh tay (đơn giá, giá riêng, chiết khấu, VAT, giá nhập, ghi chú in) là bản nháp, tự lưu.'),
         li(h('b', { text: 'Chốt' }), ' = lưu một phiên bản (v1, v2…) không đổi nữa. Chốt báo giá → giá trị công trình; chốt đặt kính → chi phí kính nhập ở Thu chi.'),
         li('Sửa số đo sau khi chốt: app báo bản chốt đã cũ; chốt lại thành v2. Bản cũ vẫn in lại được y nguyên.'),
-        li('Nút In; Tải PDF / Excel; Gửi Telegram (chọn nhóm, gửi PDF, ảnh từng trang, Excel). Bản đã gửi có nhãn "đã gửi".'),
+        li('Nút In; Tải PDF / Excel; Gửi Telegram (chọn nhóm, gửi PDF, ảnh từng trang, Excel). Nhóm được chọn sẵn theo loại giấy nếu quản trị đã đặt ở Cài đặt → Telegram. Bản đã gửi có nhãn "đã gửi".'),
         li('Nghiệm thu: nhập số đo thực tế từng tấm, app ra Bảng kê và Biên bản có cột chênh lệch.'))]],
       ['vat-tu', 'Vật tư & cắt sập', [h('ul', null,
         li('Tab Vật tư tính số cây sập, keo, V inox… từ số đo (quy tắc như File Mẫu). Xác nhận số lượng thực tế rồi chốt đơn vật tư.'),
         li('Sơ đồ cắt cho từng cây; chi phí vật tư vào Thu chi.'))]],
       nv ? ['thu-chi', 'Thu chi', [h('ul', null,
-        li('Ghi phiếu thu ở trang công trình (nút Ghi thu) hoặc màn Thu chi. Còn nợ = giá trị báo giá đã chốt − đã thu.'),
+        li('Ghi tiền ngay tại từng bước: trang công trình → Tổng quan → Tiến độ, nút Chi (mọi bước) và Thu (chỉ bước có thu tiền). Cũng ghi được ở nút Ghi thu hoặc màn Thu chi. Còn nợ = giá trị báo giá đã chốt − đã thu.'),
         li('Chưa chốt báo giá thì Còn nợ là "Chưa xác định", không phải 0.'),
-        li('Chi phí: kính nhập (tự từ đặt kính), vật tư, nhân công, khác.'))]] : null,
+        li('Chi phí: kính nhập (tự từ đặt kính), vật tư, nhân công, khác.'),
+        li('Thợ tự ghi được khoản mình thu / chi ở công trình được giao, khoản đó tính ngay vào đã thu và còn nợ. Thợ chỉ thấy phiếu thu ghi tên mình ở Người thu và khoản chi ghi tên mình ở Người chi. Chọn tên trong gợi ý để khớp với tên trong Cài đặt → Người dùng.'))]]
+        : V3.toi && V3.toi.vaiTro === 'tho' ? ['thu-chi', 'Thu chi', [h('ul', null,
+          li('Mục Thu chi chỉ hiện các khoản bạn đã thu hoặc đã chi. Thêm khoản mới: nút Chi, Thu ngay tại bước bạn phụ trách ở trang công trình; hoặc nút Ghi khoản đã thu, Ghi khoản đã chi ở mục Thu chi. Bạn sửa, xóa được khoản tự mình ghi; khoản nhân viên ghi hộ mà sai thì báo nhân viên.'))]] : null,
       ['lich-su', 'Hồ sơ & lịch sử', [h('ul', null,
         li('Tab Hồ sơ & lịch sử: ai sửa gì, lúc nào; các phiên bản của số đo, thông tin, chứng từ.'),
         li('Sửa nhầm: chọn phiên bản trước → Khôi phục (bản hiện tại cũng được lưu lại, khôi phục ngược được).'),

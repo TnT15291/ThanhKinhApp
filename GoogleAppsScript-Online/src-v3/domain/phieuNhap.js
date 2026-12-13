@@ -108,7 +108,6 @@ const DomPhieu = (function () {
   const NHAN_DM = [['loai', /^loai/], ['ten', /^ten/], ['gia', /gia/], ['donVi', /don vi/]];
   const LOAI_TC = [['thu', 'Thu'], ['kinh_nhap', 'Kính nhập'], ['vat_tu', 'Vật tư'], ['nhan_cong', 'Nhân công'], ['khac', 'Chi phí khác']];
   const LOAI_DM = [['loai_kinh', 'Loại kính'], ['phu_kien', 'Phụ kiện'], ['loai_sap', 'Loại sập'], ['mau_son', 'Màu sơn'], ['nha_cung_cap', 'Nhà cung cấp']];
-  const KIEU_TEN = { lot_khung: 'Lọt khung', phu_bi: 'Phủ bì', tuy_chinh: 'Tùy chỉnh' };
 
   function docLoaiTC(v) {
     const f = fold(v);
@@ -124,17 +123,17 @@ const DomPhieu = (function () {
   function tenKieu(t) {
     if (!t || !t.kieuLap) return '';
     if (t.kieuLap === 'tuy_chinh') return 'Tùy chỉnh ' + (t.truRong === undefined || t.truRong === null ? '' : t.truRong) + '/' + (t.truCao === undefined || t.truCao === null ? '' : t.truCao);
-    return KIEU_TEN[t.kieuLap] || '';
+    return DomSoDo.TEN_KIEU[t.kieuLap] || '';
   }
-  // "Lọt khung" / "Phủ bì" / "Không trừ" / "Tùy chỉnh 10/20" / "Trừ 10/20" → { kieuLap, truRong, truCao } ; không hiểu → { loi }
+  // "Lọt khung" / "Phủ khung" / "Phủ bì" / "Không trừ" / "Tùy chỉnh 10/20" / "Trừ 10/20" → { kieuLap, truRong, truCao } ; không hiểu → { loi }
   function docKieu(v) {
     const f = fold(v);
     if (!f) return null;
-    if (/phu ?bi|khong tru/.test(f)) return { kieuLap: 'phu_bi' };
+    if (/phu ?(bi|khung)|khong tru/.test(f)) return { kieuLap: 'phu_bi' };
     const m = /(\d+(?:[.,]\d+)?)\s*[\/x×*\-]\s*(\d+(?:[.,]\d+)?)/.exec(f);
     if (m) return { kieuLap: 'tuy_chinh', truRong: soO(m[1]), truCao: soO(m[2]) };
     if (/^lot/.test(f)) return { kieuLap: 'lot_khung' };
-    return { loi: 'Kiểu lắp "' + chu(v) + '" không hiểu (gõ Lọt khung, Phủ bì hoặc Tùy chỉnh 10/20): giữ kiểu lắp cũ.' };
+    return { loi: 'Kiểu lắp "' + chu(v) + '" không hiểu (gõ Lọt khung, Phủ khung hoặc Tùy chỉnh 10/20): giữ kiểu lắp cũ.' };
   }
   // Mã bước trong phiếu: "B3", "3", "b03" → { so, ma }
   function docBuoc(v) {
@@ -278,7 +277,7 @@ const DomPhieu = (function () {
     f.tang.forEach(ft => {
       const ct = cu.tang.find(t => !dung.has(t.id) && fold(t.ten) === fold(ft.ten));
       if (!ct) {
-        const kl = ft.kieu || { kieuLap: /phu ?bi/.test(fold(ft.ten)) ? 'phu_bi' : 'lot_khung' };
+        const kl = ft.kieu || { kieuLap: /phu ?(bi|khung)/.test(fold(ft.ten)) ? 'phu_bi' : 'lot_khung' };
         const tg = Object.assign({ id: idMoi(), ten: ft.ten }, kl, { tam: ft.tam.map(tamMoi) });
         ops.push({ loai: 'themTang', sau: '', tang: tg });
         thuTu.push(tg.id); dem.tangMoi++; dem.them += ft.tam.length;
@@ -616,8 +615,8 @@ const DomPhieu = (function () {
       ['• Ô "Mã công trình:" (sheet Số đo) cho biết nhập vào công trình nào.' + (nv ? ' Để trống thì app TẠO công trình mới từ phiếu.' : ' Thợ phải ghi mã (vd TK-26-031): mở công trình trên app để xem mã.'), {}],
       ['• Ngày gõ dạng 07/12/2026. Tiền gõ 2000000, 2.000.000 hoặc 2tr.', {}],
       ['', {}], ['Sheet "Số đo" (giống Bảng Số Liệu Gốc của File Mẫu)', { bold: true }],
-      ['• Mỗi hàng một tấm: Rộng, Cao (mm), SL. Ghi tên tầng (T1, T2, Phủ bì…) ở cột "Tầng / nhóm" tại hàng đầu của tầng; các hàng dưới thuộc tầng đó.', {}],
-      ['• Kiểu lắp ghi ở hàng đầu của tầng: Lọt khung (trừ ' + ((du.truMacDinh && du.truMacDinh.rong) || 15) + '/' + ((du.truMacDinh && du.truMacDinh.cao) || 15) + ' mm), Phủ bì (không trừ) hoặc "Tùy chỉnh 10/20" (trừ rộng/cao).', {}],
+      ['• Mỗi hàng một tấm: Rộng, Cao (mm), SL. Ghi tên tầng (Trệt, Tầng 1, Tum, T1, Phủ khung…) ở cột "Tầng / nhóm" tại hàng đầu của tầng; các hàng dưới thuộc tầng đó.', {}],
+      ['• Kiểu lắp ghi ở hàng đầu của tầng: Lọt khung (trừ ' + ((du.truMacDinh && du.truMacDinh.rong) || 15) + '/' + ((du.truMacDinh && du.truMacDinh.cao) || 15) + ' mm), Phủ khung (phủ bì, không trừ) hoặc "Tùy chỉnh 10/20" (trừ rộng/cao).', {}],
       ['• Phụ kiện: gõ tên vào cột Rộng (vd "V inox cây 3m"), đơn vị vào cột Cao (cây, bộ…), số lượng vào SL.', {}],
       ['• Có số đo trong phiếu thì bảng này là TOÀN BỘ số đo của công trình: tấm có trên app mà không có trong phiếu sẽ bị xóa. Muốn sửa số đo đã có, tải "phiếu điền sẵn" của công trình rồi sửa trên đó.', {}],
       ['• Cột "Nghiệm thu thực tế" (Rộng TT, Cao TT, SL TT): điền sau khi lắp, chỉ khi số thực tế khác số đặt.', {}]];
@@ -694,7 +693,7 @@ const DomPhieu = (function () {
         if (c[0] === 'tang') o2.font = { bold: true };
         if (['rong', 'cao', 'ttRong', 'ttCao'].indexOf(c[0]) >= 0) o2.numFmt = '0';
         if (c[0] === 'donGia') o2.numFmt = '#,##0';
-        if (c[0] === 'kieuLap') dsChon(ws, o2, ['Lọt khung', 'Phủ bì', 'Tùy chỉnh 10/10']);
+        if (c[0] === 'kieuLap') dsChon(ws, o2, ['Lọt khung', 'Phủ khung (phủ bì)', 'Tùy chỉnh 10/10']);
       });
     }
     const rT = cuoi + 1;

@@ -45,6 +45,7 @@
 .lich-viec .ten { color: var(--text); font-weight: 600; text-decoration: none; }
 .lich-viec .ten:hover { color: var(--brand-ink); text-decoration: underline; }
 .lich-viec .ma { font: 500 12px var(--mono); color: var(--text-3); }
+.lich-viec .dc { font-size: 13px; color: var(--text-2); margin-top: 2px; overflow-wrap: anywhere; }
 .lich-viec .tb { font-size: 14px; margin-top: 2px; }
 .lich-viec .mb { font-size: 13px; color: var(--text-2); margin-top: 2px; overflow-wrap: anywhere; }
 .lich-viec .act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -112,9 +113,11 @@
     const tt = v.loai === 'xong' ? h('span', { class: 'tag xanh' }, ico('check'), 'Đã xong')
       : v.khoa === 'su_co' ? h('span', { class: 'tag do' }, ico('alert'), 'Sự cố')
       : v.quaHan ? h('span', { class: 'tag do', text: 'Quá hạn' }) : v.loai === 'dang' ? h('span', { class: 'tag', text: v.trangThai }) : null;
+    const ct = V3.timDong(v.congTrinh), dc = ct && ct.diaChi;
     const act = v.loai !== 'xong' && V3.BUOC.coSua(b) ? h('div', { class: 'act' }, V3.BUOC.nut(v.congTrinh, v.ma, v.khoa, {})) : null;
     return h('article', { class: 'lich-viec n-' + v.nhom },
       h('div', { class: 'r1' }, h('span', { class: 'lnhom', text: DomLich.TEN_NHOM[v.nhom] }), aDi({ man: 'ct', ct: v.congTrinh, tab: 'tong-quan' }, { class: 'ten', text: V3.tenKH(v) }), V3.maKem(v.congTrinh), tt),
+      dc ? h('div', { class: 'dc', text: dc }) : null,
       h('div', { class: 'tb', text: 'B' + v.so + ' · ' + v.ten }),
       h('div', { class: 'mb', text: [v.nguoiGoc || 'chưa giao người', v.ghiChu ? v.ghiChu.split('\n').pop() : ''].filter(Boolean).join(' · ') }),
       act);

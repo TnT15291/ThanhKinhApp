@@ -32,17 +32,23 @@ function v3BanMoiNhat_(rows) {
   return out;
 }
 
-/** p = { congTrinh }. Trả nháp từng loại, danh sách bản chốt, ảnh chụp bản chốt mới nhất từng loại, công ty, mức trừ. */
-function v3DocChungTu_(p) {
+/**
+ * p = { congTrinh }. Trả nháp từng loại, danh sách bản chốt, ảnh chụp bản chốt mới nhất từng loại, công ty, mức trừ.
+ * Thợ: chỉ công trình được giao, chỉ Đặt kính và Biên bản, không có giá (DomChungTu.anhChoTho).
+ */
+function v3DocChungTu_(p, nd) {
   const ss = v3Ss_(), id = String(p.congTrinh || '');
   const ct = dbTim_(ss, 'CongTrinh', id);
   if (!ct || ct.trangThai === 'da_xoa') return { khongThay: true, id };
-  const rows = v3CTCuaCongTrinh_(ss, id), nhap = {}, moi = v3BanMoiNhat_(rows), anh = {};
-  rows.forEach(r => { if (!Number(r.phienBan)) nhap[r.loai] = { dieuChinh: r.dieuChinh || {}, version: r.version, capNhatLuc: r.capNhatLuc, capNhatBoi: r.capNhatBoi }; });
-  Object.keys(moi).forEach(l => { anh[l] = Object.assign(v3MetaBan_(moi[l]), { anhChup: moi[l].anhChup }); });
+  const tho = !!nd && nd.vaiTro === 'tho';
+  if (tho) v3ChanThoNgoai_(ss, nd, id);
+  const rows = v3CTCuaCongTrinh_(ss, id).filter(r => !tho || DomChungTu.thoXem(r.loai)), nhap = {}, moi = v3BanMoiNhat_(rows), anh = {};
+  const meta = r => (tho ? Object.assign(v3MetaBan_(r), { tong: null }) : v3MetaBan_(r));
+  rows.forEach(r => { if (!Number(r.phienBan)) nhap[r.loai] = { dieuChinh: tho ? DomChungTu.nhapChoTho(r.dieuChinh) : r.dieuChinh || {}, version: r.version, capNhatLuc: r.capNhatLuc, capNhatBoi: r.capNhatBoi }; });
+  Object.keys(moi).forEach(l => { anh[l] = Object.assign(meta(moi[l]), { anhChup: tho ? DomChungTu.anhChoTho(moi[l].anhChup) : moi[l].anhChup }); });
   return {
-    id, congTrinh: dbSach_(ct), congTy: v3CongTy_(ss), truMacDinh: v3TruMacDinh_(ss), nhap, moiNhat: anh,
-    ban: rows.filter(r => Number(r.phienBan) > 0).map(v3MetaBan_).sort((a, b) => (a.loai === b.loai ? b.phienBan - a.phienBan : V3_LOAI_CHUNG_TU.indexOf(a.loai) - V3_LOAI_CHUNG_TU.indexOf(b.loai)))
+    id, congTrinh: v3CtGui_(ct, nd), congTy: v3CongTy_(ss), truMacDinh: v3TruMacDinh_(ss), nhap, moiNhat: anh,
+    ban: rows.filter(r => Number(r.phienBan) > 0).map(meta).sort((a, b) => (a.loai === b.loai ? b.phienBan - a.phienBan : V3_LOAI_CHUNG_TU.indexOf(a.loai) - V3_LOAI_CHUNG_TU.indexOf(b.loai)))
   };
 }
 
@@ -114,11 +120,16 @@ function v3ChiPhiKinhNhapK_(ss, id, anh, n) {
   return dbGhiK_(ss, 'ChiPhi', ma, td, {}, 'đặt kính v' + n).banGhi;
 }
 
-/** Một bản đã chốt (để in lại y nguyên). p = { id }. */
-function v3DocBanChot_(p) {
+/** Một bản đã chốt (để in lại y nguyên). p = { id }. Thợ: như v3DocChungTu_. */
+function v3DocBanChot_(p, nd) {
   const ss = v3Ss_(), r = dbTim_(ss, 'ChungTu', String(p.id || ''));
   if (!r || !Number(r.phienBan)) throw Error('Không thấy bản chốt ' + p.id + '.');
   const ct = dbTim_(ss, 'CongTrinh', r.congTrinh);
   if (!ct || ct.trangThai === 'da_xoa') throw Error('Công trình của bản chốt này đã bị xóa.');
+  if (nd && nd.vaiTro === 'tho') {
+    v3ChanThoNgoai_(ss, nd, r.congTrinh);
+    if (!DomChungTu.thoXem(r.loai)) throw Error('Thợ không xem được ' + (DomChungTu.LOAI[r.loai] || 'chứng từ này').toLowerCase() + ' (có giá). Nhờ nhân viên nếu cần.');
+    return Object.assign(v3MetaBan_(r), { tong: null, anhChup: DomChungTu.anhChoTho(r.anhChup) });
+  }
   return Object.assign(v3MetaBan_(r), { anhChup: r.anhChup });
 }

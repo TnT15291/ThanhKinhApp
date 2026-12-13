@@ -39,7 +39,7 @@ Quy ước:
 ```json
 {
   "tang": [
-    { "id": "t1", "ten": "T1", "kieuLap": "lot_khung", "truRong": 15, "truCao": 15, "loaiKinh": null,
+    { "id": "t1", "ten": "T1", "viTri": "Trệt", "kieuLap": "lot_khung", "truRong": 15, "truCao": 15, "loaiKinh": null,
       "tam": [
         { "id": "a7k2", "kyHieu": "T1", "rong": 1284, "cao": 1823, "sl": 1, "ghiChuNM": "",
           "truRong": null, "truCao": null }
@@ -71,7 +71,9 @@ Quy ước:
 
 ## ChiPhi – giá vốn
 
-`id`, `congTrinh`, `loai` (`kinh_nhap` / `vat_tu` / `nhan_cong` / `khac`), `ngay`, `soTien`, `nhaCungCap`, `ghiChu`, `tuDong`.
+`id`, `congTrinh`, `loai` (`kinh_nhap` / `vat_tu` / `nhan_cong` / `khac`), `ngay`, `soTien`, `nhaCungCap` (trả cho ai), `ghiChu`, `tuDong`, `nguoiChi` (ai đứng ra chi; thêm 13/12/2026, cột tự thêm khi lưu khoản chi đầu tiên), `buoc` (bước phát sinh khoản chi, trống = không gắn bước; thêm 13/12/2026, cột tự thêm như trên). `ghiChu` trên màn hình là "Chi cho việc gì".
+
+Thợ chỉ xem được phiếu thu có tên mình ở `nguoiThu` và khoản chi có tên mình ở `nguoiChi`.
 
 Khi `tuDong = TRUE`, dòng này do đơn Đặt kính hoặc Vật tư sinh ra và tự cập nhật theo đơn.
 
@@ -91,7 +93,7 @@ Khi `tuDong = TRUE`, dòng này do đơn Đặt kính hoặc Vật tư sinh ra v
 
 ## DanhMuc
 
-`loai` (`buoc` / `loai_kinh` / `loai_sap` / `mau_son` / `phu_kien` / `nha_cung_cap` / `trang_thai` / `tho`), `ma`, `ten`, `thuTu`, `giaMacDinh`, `thuTien` (bước thu tiền), `an`.
+`loai` (`buoc` / `loai_kinh` / `loai_sap` / `mau_son` / `phu_kien` / `nha_cung_cap` / `vi_tri_tang` / `trang_thai` / `tho`), `ma`, `ten`, `thuTu`, `giaMacDinh`, `thuTien` (bước thu tiền), `an`.
 
 Thêm ở GĐ8 (sửa ở Cài đặt):
 - `lich`: nhóm của bước trên Lịch thi công (`do` / `giao` / `lap` / `thu` / `khac` / `khong` = không hiện). Trống thì tự đoán: b01–b02 Đo, b06 Giao kính, b07 Lắp, b09–b11 Thu tiền, bước có `thuTien` là Thu tiền, còn lại là Việc khác.
@@ -125,7 +127,7 @@ Dùng cho Hồ sơ & lịch sử, khôi phục phiên bản, và mục "Vừa th
 Khóa–giá trị:
 - `soThuTu_26`: bộ đếm mã công trình.
 - `congTy`: tên, địa chỉ, điện thoại, MST, email, website, số tài khoản, ngân hàng, chủ tài khoản, người đại diện, chức vụ, logo (link ảnh).
-- Telegram **không** nằm ở đây: lưu trong Script Properties, khóa `V3_TELEGRAM` = `{nhom:[{id,ten,chatId,token}], macDinh}`, để người có quyền sửa file Dữ liệu không đọc được token. Token luôn bị che khi gửi xuống trình duyệt.
+- Telegram **không** nằm ở đây: lưu trong Script Properties, khóa `V3_TELEGRAM` = `{nhom:[{id,ten,chatId,token}], macDinh, theoLoai:{bao_gia: id nhóm, …}}` (`theoLoai` = nhóm chọn sẵn theo loại giấy; loại không ghi thì dùng `macDinh`), để người có quyền sửa file Dữ liệu không đọc được token. Token luôn bị che khi gửi xuống trình duyệt.
 - `saoLuuCuoi` (lần sao lưu gần nhất), `saoLuuTuDong` (đang bật / ai bật).
 - `mauInId`, `thuMucHoSoId`, `thuMucSaoLuuId`.
 - `truMacDinh`: `{rong:15, cao:15}`.

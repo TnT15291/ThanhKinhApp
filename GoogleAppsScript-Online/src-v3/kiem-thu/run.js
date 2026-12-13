@@ -107,6 +107,30 @@ phan('Dán nhiều dòng (Excel, Zalo, ghi tay)', () => {
   ok(r.loi.length === 1 && r.loi[0].dong === 8, 'dòng "abc 12" báo lỗi ở dòng 8', J(r.loi));
 });
 
+phan('Dán một lần hết các tầng', () => {
+  const chia = (dan, sd) => { const r = DomSoDo.phanTichDan(dan); return { r, n: J(DomSoDo.chiaTangDan(sd || null, r.tam)) }; };
+  const gon = n => n.map(g => DomSoDo.tenTang(g) + '/' + g.kieuLap + ': ' + g.tam.map(t => (t.kyHieu || '-') + ' ' + t.rong + 'x' + t.cao + 'x' + t.sl).join(', ')).join(' | ');
+  const la = (dan, mong, ten) => { const c = chia(dan); ok(gon(c.n) === mong && !c.r.loi.length, ten, [gon(c.n), J(c.r.loi)]); };
+  la('Tầng 1\n1284x1823x2\n1290x1823\nTầng 2:\n1000x1500', 'Tầng 1/lot_khung: - 1284x1823x2, - 1290x1823x1 | Tầng 2/lot_khung: - 1000x1500x1', 'tiêu đề Tầng 1 / Tầng 2:');
+  la('Tầng trệt\n1284x1823\nLửng\n1000x1500\nTum\n900x1200'.normalize('NFD'), 'Trệt/lot_khung: - 1284x1823x1 | Lửng/lot_khung: - 1000x1500x1 | Tum/lot_khung: - 900x1200x1', 'Trệt, Lửng, Tum (chữ NFD từ máy Mac)');
+  la('T1:\n1284x1823\nT2\n1000x1500', 'T1/lot_khung: T1 1284x1823x1 | T2/lot_khung: T2 1000x1500x1', 'tiêu đề T1: / T2');
+  la('T1\t1284\t1823\t1\n\t1290\t1823\t1\nTr\t500\t1475\t1\n\t510\t1475\t2', 'T1/lot_khung: T1 1284x1823x1, T1 1290x1823x1 | Tr/phu_bi: Tr 500x1475x1, Tr 510x1475x2', 'ô ký hiệu gộp trong Excel; Tr là phủ khung');
+  la('Tầng\tKý hiệu\tRộng\tCao\tm2\tSL\nTầng 1\tT1\t1000\t2000\t2\t4\n\t\t1290\t1823\t2,35\t1\n2\tT2\t1000\t1500\t1,5\t3', 'Tầng 1 · T1/lot_khung: T1 1000x2000x4, T1 1290x1823x1 | Tầng 2 · T2/lot_khung: T2 1000x1500x3', 'cả bảng có cột Tầng, SL lấy đúng cột');
+  la('Tầng 1: 1284x1823x2, 1290x1823,1000x1500 sl 3\nTầng 2 - 900x1200', 'Tầng 1/lot_khung: - 1284x1823x2, - 1290x1823x1, - 1000x1500x3 | Tầng 2/lot_khung: - 900x1200x1', 'nhiều tấm trên một dòng');
+  la('Tầng 1\nT1 1284x1823\nT1 1290x1823\nPhủ bì\n500x1475\nTầng 2 (phủ khung)\n700x700', 'Tầng 1 · T1/lot_khung: T1 1284x1823x1, T1 1290x1823x1 | Tầng 1 · Phủ khung/phu_bi: - 500x1475x1 | Tầng 2 · Phủ khung 2/phu_bi: - 700x700x1', 'phủ bì trong một tầng tách riêng');
+  const c = chia('Số đo anh Nam:\nBan công:\n1. 800x900\nmài cạnh\n2. 810x900');
+  ok(gon(c.n) === 'Ban công/lot_khung: - 800x900x1, - 810x900x1' && c.r.dongBo.map(x => x.dong).join() === '1,4', 'tên chỗ tự ghi có dấu ":"; dòng chữ khác bỏ qua nhưng kể ra', [gon(c.n), J(c.r.dongBo)]);
+  ok(DomSoDo.phanTichDan('T1\t1284\t1823\t1\t\tT2\t1000\t1500\t1').haiCap.length === 1 && !DomSoDo.phanTichDan('1\tT1\t1284\t1823\t2,34\t1\t850000\t1990000').haiCap.length, 'hai tầng nằm cạnh nhau: cảnh báo; cột giá thì không');
+  // Khớp tầng đã có, hoàn tác gỡ hết
+  const sd = { tang: [{ id: 'a', ten: 'T1', viTri: 'Trệt', kieuLap: 'lot_khung', tam: [{ id: 'x1', rong: 1, cao: 1, sl: 1 }] }, { id: 'b', ten: 'Tr', viTri: 'Trệt', kieuLap: 'phu_bi', tam: [] }, { id: 'c', ten: 'T2', kieuLap: 'lot_khung', tam: [] }], phuKien: [], nghiemThu: {} };
+  const d = chia('Trệt\n1284x1823\nTr 500x1475\nTầng 1\nT2 1000x1500\nTầng 5\n900x900', sd);
+  ok(d.n.map(g => g.tangId).join() === 'a,b,c,' && d.n[2].datViTri, 'vào đúng tầng đã có theo vị trí, kiểu lắp, tên; Tầng 5 là tầng mới', d.n.map(g => g.tangId));
+  const ops = J(DomSoDo.opsDanTang(sd, d.n)), sau = DomSoDo.apDung(sd, ops);
+  ok(!sau.xungDot.length && sau.soDo.tang.map(t => t.tam.length).join() === '2,1,1,1' && sau.soDo.tang[2].viTri === 'Tầng 1', 'áp thao tác: thêm tấm, ghi vị trí, tạo tầng', sau.soDo.tang.map(t => t.tam.length));
+  ok(JSON.stringify(DomSoDo.apDung(sau.soDo, DomSoDo.nguocNhom(sd, ops)).soDo) === JSON.stringify(DomSoDo.chuan(sd)), 'Hoàn tác một lần về như cũ');
+  ok(DomSoDo.phanTichDan('Sân sau\n800x900', { viTri: ['Sân sau'] }).tam[0].dau.viTri === 'Sân sau', 'vị trí thêm ở danh mục');
+});
+
 phan('Báo giá: ghi đè giá, chiết khấu, VAT, khác biệt sau chốt', () => {
   const { sd, dc } = dongHP();
   const kq = DomSoDo.tinh(sd);
@@ -540,8 +564,49 @@ phan('GĐ4 · Thao tác số đo: E2E-01, 02, 03, 04, 05 trên dữ liệu V3', 
   const tenPB = S.tenTangMoi(sd, 'phu_bi');
   sd = ap(sd, [{ loai: 'themTang', tang: { id: 'pb2', ten: tenPB, kieuLap: 'phu_bi', tam: [1, 2, 3, 4, 5].map(i => tam('q' + i, 800 + i * 10, 1000)) } }]);
   k = S.tinh(sd);
-  ok(tenPB === 'Phủ bì' && k.tongTam === 6 && k.dong.filter(d => d.tangId === 'pb2').every(d => d.nmRong === d.rong && d.nmCao === d.cao), 'E2E-05: 5 tấm phủ bì mới không trừ');
+  ok(tenPB === 'Phủ khung' && k.tongTam === 6 && k.dong.filter(d => d.tangId === 'pb2').every(d => d.nmRong === d.rong && d.nmCao === d.cao), 'E2E-05: 5 tấm phủ bì mới không trừ');
   ok(S.tenTangMoi(sd, 'lot_khung') === 'T2', 'tên tầng mới kế tiếp: T2');
+});
+
+phan('13/12/2026 · Vị trí tầng, nhãn Phủ khung, tiêu đề tầng trên bản in', () => {
+  const DomChungTu = T.g('DomChungTu'), S = DomSoDo, ap = (sd, ops) => S.apDung(sd, ops).soDo, tam = (id, r) => ({ id, kyHieu: 'T1', rong: r, cao: 1500, sl: 1 });
+  const goc = ap(S.rong(), [{ loai: 'themTang', tang: { id: 'a', ten: 'T1', viTri: ' Trệt ', tam: [tam('a1', 1000), tam('a2', 1100)] } }, { loai: 'themTang', tang: { id: 'b', ten: 'Phủ khung', kieuLap: 'phu_bi', tam: [tam('b1', 900)] } }]);
+  ok(goc.tang[0].viTri === 'Trệt' && goc.tang[1].viTri === undefined, 'thêm tầng giữ vị trí; không ghi thì không có trường');
+  const sua = { loai: 'suaTang', tangId: 'b', doi: { viTri: 'Tum' }, goc: { viTri: '' } }, sd = ap(goc, [sua]);
+  ok(sd.tang[1].viTri === 'Tum' && JSON.stringify(ap(sd, S.nguoc(goc, sua))) === JSON.stringify(goc), 'sửa vị trí + Hoàn tác');
+  ok(S.apDung(sd, [{ loai: 'suaTang', tangId: 'b', doi: { viTri: 'Hầm' }, goc: { viTri: '' } }]).xungDot.length === 1, 'hai người cùng đổi vị trí: báo xung đột');
+  const td = (ten, kieuLap, viTri) => S.tieuDeTang({ ten, kieuLap, viTri });
+  const ra = [td('T1', 'lot_khung', 'Trệt'), td('Tầng 5 phòng khách', 'lot_khung', ''), td('Phủ bì', 'phu_bi', 'Tum'), td('Phủ khung', 'phu_bi', ''), td('Phủ bì 2', 'phu_bi', ''), td('Trệt', 'lot_khung', 'trệt'), td('T3', 'tuy_chinh', 'Tầng 3'), td('Phủ khung (phủ bì)', 'phu_bi', '')];
+  ok(JSON.stringify(ra) === JSON.stringify(['Trệt · T1 · Lọt khung', 'Tầng 5 phòng khách · Lọt khung', 'Tum · Phủ khung (phủ bì)', 'Phủ khung (phủ bì)', 'Phủ bì 2', 'trệt · Lọt khung', 'Tầng 3 · T3', 'Phủ khung (phủ bì)']), 'chữ của tiêu đề tầng', ra);
+  ok(S.tenTangMoi({ tang: [{ id: 'x', ten: 'Phủ bì', tam: [] }] }, 'phu_bi') === 'Phủ khung 2', 'đã có tầng tên cũ "Phủ bì": tầng mới là Phủ khung 2');
+  ok(J(S.dsViTri(['Sân thượng', 'tret', ''])).join() === J(S.VI_TRI).concat(['Sân thượng']).join(), 'danh sách vị trí = có sẵn + danh mục, không trùng');
+  // Bản in
+  const chup = (loai, o) => J(DomChungTu.anhChup(Object.assign({ loai, congTrinh: { id: 'TK-1' }, soDo: sd, dieuChinh: { donGia: 1000, giaNhap: 500 }, homNay: '2026-12-13' }, o)));
+  const nhom = a => J(DomChungTu.theoTang(a, (a.bg || a.dk || a.nt).dong)).map(t => t.nhan + ':' + t.dong.length).join('|');
+  ['bao_gia', 'dat_kinh', 'bien_ban', 'bang_ke'].forEach(l => ok(nhom(chup(l)) === 'Trệt · T1 · Lọt khung:2|Tum · Phủ khung (phủ bì):1', l + ': tấm nằm dưới đúng tiêu đề tầng', nhom(chup(l))));
+  const mot = chup('bao_gia', { soDo: { tang: [{ id: 'a', ten: 'T1', tam: [tam('a1', 1000)] }] } });
+  ok(mot.tang.length === 0 && nhom(mot) === ':1', 'chỉ một tầng T1, không vị trí: không in tiêu đề');
+  const a = chup('bao_gia'), moi = chup('bao_gia', { soDo: ap(sd, [{ loai: 'suaTang', tangId: 'a', doi: { viTri: 'Tầng 1' }, goc: { viTri: 'Trệt' } }]) }), k = J(DomChungTu.soSanh(a, moi));
+  ok(!k.coKhac && k.doiTang && !DomChungTu.soSanh(a, a).doiTang, 'đổi vị trí sau khi chốt: báo riêng, không tính là đổi số hay giá');
+  const cu = J(a); delete cu.tang; // bản chốt trước 13/12/2026
+  ok(!DomChungTu.soSanh(cu, a).coKhac && !DomChungTu.soSanh(cu, a).doiTang && nhom(cu) === ':2|:1', 'bản chốt cũ: vẫn khớp, in lại không có tiêu đề tầng');
+  ok(chup('bang_ke', { chotBaoGia: Object.assign({ phienBan: 1 }, cu) }).tang === undefined && nhom(chup('bang_ke', { soDo: moi.soDo, chotBaoGia: Object.assign({ phienBan: 2 }, a) })).indexOf('Trệt') === 0, 'bảng kê theo tiêu đề tầng của báo giá đã chốt');
+  // Vật tư: cột Tầng
+  const DomVatTu = T.g('DomVatTu');
+  ok(J(DomVatTu.docDuLieu({ congTrinh: {}, soDo: sd })).kinh.map(x => x.tang).join('|') === 'Trệt · T1|Trệt · T1|Tum · Phủ khung', 'vật tư: cột Tầng có vị trí');
+  // Đồng bộ lại từ file cũ: giữ vị trí đã ghi
+  const DomChuyen = T.g('DomChuyen'), tuFile = J(sd); tuFile.tang.forEach(t => { delete t.viTri; });
+  ok(J(DomChuyen.giuViTri(sd, tuFile)).tang.map(t => t.viTri).join() === 'Trệt,Tum' && tuFile.tang[0].viTri === undefined, 'đồng bộ lại file cũ không làm mất vị trí tầng');
+});
+
+phan('13/12/2026 · Gợi ý khách đã có khi tạo công trình', () => {
+  const ds = [{ id: 'TK-1', tenKhach: 'Anh Bình', sdt: '0912345678', diaChi: 'Văn Lâm', capNhatLuc: '2026-12-01' }, { id: 'TK-2', tenKhach: 'Anh Bình', sdt: '', diaChi: 'Yên Mỹ', capNhatLuc: '2026-12-05' },
+    { id: 'TK-3', tenKhach: 'Anh Bình', sdt: '0988000111', diaChi: 'Hà Nội', capNhatLuc: '2026-11-01' }, { id: 'TK-4', tenKhach: 'Bình đã xóa', sdt: '0900', trangThai: 'da_xoa' }, { id: 'TK-5', sdt: '0912345678' }];
+  const g = (o, n) => J(DomCongTrinh.goiYKhach(ds, o, n));
+  const b = g({ tenKhach: 'binh' });
+  ok(b.length === 2 && b[0].ma.join() === 'TK-2,TK-1' && b[0].sdt === '0912345678' && b[0].diaChi === 'Yên Mỹ' && b[1].ma[0] === 'TK-3', 'gộp cùng khách, cùng tên khác số là hai khách, bỏ công trình đã xóa', b);
+  ok(g({ sdt: '+84 988' }).length === 1 && g({ sdt: '0988.000' })[0].tenKhach === 'Anh Bình' && g({ tenKhach: 'b' }).length === 0 && g({}).length === 0 && g({ tenKhach: 'binh' }, 1).length === 1, 'tìm theo số điện thoại; chữ quá ngắn thì không gợi ý');
+  ok(J(DomCongTrinh.goiYKhach([{ id: 'TK-9', sdt: '0912345678' }], { sdt: '0912' })).length === 0, 'máy chủ đã ẩn tên khách: không gợi ý');
 });
 
 phan('GĐ4 · Gộp, xung đột, gửi lại, hoàn tác', () => {

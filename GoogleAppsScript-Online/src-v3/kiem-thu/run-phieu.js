@@ -48,6 +48,7 @@ function phieuSoDo(info, dong, cot) {
 (async () => {
   await phan('Domain: đọc ô', async () => {
     ok(J(P.docKieu('Phủ bì')).kieuLap === 'phu_bi' && P.docKieu('lọt khung').kieuLap === 'lot_khung' && P.docKieu('') === null, 'kiểu lắp chữ');
+    ok(P.docKieu('Phủ khung').kieuLap === 'phu_bi' && P.docKieu('Phủ khung (phủ bì)').kieuLap === 'phu_bi', 'nhãn mới Phủ khung');
     const k = P.docKieu('Tùy chỉnh 10/20');
     ok(k.kieuLap === 'tuy_chinh' && k.truRong === 10 && k.truCao === 20, 'tùy chỉnh 10/20', k);
     ok(!!P.docKieu('xyz').loi, 'kiểu lắp lạ → lỗi');

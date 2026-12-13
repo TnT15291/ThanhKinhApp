@@ -328,10 +328,17 @@ phan('Telegram: lưu nhóm (token không xuống trình duyệt), mặc định,
   ok(b.ok && JSON.parse(G.props.V3_TELEGRAM).nhom[0].token === tk && b.data.telegram.nhom[0].ten === 'Nhóm thợ HY', 'sửa tên, để trống token = giữ token cũ');
   const c = goi('chu@gmail.com', 'luuNhomTG', { du: { ten: 'Văn phòng', chatId: '@thanhkinh_vp', token: tk } });
   ok(c.ok && c.data.telegram.nhom.length === 2 && goi('chu@gmail.com', 'macDinhTG', { id: c.data.telegram.nhom[1].id }).data.telegram.macDinh === c.data.telegram.nhom[1].id, 'thêm nhóm 2, đặt mặc định');
+  // Nhóm theo loại giấy
+  const id2 = c.data.telegram.nhom[1].id, l1 = goi('chu@gmail.com', 'loaiTG', { loai: 'dat_kinh', id }), l2 = goi('chu@gmail.com', 'loaiTG', { loai: 'bao_gia', id: id2 });
+  ok(l1.ok && l2.ok && l2.data.telegram.theoLoai.dat_kinh === id && l2.data.telegram.theoLoai.bao_gia === id2, 'đặt nhóm cho từng loại giấy', l2);
+  ok(goi('chu@gmail.com', 'luuNhomTG', { id, du: { ten: 'Nhóm thợ HY', chatId: '-1001234567890' } }).data.telegram.theoLoai.dat_kinh === id, 'sửa nhóm không làm mất nhóm theo loại');
+  ok(goi('nv@gmail.com', 'dsNhomTG').data.theoLoai.bao_gia === id2, 'nhân viên gửi: nhận nhóm theo loại');
+  ok(!goi('chu@gmail.com', 'loaiTG', { loai: 'la', id }).ok && !goi('chu@gmail.com', 'loaiTG', { loai: 'bao_gia', id: 'khong' }).ok && /Quản trị/.test(goi('nv@gmail.com', 'loaiTG', { loai: 'bao_gia', id }).error), 'loại lạ, nhóm lạ, nhân viên: bị chặn');
+  ok(goi('chu@gmail.com', 'loaiTG', { loai: 'dat_kinh', id: '' }).data.telegram.theoLoai.dat_kinh === undefined, 'bỏ chọn → theo nhóm mặc định');
   const t = goi('chu@gmail.com', 'thuTG', { id });
   ok(t.ok && G.guiTG.length === 1 && G.guiTG[0].url.includes(tk) && G.guiTG[0].o.payload.chat_id === '-1001234567890', 'gửi thử đúng bot + chat id');
   const x = goi('chu@gmail.com', 'xoaNhomTG', { id: c.data.telegram.nhom[1].id });
-  ok(x.ok && x.data.telegram.nhom.length === 1 && x.data.telegram.macDinh === id, 'xóa nhóm mặc định → nhóm còn lại thành mặc định');
+  ok(x.ok && x.data.telegram.nhom.length === 1 && x.data.telegram.macDinh === id && x.data.telegram.theoLoai.bao_gia === undefined, 'xóa nhóm mặc định → nhóm còn lại thành mặc định, loại giấy trỏ tới nó về mặc định');
   ok(/Quản trị/.test(goi('nv@gmail.com', 'thuTG', { id }).error), 'nhân viên không gửi thử được');
 });
 

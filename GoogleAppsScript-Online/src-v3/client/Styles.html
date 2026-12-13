@@ -156,7 +156,11 @@ h1.tieude small { font: 500 15px var(--font); color: var(--text-2); letter-spaci
 .ctcard .r1 b { font-size: 14px; }
 .ctcard .ma { font: 500 11px var(--mono); color: var(--text-3); white-space: nowrap; }
 .ctcard .buoc { font-size: 13px; margin-top: 4px; color: var(--text-2); }
+.ctcard .dc { font-size: 12px; color: var(--text-2); margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .ctcard .dots { margin-top: 10px; }
+.goikh { display: flex; flex-direction: column; gap: 6px; } .goikh:empty { display: none; } .goikh > small { color: var(--text-2); font-size: 13px; }
+.goikh button { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; width: 100%; min-height: 44px; padding: 8px 12px; text-align: left; font: inherit; font-size: 14px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; transition: border-color var(--t); }
+.goikh button:hover { border-color: var(--brand); } .goikh button span { font-size: 13px; color: var(--text-2); }
 .ctcard .r3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; font-size: 12px; color: var(--text-2); }
 .ctcard .r3 .no { margin-left: auto; }
 .col .het { font-size: 12px; color: var(--text-3); padding: 6px 4px; }
@@ -264,6 +268,8 @@ details.hn-g:not([open]) > summary .hn-nhom::after, details.chitiet:not([open]) 
 .viec .ten:hover { color: var(--brand-ink); text-decoration: underline; }
 .viec .ma { font: 500 12px var(--mono); color: var(--text-3); }
 .viec .tag svg.i { width: 12px; height: 12px; }
+.hn-ben ul li small.dcb, .hn-ben ul.thu li.do small.dcb { display: block; font-size: 12px; color: var(--text-2); margin-top: 1px; overflow-wrap: anywhere; }
+.viec .dc { font-size: 13px; color: var(--text-2); margin-top: 2px; }
 .viec .tb { font-size: 14px; margin-top: 2px; }
 .viec .mb { font-size: 12px; color: var(--text-2); margin-top: 4px; }
 .viec .gc { font-size: 12px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line-3); border-radius: 6px; padding: 4px 8px; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -373,6 +379,8 @@ dialog.tim { width: min(620px, calc(100vw - 24px)); margin-top: 10vh; }
 .tg-dau .tong { font: 500 12px var(--mono); color: var(--text-3); white-space: nowrap; }
 .tg-dau .menu { display: flex; gap: 2px; } .tg-dau .menu .x { width: 36px; height: 36px; } .tg-dau .x:disabled { opacity: .35; cursor: not-allowed; }
 input.tentang { font: 600 16px var(--head); border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; width: 140px; background: transparent; }
+input.vitri { width: 104px; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 13px; }
+input.vitri:hover { border-color: var(--line-2); } input.vitri:focus { outline: 2px solid var(--brand); outline-offset: -1px; } input.vitri[readonly] { border-color: transparent; background: transparent; }
 input.tentang:hover { border-color: var(--line); } input.tentang:focus { outline: 2px solid var(--brand); outline-offset: -1px; background: var(--surface); }
 .seg.nho button { min-height: 30px; padding: 0 10px; font-size: 12px; }
 .trutang { font-size: 13px; color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; }
@@ -411,6 +419,7 @@ input.c[readonly] { border-color: transparent; background: transparent; }
 .dan-xem p.ok { color: var(--ok-ink); font-weight: 600; margin: 0 0 6px; }
 .luoi.xemtruoc { max-height: 240px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
 .luoi.xemtruoc .tr { grid-template-columns: 1fr 1fr 1fr 60px; min-height: 26px; font-size: 13px; }
+.luoi.xemtruoc .dan-tang { margin-top: 6px; padding: 5px 6px; border-radius: 4px; background: var(--surface-2); font-size: 13px; } .dan-tang .co { color: var(--amber); font-weight: 600; }
 dialog:has(.dan) { width: min(680px, calc(100vw - 24px)); }
 
 /* ---------- Điện thoại ---------- */
@@ -467,7 +476,7 @@ dialog:has(.dan) { width: min(680px, calc(100vw - 24px)); }
   /* Số đo: mỗi tấm thành một thẻ 2 hàng, ô to 44px */
   .sd-thanh .btn { flex: 1 1 auto; min-height: 44px; } .sd-thanh .gian { display: none; } .sd-thanh .sync { width: 100%; }
   .tang { padding: 6px 8px 10px; }
-  .tg-dau .seg.nho { width: 100%; } .tg-dau .seg.nho button { flex: 1; min-height: 36px; }
+  .tg-dau .seg.nho { width: 100%; } .tg-dau .seg.nho button { flex: 1 1 auto; min-height: 36px; padding: 0 6px; white-space: nowrap; }
   .luoi .tr.th { display: none; }
   .luoi .tr, .rieng .luoi .tr { grid-template-columns: 26px 1fr 1fr 1fr 56px 36px; grid-template-areas: "s k r c n x" "s g g m h ."; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line-3); border-radius: 0; }
   .luoi .tr .stt { grid-area: s; align-self: start; padding-top: 12px; }
@@ -476,9 +485,9 @@ dialog:has(.dan) { width: min(680px, calc(100vw - 24px)); }
   .rieng .luoi .tr { grid-template-areas: "s k r c n x" "s g g m h ." "s . tr tc . ."; } .luoi .tr .c-truRong { grid-area: tr; } .luoi .tr .c-truCao { grid-area: tc; }
   .luoi .tr.pk { grid-template-columns: 1fr 80px 64px 36px; grid-template-areas: none; }
   .luoi .tr.xem { background: var(--amber-soft); }
-  input.c { height: 44px; font-size: 16px; }
+  input.c { height: 44px; font-size: 16px; } input.vitri { flex: 1 1 110px; height: 44px; font-size: 16px; }
   .luoi .x.xoa { width: 36px; height: 44px; opacity: 1; }
-  .luoi.xemtruoc .tr { grid-template-columns: 1fr 1fr 1fr 50px; grid-template-areas: none; padding: 2px 0; }
+  .luoi.xemtruoc .tr { grid-template-columns: 1fr 1fr 1fr 50px; grid-template-areas: none; padding: 2px 0; } .luoi.xemtruoc .tr > span:last-child { grid-area: auto; }
   dialog { width: 100vw; max-width: 100vw; max-height: 92dvh; margin: auto 0 0; border-radius: 14px 14px 0 0; }
   dialog[open] { animation: hienDay 220ms cubic-bezier(.2, .8, .2, 1); }
   @keyframes hienDay { from { transform: translateY(24px); opacity: 0; } }
@@ -529,6 +538,8 @@ details.chitiet[open] > summary { margin-bottom: 12px; }
 table.a4-tt { border-collapse: collapse; width: 100%; margin-bottom: 8px; } .a4-tt th { text-align: left; font-weight: 600; width: 130px; padding: 1px 4px 1px 0; vertical-align: top; } .a4-tt td { padding: 1px 0; white-space: pre-line; } .a4-tt td.phai { text-align: right; white-space: nowrap; font-size: 13px; }
 table.a4-bang { border-collapse: collapse; width: 100%; } .a4-bang th, .a4-bang td { border: 1px solid #000; padding: 2px 4px; } .a4-bang th { background: #EDEDED; font-weight: 700; text-align: center; font-size: 11px; }
 .a4-bang td.s { text-align: right; white-space: nowrap; } .a4-bang tbody td:first-child { text-align: center; } .a4-bang tfoot td { font-weight: 700; } .a4-bang tr.chu td { font-weight: 400; font-style: italic; }
+.a4-bang tbody tr.tang td, .a4-bang tbody tr.tang td:first-child { text-align: left; font-weight: 700; background: #F5F5F5; break-after: avoid; } .a4-bang tr.tang { break-after: avoid; }
+table.ds tr.tang td { font-weight: 600; background: var(--surface-2); text-align: left; }
 .a4-bang.nho { font-size: 10.5px; } .a4-bang.nho td, .a4-bang.nho th { padding: 2px 3px; }
 .a4-bang thead { display: table-header-group; } .a4-bang tr { break-inside: avoid; }
 .a4-luuy { margin: 8px 0 0; font-style: italic; white-space: pre-line; }

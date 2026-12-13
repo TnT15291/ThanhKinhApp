@@ -72,7 +72,7 @@
       const goc = trang.getBoundingClientRect().top, tong = trang.getBoundingClientRect().height;
       const y = el => { const r = el.getBoundingClientRect(); return [r.top - goc, r.bottom - goc]; };
       // Chỗ cắt trang được: đáy từng dòng bảng và từng khối của bản in (không cắt ngang chữ).
-      const diem = [...new Set([...trang.children].concat([...trang.querySelectorAll('tr')]).map(el => y(el)[1]))].sort((p, q) => p - q);
+      const diem = [...new Set([...trang.children].concat([...trang.querySelectorAll('tr:not(.tang)')]).map(el => y(el)[1]))].sort((p, q) => p - q);
       const bang = trang.querySelector('table.a4-bang'), thead = bang && bang.tHead;
       const [, bDay] = bang ? y(bang) : [0, 0], [hDau, hDay] = thead ? y(thead) : [0, 0];
       const ds = [];
@@ -134,13 +134,20 @@
     bien_ban: { cot: [5, 10, 8, 8, 6, 10, 8, 8, 6, 10, 8, 11], thongTin: a => [['Ngày lắp đặt:', ngayLap(a)]], bang: bangBienBan, ky: KY_BB }
   };
 
+  // Các dòng của bảng, có dòng tiêu đề tầng trước mỗi tầng như bản in.
+  function theoTang(X, a, ds, soCot, dong, co) {
+    DomChungTu.theoTang(a, ds).forEach(t => {
+      if (t.nhan) { X.o(X.r, 1, X.r, soCot, t.nhan, { vien: true, nen: 'FFF5F5F5', font: { bold: true, size: co || 10 }, al: TRAI }); X.r++; }
+      t.dong.forEach(dong);
+    });
+  }
   function bangGia(X, a) {
     const bg = a.bg, r = X.r;
     X.o(r, 1, r + 1, 1, 'TT', TD); X.o(r, 2, r + 1, 2, 'Ký hiệu', TD); X.o(r, 3, r, 4, 'Kích thước (mm)', TD); X.o(r + 1, 3, r + 1, 3, 'Rộng', TD); X.o(r + 1, 4, r + 1, 4, 'Cao', TD);
     X.o(r, 5, r + 1, 5, 'DTích/Tấm (m²)', TD); X.o(r, 6, r + 1, 6, 'SL', TD); X.o(r, 7, r + 1, 7, '∑ diện tích thành phẩm (m²)', TD);
     X.o(r, 8, r + 1, 8, 'Đơn giá (vnđ)', TD); X.o(r, 9, r + 1, 9, 'Thành tiền (VNĐ)', TD);
     X.tieuDeBang(2);
-    bg.dong.forEach(d => {
+    theoTang(X, a, bg.dong, 9, d => {
       X.o(X.r, 1, X.r, 1, soHoa(d.stt), { vien: true, al: GIUA }); X.o(X.r, 2, X.r, 2, d.kyHieu || '', { vien: true, al: TRAI });
       X.so(3, d.rong, FMT.kt); X.so(4, d.cao, FMT.kt); X.so(5, d.m2Tam, FMT.m2); X.so(6, d.sl, FMT.so); X.so(7, d.m2, FMT.m2); X.so(8, d.donGia, FMT.tien); X.so(9, d.thanhTien, FMT.tien);
       X.r++;
@@ -166,7 +173,7 @@
     X.o(r, 1, r + 1, 1, 'TT', TD); X.o(r, 2, r + 1, 2, 'Ký hiệu', TD); X.o(r, 3, r, 4, 'Kích thước đặt (mm)', TD); X.o(r + 1, 3, r + 1, 3, 'Rộng', TD); X.o(r + 1, 4, r + 1, 4, 'Cao', TD);
     X.o(r, 5, r + 1, 5, 'DTích/Tấm (m²)', TD); X.o(r, 6, r + 1, 6, 'SL', TD); X.o(r, 7, r + 1, 7, '∑ diện tích (m²)', TD); X.o(r, 8, r + 1, 8, 'Ghi chú', TD);
     X.tieuDeBang(2);
-    dk.dong.forEach(d => {
+    theoTang(X, a, dk.dong, 8, d => {
       X.o(X.r, 1, X.r, 1, soHoa(d.stt), { vien: true, al: GIUA }); X.o(X.r, 2, X.r, 2, d.kyHieu || '', { vien: true, al: TRAI });
       X.so(3, d.rong, FMT.kt); X.so(4, d.cao, FMT.kt); X.so(5, d.m2Tam, FMT.m2); X.so(6, d.sl, FMT.so); X.so(7, d.m2, FMT.m2);
       X.o(X.r, 8, X.r, 8, d.ghiChu || '', { vien: true, al: { vertical: 'middle', wrapText: true } });
@@ -182,13 +189,13 @@
     ['Rộng', 'Cao', 'SL', 'm²', 'Rộng', 'Cao', 'SL', 'm²', 'SL', 'm²'].forEach((t, i) => X.o(r + 1, 3 + i, r + 1, 3 + i, t, TD));
     X.tieuDeBang(2, 30);
     const NHO = { font: { size: 9 } };
-    nt.dong.forEach(d => {
+    theoTang(X, a, nt.dong, 12, d => {
       X.o(X.r, 1, X.r, 1, soHoa(d.stt), { vien: true, al: GIUA, font: { size: 9 } }); X.o(X.r, 2, X.r, 2, d.kyHieu || '', { vien: true, al: TRAI, font: { size: 9 } });
       X.so(3, d.dat.rong, FMT.kt, NHO); X.so(4, d.dat.cao, FMT.kt, NHO); X.so(5, d.dat.sl, FMT.so, NHO); X.so(6, d.dat.m2, FMT.m2, NHO);
       X.so(7, d.thucTe.rong, FMT.kt, NHO); X.so(8, d.thucTe.cao, FMT.kt, NHO); X.so(9, d.thucTe.sl, FMT.so, NHO); X.so(10, d.thucTe.m2, FMT.m2, NHO);
       X.so(11, d.chenhSL, FMT.chenhSo, NHO); X.so(12, d.chenhM2, FMT.chenhM2, NHO);
       X.r++;
-    });
+    }, 9);
     const D9 = { font: { bold: true, size: 9 } };
     X.o(X.r, 1, X.r, 4, 'TỔNG =', Object.assign({ vien: true, al: GIUA }, D9)); X.so(5, nt.datTam, FMT.so, D9); X.so(6, nt.datM2, FMT.m2, D9); X.o(X.r, 7, X.r, 8, '', { vien: true });
     X.so(9, nt.thucTam, FMT.so, D9); X.so(10, nt.thucM2, FMT.m2, D9); X.so(11, nt.chenhSL, FMT.chenhSo, D9); X.so(12, nt.chenhM2, FMT.chenhM2, D9);
@@ -461,8 +468,10 @@
     try { a = await V3.coTen(a, meta); } catch (e) { V3.bao(e.message, { loi: true }); return; }
     const an = V3.anTen(), tenKhach = a.thongTin.tenKhach || '', dien = s => (an ? s.split(CHO_TEN).join(tenKhach) : s);
     const nho = docNho(), v = phienBan(a, meta), coX = !!MAU[a.loai];
-    const chonNhom = h('select', { 'aria-label': 'Nhóm Telegram' }, ds.nhom.map(n => h('option', { value: n.id, text: n.ten + (n.id === ds.macDinh ? ' (mặc định)' : '') })));
-    chonNhom.value = ds.nhom.some(n => n.id === nho.nhom) ? nho.nhom : ds.macDinh;
+    // Quản trị đã đặt nhóm cho loại giấy này → luôn chọn sẵn nhóm đó, không theo nhóm chọn lần trước (tránh gửi nhầm báo giá vào nhóm nhà máy).
+    const rieng = (ds.theoLoai || {})[a.loai] || '';
+    const chonNhom = h('select', { 'aria-label': 'Nhóm Telegram' }, ds.nhom.map(n => h('option', { value: n.id, text: n.ten + (n.id === rieng ? ' (nhóm của ' + (DomChungTu.LOAI[a.loai] || '').toLowerCase() + ')' : n.id === ds.macDinh ? ' (mặc định)' : '') })));
+    chonNhom.value = rieng || (ds.nhom.some(n => n.id === nho.nhom) ? nho.nhom : ds.macDinh);
     const hop = (ten, nhan, mo, an) => { const i = h('input', { type: 'checkbox', checked: mo || null }); return an ? null : { ten, i, el: h('label', { class: 'tg-chon' }, i, h('span', { text: nhan })) }; };
     const mac = nho.kieu || { pdf: true, anh: true, xlsx: false };
     const chon = [hop('pdf', 'PDF', mac.pdf), hop('anh', 'Ảnh các trang (xem nhanh trên điện thoại)', mac.anh), hop('xlsx', 'Excel', mac.xlsx, !coX)].filter(Boolean);

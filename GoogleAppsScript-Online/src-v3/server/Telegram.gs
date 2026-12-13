@@ -17,7 +17,7 @@ const V3_TG_KIEU = Object.freeze({
 /** Nhóm để chọn khi gửi (chỉ tên, không chat id / token). */
 function v3DsNhomTG_() {
   const c = v3TgDoc_();
-  return { nhom: c.nhom.map(n => ({ id: n.id, ten: n.ten })), macDinh: c.macDinh };
+  return { nhom: c.nhom.map(n => ({ id: n.id, ten: n.ten })), macDinh: c.macDinh, theoLoai: c.theoLoai };
 }
 
 // Tên file an toàn cho Telegram / Windows.

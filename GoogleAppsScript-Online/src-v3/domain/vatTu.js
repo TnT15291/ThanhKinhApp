@@ -99,7 +99,7 @@ const DomVatTu = (function () {
       const ten = nhom || str(d.tangTen) || '(trống)';
       const kinh = d.rong !== null && d.cao !== null && d.sl > 0 && Math.floor(d.sl) === d.sl && d.lyDo.indexOf('sl_sai') < 0;
       if (kinh) {
-        const x = { so: d.stt, tamId: d.tamId, kieu: 'KINH', nhom: ten, tang: str(d.tangTen), kieuLap, text: ten, R: d.rong, C: d.cao, sl: d.sl, m2: d.m2 };
+        const x = { so: d.stt, tamId: d.tamId, kieu: 'KINH', nhom: ten, tang: DomSoDo.tenTang({ ten: d.tangTen, viTri: d.tangViTri }), kieuLap, text: ten, R: d.rong, C: d.cao, sl: d.sl, m2: d.m2 };
         q.congM2 += x.m2;
         q.kinh.push(x); q.dong.push(x);
       } else {

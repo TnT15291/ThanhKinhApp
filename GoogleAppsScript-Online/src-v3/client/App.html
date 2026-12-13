@@ -166,7 +166,9 @@ const V3 = (function () {
   }
 
   // ---------- Dữ liệu ----------
-  const KHOA_LS = 'v3:ds:' + (B.email || '');
+  // Thợ giữ bản riêng và xóa bản thường: máy này có thể còn bản lưu lúc tài khoản là nhân viên (có giá trị, phiếu thu).
+  const KHOA_LS = (toi && toi.vaiTro === 'tho' ? 'v3:ds:tho:' : 'v3:ds:') + (B.email || '');
+  if (toi && toi.vaiTro === 'tho') { try { localStorage.removeItem('v3:ds:' + (B.email || '')); } catch (e) { /* bỏ qua */ } }
   const S = { du: null, dong: [], dangTai: false, loiTai: '', luc: null, henTai: null };
   function docLS() { try { const x = JSON.parse(localStorage.getItem(KHOA_LS) || 'null'); return x && Array.isArray(x.congTrinh) ? x : null; } catch (e) { return null; } }
   function ghiLS() { try { localStorage.setItem(KHOA_LS, JSON.stringify(S.du)); } catch (e) { /* đầy bộ nhớ: bỏ qua */ } }
@@ -252,8 +254,8 @@ const V3 = (function () {
   const MAN = {};
   const TAB = { 'tong-quan': {} }; // tab của trang công trình: { mo(el, {id, congTrinh}) } (ManSoDo…)
   const NAV = [['hom-nay', 'Hôm nay', 'sun'], ['cong-trinh', 'Công trình', 'home'], ['lich', 'Lịch thi công', 'cal'], ['thu-chi', 'Thu chi', 'money'], ['huong-dan', 'Hướng dẫn', 'help'], ['cai-dat', 'Cài đặt', 'gear']];
-  // Thợ không có Thu chi; Cài đặt chỉ Quản trị (GĐ8).
-  const navCo = id => !(id === 'thu-chi' && toi.vaiTro === 'tho') && !(id === 'cai-dat' && !coQuyen('quan_tri'));
+  // Cài đặt chỉ Quản trị (GĐ8). Thu chi: thợ cũng có, nhưng chỉ thấy khoản của mình (máy chủ lọc).
+  const navCo = id => !(id === 'cai-dat' && !coQuyen('quan_tri'));
   const E = {};
   const manNav = () => (R.man === 'ct' || R.man === 'tao-moi' ? 'cong-trinh' : R.man);
 
@@ -285,7 +287,8 @@ const V3 = (function () {
       h('nav', { class: 'bottom', 'aria-label': 'Điều hướng' },
         aDi({ man: 'hom-nay' }, { 'data-nav': 'hom-nay', class: 'hn' }, ico('sun'), 'Hôm nay', E.demM = h('b', { class: 'dem', hidden: true })),
         aDi({ man: 'cong-trinh' }, { 'data-nav': 'cong-trinh' }, ico('home'), 'Công trình'),
-        coQuyen('nhan_vien') ? aDi({ man: 'tao-moi' }, { 'aria-label': 'Tạo công trình mới' }, h('span', { class: 'plus' }, ico('plus'))) : h('span'),
+        coQuyen('nhan_vien') ? aDi({ man: 'tao-moi' }, { 'aria-label': 'Tạo công trình mới' }, h('span', { class: 'plus' }, ico('plus')))
+          : aDi({ man: 'thu-chi' }, { 'data-nav': 'thu-chi' }, ico('money'), 'Thu chi'), // Thợ, Chỉ xem không tạo mới: ô giữa là Thu chi
         aDi({ man: 'lich' }, { 'data-nav': 'lich' }, ico('cal'), 'Lịch'),
         h('button', { type: 'button', onclick: moThem }, ico('more'), 'Thêm'))));
     veSync();
@@ -324,7 +327,7 @@ const V3 = (function () {
     const d = hop({ tieuDe: 'Thêm', than: h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
       h('div', { class: 'me', style: 'background:var(--rail)' }, h('div', { class: 'av', text: ((toi && toi.tenTho) || B.email || '?')[0].toUpperCase() }),
         h('div', null, (toi && toi.tenTho) || B.email, h('small', { text: (toi ? toi.tenVaiTro : '') + ' · ' + (B.email || '') }))),
-      toi.vaiTro !== 'tho' ? aDi({ man: 'thu-chi' }, { class: 'btn', onclick: () => d.dong() }, ico('money'), 'Thu chi') : null,
+      aDi({ man: 'thu-chi' }, { class: 'btn', onclick: () => d.dong() }, ico('money'), 'Thu chi'),
       coQuyen('quan_tri') ? aDi({ man: 'cai-dat' }, { class: 'btn', onclick: () => d.dong() }, ico('gear'), 'Cài đặt') : null,
       aDi({ man: 'huong-dan' }, { class: 'btn', onclick: () => d.dong() }, ico('help'), 'Hướng dẫn'),
       coQuyen('tho') && V3.PHIEU ? h('button', { type: 'button', class: 'btn', onclick: () => { d.dong(); V3.PHIEU.mo({}); } }, ico('sheet'), 'Nhập từ phiếu Sheets') : null,

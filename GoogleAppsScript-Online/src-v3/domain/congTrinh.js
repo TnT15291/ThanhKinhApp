@@ -158,5 +158,25 @@ const DomCongTrinh = (function () {
     return ds.filter(d => d.trangThai !== 'da_xoa' && khop(d, q)).sort((a, b) => diem(a) - diem(b) || a.tenKhach.localeCompare(b.tenKhach, 'vi')).slice(0, toiDa || 8);
   }
 
-  return { TRUONG, TEN_TRUONG, GIAI_DOAN, phanTichThongTin, kiemTra, chuanSdt, giaiDoanCuaBuoc, dong, dsDong, loc, timNhanh };
+  /**
+   * Gợi ý khách đã có khi tạo công trình mới. ds = bảng CongTrinh (hoặc dòng danh sách); o = { tenKhach, sdt } đang gõ.
+   * Khớp khi đủ các chữ của tên (từ 2 ký tự) hoặc chuỗi số điện thoại (từ 3 số). Một khách nhiều công trình gộp một dòng: cùng số điện thoại,
+   * hoặc cùng tên mà một bên chưa ghi số. Cùng tên khác số là hai khách. Trả [{ tenKhach, sdt, diaChi, ma: [mã mới nhất trước] }] theo công trình mới sửa nhất.
+   */
+  function goiYKhach(ds, o, toiDa) {
+    const K = C(), ten = K.fold(o && o.tenKhach), so = chuanSdt(o && o.sdt).replace(/\D/g, '');
+    if (ten.length < 2 && so.length < 3) return [];
+    const nhom = [];
+    (ds || []).filter(c => c.trangThai !== 'da_xoa' && c.tenKhach).sort((a, b) => String(b.capNhatLuc || '').localeCompare(String(a.capNhatLuc || '')))
+      .forEach(c => {
+        const f = K.fold(c.tenKhach), s = chuanSdt(c.sdt);
+        const g = (s && nhom.find(x => x.sdt === s)) || nhom.find(x => x.f === f && (!s || !x.sdt));
+        if (!g) { nhom.push({ f, tenKhach: c.tenKhach, sdt: s, diaChi: c.diaChi || '', ma: [c.id] }); return; }
+        g.ma.push(c.id); if (!g.sdt) g.sdt = s; if (!g.diaChi) g.diaChi = c.diaChi || '';
+      });
+    return nhom.filter(g => (ten.length >= 2 && ten.split(' ').every(w => g.f.indexOf(w) >= 0)) || (so.length >= 3 && g.sdt.replace(/\D/g, '').indexOf(so) >= 0))
+      .slice(0, toiDa || 5).map(g => ({ tenKhach: g.tenKhach, sdt: g.sdt, diaChi: g.diaChi, ma: g.ma }));
+  }
+
+  return { goiYKhach, TRUONG, TEN_TRUONG, GIAI_DOAN, phanTichThongTin, kiemTra, chuanSdt, giaiDoanCuaBuoc, dong, dsDong, loc, timNhanh };
 })();

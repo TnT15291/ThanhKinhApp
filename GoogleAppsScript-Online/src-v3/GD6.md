@@ -11,10 +11,20 @@ Mục tiêu (KE-HOACH.md mục 5): ghi phiếu thu gắn với bước, theo dõ
 | Tab Thu chi | `client/ThuChi.html` (mới), `ManChiTiet.html` | Bảng phiếu thu (ngày, số tiền, bước, hình thức, người thu, ghi chú), bảng chi phí (kính nhập, vật tư, nhân công, chi phí khác, nhãn "tự động").<br>Ô Tài chính: giá trị, đã thu, còn nợ / thu thừa, chi theo loại, lãi gộp, ngày hoàn thiện (B8).<br>Ô "Thu theo bước" có nút Thu cho từng bước.<br>Ô Tiền ở Tổng quan có nút "Ghi thu" và "Thu chi →" |
 | Hộp ghi phiếu | `client/ThuChi.html` | Gõ "2tr" thì hiện ngay "= 2.000.000 đ".<br>Bước thu tiền xếp lên đầu. Hình thức chọn bằng nút. Người thu có gợi ý.<br>Lỗi báo ngay tại ô. Có Hoàn tác. Xử lý xung đột |
 | Màn Thu chi | `client/ThuChi.html`, `App.html` | Chọn kỳ (có Tùy chọn từ ngày – đến ngày).<br>6 ô số: đã thu, đã chi, thu − chi trong kỳ, còn phải thu, nợ quá hạn, chưa xác định.<br>Bảng công nợ: lọc Còn nợ / Quá hạn / Chưa xác định / Đã tất toán, ô tìm, dòng tổng, Tải CSV.<br>Sổ thu chi trong kỳ (Thu / Chi, Tải CSV). Bảng theo tháng, chi theo loại.<br>Mục Thu chi ở thanh trái và trong hộp "Thêm" trên điện thoại |
-| Lối tắt | `ManHomNay.html`, `Buoc.html` | "Cần thu tiền" ở màn Hôm nay có nút Ghi thu. Bước thu tiền có nút "Ghi phiếu thu cho bước này" |
-| Quyền | | **Thợ không thấy tiền** (YC-091): không có mục Thu chi, không có tab, link mở thẳng cũng bị chặn, máy chủ từ chối. Xem chỉ đọc |
+| Lối tắt | `ManHomNay.html`, `Buoc.html` | "Cần thu tiền" ở màn Hôm nay có nút Ghi thu. Mỗi bước ở trang công trình và hộp Sửa bước có nút Chi; bước thu tiền có thêm nút Thu (`V3.THU.oBuoc`, từ @38) |
+| Quyền | | Quản trị, Nhân viên thấy hết; Xem chỉ đọc. **Thợ** (YC-091, đổi 13/12/2026): chỉ thấy khoản mình đã thu / chi, xem mục dưới |
 
 Web App: **@12** (08/12/2026), đưa lên cùng GĐ5, `phienBan` 'V3 GĐ5+6'.
+
+## Thu chi theo tài khoản (13/12/2026)
+
+- Máy chủ lọc (`v3ThuChiCuaTho_`, `DomCongNo.cuaNguoi`): thợ nhận phiếu thu có tên mình ở **Người thu** và khoản chi có tên mình ở **Người chi**, kể cả ở công trình không giao cho mình. So tên không dấu với tên trong Cài đặt → Người dùng; ô ghi nhiều người thì khớp từng người.
+- Khoản "Trả cho" thợ (tiền công) không tính là khoản thợ chi.
+- Màn và tab Thu chi của thợ chỉ có: bạn đã thu, bạn đã chi, thu − chi, danh sách khoản. Không có giá trị, công nợ, lãi gộp.
+- Thợ tự ghi khoản đã thu / đã chi (từ @37): chỉ ở công trình được giao, máy chủ đặt Người thu / Người chi = tên tài khoản (`v3TraPhieu_`, `v3ThoDuocSua_`). Sửa, xóa chỉ khoản tự mình ghi (`taoBoi` là email mình); khoản nhân viên ghi hộ thì chỉ xem. Khoản tính ngay vào đã thu / còn nợ, không qua duyệt.
+- Khoản chi có thêm ô **Người chi** (cột `nguoiChi`), mặc định là người đang ghi. Khoản cũ và khoản nhập từ phiếu Sheets để trống ô này nên chưa hiện với thợ nào.
+- `run-thuchi.js`: 69 phép kiểm.
+- Web App **@32**, cùng phần chặn giá với thợ ở chứng từ: `DomChungTu.thoXem / anhChoTho`, `v3CtGui_`, `DomTaiLieu.coGia`; kiểm thử `run-tho-gia.js`.
 
 ## Tiêu chí "xong khi" – kết quả trên máy
 
@@ -48,7 +58,7 @@ Thử trên app với tài khoản Nhân viên:
 1. Ghi một phiếu thu, sửa, xóa rồi Hoàn tác.
 2. Thêm một khoản chi.
 3. Xem màn Thu chi và tải CSV.
-4. Đăng nhập tài khoản Thợ để chắc chắn không thấy tiền.
+4. Đăng nhập tài khoản Thợ: chỉ thấy phiếu ghi tên mình, không thấy giá trị và công nợ.
 
 ## Để sau
 

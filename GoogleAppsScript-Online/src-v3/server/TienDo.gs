@@ -55,7 +55,7 @@ function v3GhiBuoc_(p, nd) {
     const td = DomTienDo.tomTat(dsBuoc, ds, ct);
     let ctMoi = null;
     if (Number(ct.buocHienTai) !== td.hienTai || !!ct.suCo !== td.suCo) {
-      ctMoi = dbSach_(dbGhiK_(ss, 'CongTrinh', ctId, { buocHienTai: td.hienTai, suCo: td.suCo }, {}, 'tính lại tiến độ').banGhi);
+      ctMoi = v3CtGui_(dbGhiK_(ss, 'CongTrinh', ctId, { buocHienTai: td.hienTai, suCo: td.suCo }, {}, 'tính lại tiến độ').banGhi, nd);
     }
     return { buoc: moi, gop: !!r.gop, khongDoi: !!r.khongDoi, congTrinh: ctMoi };
   });

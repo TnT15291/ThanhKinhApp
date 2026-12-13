@@ -29,7 +29,7 @@ const DomCongNo = (function () {
       soPhieu: tt.length, chiPhi: chi, tongChi, loiNhuanGop: giaTri === null ? null : K.lamTron(giaTri - tongChi) };
   }
 
-  // Tiền đã thu gắn theo từng bước (thay "Tiền liên quan" của 11 bước). → { b03: 20000000, … , '': phiếu không gắn bước }
+  // Tiền gắn theo từng bước, cho phiếu thu hoặc khoản chi (thay "Tiền liên quan" của 11 bước). → { b03: 20000000, … , '': không gắn bước }
   function theoBuoc(thanhToan, idCT) {
     const out = {};
     (thanhToan || []).filter(r => conHieuLuc(r) && (!idCT || r.congTrinh === idCT))
@@ -96,8 +96,8 @@ const DomCongNo = (function () {
     s.ghiChu = chu(o.ghiChu, 1000);
     return { ok: !Object.keys(loi).length, loi, sach: s };
   }
-  /** Kiểm tra một khoản chi. Trả { ok, loi, sach }. */
-  function sachChi(o) {
+  /** Kiểm tra một khoản chi. dsMaBuoc như sachPhieu. Trả { ok, loi, sach }. */
+  function sachChi(o, dsMaBuoc) {
     o = o || {};
     const loi = {}, s = {};
     s.loai = LOAI_CHI.indexOf(o.loai) >= 0 ? o.loai : '';
@@ -107,6 +107,12 @@ const DomCongNo = (function () {
     s.soTien = docTien(o.soTien);
     if (s.soTien === null || s.soTien <= 0) loi.soTien = 'Số tiền phải lớn hơn 0. Gõ 2000000, 2.000.000 hoặc 2tr.';
     s.nhaCungCap = chu(o.nhaCungCap, 80);
+    // Phiếu Sheets/Excel và trang mở từ bản cũ không gửi ô này: để nguyên, không xóa tên đang có.
+    if (o.nguoiChi !== undefined) s.nguoiChi = chu(o.nguoiChi, 60);
+    if (o.buoc !== undefined) {
+      s.buoc = chu(o.buoc, 10);
+      if (s.buoc && dsMaBuoc && dsMaBuoc.indexOf(s.buoc) < 0) loi.buoc = 'Không có bước này trong quy trình.';
+    }
     s.ghiChu = chu(o.ghiChu, 1000);
     return { ok: !Object.keys(loi).length, loi, sach: s };
   }
@@ -173,6 +179,15 @@ const DomCongNo = (function () {
       tongChi: K.lamTron(K.cong(ds.map(d => d.tongChi))), loiNhuanGop: K.lamTron(K.cong(coGia.map(d => d.loiNhuanGop))) };
   }
 
+  /**
+   * Phần thu chi một thợ được xem: phiếu thu có mình ở "Người thu", khoản chi có mình ở "Người chi" (so tên không dấu, ô nhiều tên khớp từng tên).
+   * "Trả cho" không tính: đó là người nhận tiền. Tài khoản chưa có tên → không có dòng nào.
+   */
+  function cuaNguoi(du, ten) {
+    const la = v => DomTienDo.laNguoi(v, ten);
+    return { thanhToan: (du.thanhToan || []).filter(r => conHieuLuc(r) && la(r.nguoiThu)), chiPhi: (du.chiPhi || []).filter(r => conHieuLuc(r) && la(r.nguoiChi)) };
+  }
+
   /** Kỳ báo cáo: ma = thang_nay | thang_truoc | quy_nay | nam_nay | tat_ca. Trả { tu, den } (yyyy-mm-dd, '' = không giới hạn). */
   function ky(ma, homNay) {
     const K = C(), hn = homNay || K.isoTuNgay(new Date()), y = Number(hn.slice(0, 4)), m = Number(hn.slice(5, 7));
@@ -187,7 +202,7 @@ const DomCongNo = (function () {
 
   /**
    * Sổ thu chi trong kỳ [tu, den] (YC-071, 072, 075): các phiếu thu và khoản chi có ngày trong kỳ, của công trình chưa xóa.
-   * Trả { thu, chi, chenh, soThu, soChi, dong: [{kieu: 'thu'|'chi', id, congTrinh, tenKhach, ngay, soTien, loai, buoc, hinhThuc, nguoi, ghiChu, tuDong}],
+   * Trả { thu, chi, chenh, soThu, soChi, dong: [{kieu: 'thu'|'chi', id, congTrinh, tenKhach, ngay, soTien, loai, buoc, hinhThuc, nguoi, nguoiChi, ghiChu, tuDong}],
    *       theoThang: [{thang: 'yyyy-mm', thu, chi}], theoLoaiChi: {kinh_nhap,…} }. Dòng xếp ngày mới trước.
    */
   function soKy(du, tu, den) {
@@ -197,7 +212,7 @@ const DomCongNo = (function () {
     (du.thanhToan || []).filter(trong).forEach(r => dong.push({ kieu: 'thu', id: r.id, congTrinh: r.congTrinh, tenKhach: ten.get(r.congTrinh), ngay: K.isoNgay(r.ngay),
       soTien: K.so(r.soTien) || 0, loai: '', buoc: r.buoc || '', hinhThuc: r.hinhThuc || '', nguoi: r.nguoiThu || '', ghiChu: r.ghiChu || '', tuDong: false }));
     (du.chiPhi || []).filter(trong).forEach(r => dong.push({ kieu: 'chi', id: r.id, congTrinh: r.congTrinh, tenKhach: ten.get(r.congTrinh), ngay: K.isoNgay(r.ngay),
-      soTien: K.so(r.soTien) || 0, loai: LOAI_CHI.indexOf(r.loai) >= 0 ? r.loai : 'khac', buoc: '', hinhThuc: '', nguoi: r.nhaCungCap || '', ghiChu: r.ghiChu || '', tuDong: !!r.tuDong }));
+      soTien: K.so(r.soTien) || 0, loai: LOAI_CHI.indexOf(r.loai) >= 0 ? r.loai : 'khac', buoc: r.buoc || '', hinhThuc: '', nguoi: r.nhaCungCap || '', nguoiChi: r.nguoiChi || '', ghiChu: r.ghiChu || '', tuDong: !!r.tuDong }));
     dong.sort((a, b) => b.ngay.localeCompare(a.ngay) || (a.kieu === b.kieu ? 0 : a.kieu === 'thu' ? -1 : 1) || String(a.id).localeCompare(String(b.id)));
     const thang = new Map(), theoLoaiChi = {};
     LOAI_CHI.forEach(l => { theoLoaiChi[l] = 0; });
@@ -219,5 +234,5 @@ const DomCongNo = (function () {
   }
 
   return { LOAI_CHI, TEN_LOAI_CHI, HINH_THUC, TEN_HINH_THUC, tinh, theoBuoc, tongHop, docTien, sachPhieu, sachChi,
-    bangCongNo, locCongNo, tongDong, ky, soKy, csv };
+    bangCongNo, locCongNo, tongDong, cuaNguoi, ky, soKy, csv };
 })();

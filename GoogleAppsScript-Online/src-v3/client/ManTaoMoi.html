@@ -5,9 +5,12 @@
   const { h, ico, aDi, K } = V3;
   const MAU = 'Khách hàng: Đồng Hải Phát\nĐịa chỉ thi công: Số 43, ngõ 548, Nguyễn Văn Cừ\nChủng loại kính: Kính 8.38 trà Thanh Đồng\nLoại sập: Sập màu ghi bạc (sơn)\nNgày lắp đặt:\nLưu ý: T7 có hộp 40 × 40 sơn 3 đoạn\n0969 595 923';
 
+  let dangGo = null, napLai = null, xoaGoiY = null; // của form đang mở
   V3.MAN['tao-moi'] = {
     tieuDe: () => 'Công trình mới',
-    doiAn() { /* form đang gõ dở: không vẽ lại khi bấm Ẩn tên khách */ },
+    doiAn() { /* form đang gõ dở: không vẽ lại khi bấm Ẩn tên khách */ if (xoaGoiY) xoaGoiY(); },
+    // Dữ liệu chung vừa tải lại: form đã có chữ thì giữ nguyên (vẽ lại là mất chữ đang gõ), chỉ nạp lại các danh sách chọn.
+    capNhat(el) { if (dangGo && dangGo()) { napLai(); return; } el.replaceChildren(); this.ve(el); },
     ve(root) {
       if (!V3.coQuyen('nhan_vien')) {
         root.replaceChildren(h('div', { class: 'card trong' }, h('h2', { text: 'Cần quyền Nhân viên để tạo công trình' }), aDi({ man: 'cong-trinh' }, { class: 'btn' }, 'Về danh sách')));
@@ -24,20 +27,55 @@
       };
       const tu = (loai, cot) => [...new Set(V3.danhMuc(loai).map(x => x.ten).concat(((V3.S.du && V3.S.du.congTrinh) || []).map(x => x[cot])).filter(Boolean))];
       const henDo = h('input', { type: 'date', name: 'henDo' });
-      const nguoiDo = h('select', { name: 'nguoiDo' }, h('option', { value: '', text: '— Chưa giao —' }), V3.danhMuc('tho').map(t => h('option', { value: t.ten, text: t.ten })));
+      const nguoiDo = h('select', { name: 'nguoiDo' }), dlKinh = h('datalist', { id: 'dl-tm-kinh' }), dlSap = h('datalist', { id: 'dl-tm-sap' });
+      function napDanhSach() {
+        const chon = nguoiDo.value, ds = V3.danhMuc('tho').map(t => h('option', { value: t.ten, text: t.ten }));
+        nguoiDo.replaceChildren(h('option', { value: '', text: '— Chưa giao —' }), ...ds); nguoiDo.value = chon || '';
+        dlKinh.replaceChildren(...tu('loai_kinh', 'loaiKinh').map(t => h('option', { value: t })));
+        dlSap.replaceChildren(...tu('loai_sap', 'loaiSap').map(t => h('option', { value: t })));
+      }
+      napDanhSach();
       const fHen = h('label', { class: 'fld' }, h('span', { text: 'Hẹn ngày đi đo' }), henDo, h('span', { class: 'goi', text: 'Có ngày hẹn: bước 1 ghi Đã xong, bước 2 "Đi đo" ghi ngày này.' }), h('span', { class: 'err' }));
-      const thongBao = h('div', { class: 'full' });
+      const thongBao = h('div', { class: 'full' }), goiKh = h('div', { class: 'full goikh', role: 'status' });
       const nut = h('button', { type: 'submit', class: 'btn pri lon' }, ico('plus'), 'Tạo công trình');
       const form = h('form', { class: 'card', novalidate: true, onsubmit: e => { e.preventDefault(); tao(); } },
         h('div', { class: 'form' },
-          truong('tenKhach'), truong('sdt', 'tel'), truong('diaChi', 'text', true), truong('loaiKinh'), truong('loaiSap'), truong('mauSonNgoai'),
+          truong('tenKhach'), truong('sdt', 'tel'), goiKh, truong('diaChi', 'text', true), truong('loaiKinh'), truong('loaiSap'), truong('mauSonNgoai'),
           truong('ngayDat', 'date'), truong('ngayLap', 'date', false, 'Không bắt buộc'), truong('luuY', 'area', true), truong('linkDrive', 'url', true, 'Thư mục Drive ảnh/video của khách'),
           fHen, h('label', { class: 'fld' }, h('span', { text: 'Người đi đo' }), nguoiDo),
-          h('datalist', { id: 'dl-tm-kinh' }, tu('loai_kinh', 'loaiKinh').map(t => h('option', { value: t }))),
-          h('datalist', { id: 'dl-tm-sap' }, tu('loai_sap', 'loaiSap').map(t => h('option', { value: t }))),
-          thongBao),
+          dlKinh, dlSap, thongBao),
         h('div', { class: 'foot', style: 'margin-top:16px' }, aDi({ man: 'cong-trinh' }, { class: 'btn lon' }, 'Hủy'), nut));
       o.ngayDat.value = V3.homNay();
+
+      // ----- Khách đã có: gõ tên hoặc số điện thoại → bấm để điền -----
+      // Điện thoại (một cột): hộp gợi ý nằm ngay dưới ô đang gõ, không bị bàn phím che. Máy tính: dưới hàng tên + số điện thoại.
+      function goiY(k) {
+        const duoi = k === 'tenKhach' && matchMedia('(max-width: 899px)').matches ? f.tenKhach : f.sdt;
+        if (duoi.nextSibling !== goiKh) duoi.after(goiKh);
+        // Đang ẩn tên khách (tự bấm hoặc quản trị đặt): không gợi ý, để không lộ tên khách khác.
+        const ds = V3.anTen() ? [] : DomCongTrinh.goiYKhach((V3.S.du && V3.S.du.congTrinh) || [], { tenKhach: o.tenKhach.value, sdt: o.sdt.value });
+        // Đã điền đủ đúng khách này rồi thì thôi.
+        const con = ds.filter(g => !(K.fold(g.tenKhach) === K.fold(o.tenKhach.value) && g.sdt === DomCongTrinh.chuanSdt(o.sdt.value)));
+        goiKh.replaceChildren(...(con.length ? [h('small', { text: 'Khách đã có, bấm để điền:' })].concat(con.map(g => h('button', { type: 'button', onclick: () => chonKhach(g) },
+          h('b', { text: g.tenKhach }), h('span', { text: [g.sdt, g.diaChi, g.ma.length > 1 ? g.ma.length + ' công trình' : g.ma[0]].filter(Boolean).join(' · ') })))) : []));
+      }
+      function chonKhach(g) {
+        const giu = [];
+        o.tenKhach.value = g.tenKhach; tuDan.add('tenKhach');
+        ['sdt', 'diaChi'].forEach(k => {
+          if (!g[k] || o[k].value.trim() === g[k]) return;
+          // Ô đã gõ tay thì giữ. Số điện thoại gõ dở để tìm (là một đoạn của số khách này) thì điền đủ.
+          const go = o[k].value.trim(), doDang = k === 'sdt' && g.sdt.indexOf(DomCongTrinh.chuanSdt(go)) >= 0;
+          if (go && !tuDan.has(k) && !doDang) { giu.push(DomCongTrinh.TEN_TRUONG[k].toLowerCase()); return; }
+          o[k].value = g[k]; tuDan.add(k);
+        });
+        goiKh.replaceChildren(h('small', { text: 'Đã điền theo khách ' + g.tenKhach + ' (' + g.ma[0] + ').' + (giu.length ? ' Giữ ' + giu.join(', ') + ' bạn đã gõ.' : '') + (tuDan.has('diaChi') ? ' Địa chỉ là của công trình trước: sửa lại nếu lần này thi công chỗ khác.' : '') }));
+        o.diaChi.focus();
+      }
+      dangGo = () => form.isConnected && (!!dan.value.trim() || Object.keys(o).some(k => k !== 'ngayDat' && o[k].value.trim()) || !!henDo.value || !!nguoiDo.value);
+      napLai = () => { napDanhSach(); if (!goiKh.firstChild) goiY(); }; xoaGoiY = () => goiKh.replaceChildren();
+      let henGoi = 0;
+      ['tenKhach', 'sdt'].forEach(k => o[k].addEventListener('input', () => { clearTimeout(henGoi); henGoi = setTimeout(goiY, 200, k); }));
 
       // ----- Dán thông tin -----
       const kq = h('div', { class: 'kq', role: 'status' });
@@ -50,6 +88,7 @@
           if (o[k].value.trim() && !tuDan.has(k)) return; // giữ ô người dùng đã gõ tay
           o[k].value = r.giaTri[k]; tuDan.add(k); dien.push(DomCongTrinh.TEN_TRUONG[k]);
         });
+        goiY();
         kq.replaceChildren(dan.value.trim()
           ? (dien.length ? 'Đã điền ' + dien.length + ' ô: ' + dien.join(', ') + '.' : 'Không đọc được ô nào. Mỗi thông tin một dòng, ví dụ "Khách hàng: …".')
           : '', ...r.canXem.map(c => h('div', { class: 'bao', style: 'margin-top:6px', text: c })));

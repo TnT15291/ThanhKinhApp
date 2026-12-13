@@ -80,8 +80,8 @@ const V3_API = {
   ghiBuoc: { quyen: 'tho', fn: (p, nd) => v3GhiBuoc_(p, nd) },
   docSoDo: { quyen: 'xem', fn: (p, nd) => v3DocSoDo_(p, nd) },
   luuSoDo: { quyen: 'tho', fn: (p, nd) => v3LuuSoDo_(p, nd) },
-  docChungTu: { quyen: 'xem', fn: p => v3DocChungTu_(p) },
-  docBanChot: { quyen: 'xem', fn: p => v3DocBanChot_(p) },
+  docChungTu: { quyen: 'xem', fn: (p, nd) => v3DocChungTu_(p, nd) },
+  docBanChot: { quyen: 'xem', fn: (p, nd) => v3DocBanChot_(p, nd) },
   luuChungTu: { quyen: 'nhan_vien', fn: p => v3LuuChungTu_(p) },
   chotChungTu: { quyen: 'nhan_vien', fn: p => v3ChotChungTu_(p) },
   // Xuất PDF / Excel / gửi Telegram (Telegram.gs; file do trình duyệt tạo)
@@ -96,8 +96,9 @@ const V3_API = {
   luuThongBao: { quyen: 'quan_tri', fn: p => v3LuuThongBao_(p) },
   kiemTraDuLieu: { quyen: 'quan_tri', fn: () => v3KiemTraDuLieu_() },
   docThuChi: { quyen: 'xem', fn: (p, nd) => v3DocThuChi_(p, nd) },
-  ghiPhieu: { quyen: 'nhan_vien', fn: p => v3GhiPhieu_(p) },
-  xoaPhieu: { quyen: 'nhan_vien', fn: p => v3XoaPhieu_(p) },
+  // Thợ: tự ghi khoản mình thu / chi ở công trình được giao; sửa / xóa khoản tự mình ghi.
+  ghiPhieu: { quyen: 'tho', fn: (p, nd) => v3GhiPhieu_(p, nd) },
+  xoaPhieu: { quyen: 'tho', fn: (p, nd) => v3XoaPhieu_(p, nd) },
   docVatTu: { quyen: 'xem', fn: (p, nd) => v3DocVatTu_(p, nd) },
   luuVatTu: { quyen: 'nhan_vien', fn: p => v3LuuVatTu_(p) },
   chotVatTu: { quyen: 'nhan_vien', fn: p => v3ChotVatTu_(p) },
@@ -117,6 +118,7 @@ const V3_API = {
   luuNhomTG: { quyen: 'quan_tri', fn: p => v3LuuNhomTG_(p) },
   xoaNhomTG: { quyen: 'quan_tri', fn: p => v3XoaNhomTG_(p) },
   macDinhTG: { quyen: 'quan_tri', fn: p => v3MacDinhTG_(p) },
+  loaiTG: { quyen: 'quan_tri', fn: p => v3LoaiTG_(p) },
   thuTG: { quyen: 'quan_tri', fn: p => v3ThuTG_(p) },
   nhapFileCu: { quyen: 'quan_tri', fn: p => v3NhapFileCu_(p) },
   // GĐ9 · Chuyển dữ liệu file khách cũ (ChuyenDuLieu.gs): chỉ Quản trị

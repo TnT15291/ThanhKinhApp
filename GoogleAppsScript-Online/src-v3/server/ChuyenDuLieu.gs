@@ -175,10 +175,10 @@ function v3ChuyenCapNhat_(ss, id, kq, chotBaoGia, homNay) {
     let soDoi = 0;
     const ghi = (bang, ma, thayDoi, dk) => { if (!dbGhiK_(ss, bang, ma, thayDoi, dk || {}, ghiChu).khongDoi) soDoi++; };
     if (Object.keys(td).length) ghi('CongTrinh', ctId, td);
-    const t = DomSoDo.tinh(kq.soDo, { truMacDinh: v3TruMacDinh_(ss) });
-    if (!hc.sdRow) { dbThemK_(ss, 'SoDo', { id: ctId, json: kq.soDo, tongTam: t.tongTam, tongM2: t.tongM2, soTang: t.soTang }, ghiChu); soDoi++; }
-    else if (JSON.stringify(hc.soDo) !== JSON.stringify(kq.soDo))
-      ghi('SoDo', ctId, { json: kq.soDo, tongTam: t.tongTam, tongM2: t.tongM2, soTang: t.soTang }, { nhatKy: { sau: { dongBo: 'số đo theo file cũ', tongTam: t.tongTam, tongM2: t.tongM2 } } });
+    const soDo = DomChuyen.giuViTri(hc.soDo, kq.soDo), t = DomSoDo.tinh(soDo, { truMacDinh: v3TruMacDinh_(ss) });
+    if (!hc.sdRow) { dbThemK_(ss, 'SoDo', { id: ctId, json: soDo, tongTam: t.tongTam, tongM2: t.tongM2, soTang: t.soTang }, ghiChu); soDoi++; }
+    else if (JSON.stringify(hc.soDo) !== JSON.stringify(soDo))
+      ghi('SoDo', ctId, { json: soDo, tongTam: t.tongTam, tongM2: t.tongM2, soTang: t.soTang }, { nhatKy: { sau: { dongBo: 'số đo theo file cũ', tongTam: t.tongTam, tongM2: t.tongM2 } } });
     // Bước: ghi theo file cũ; bước có dữ liệu trên V3 mà file cũ để trống thì xóa trống.
     const bMoi = new Map(kq.buoc.map(b => [b.buoc, b]));
     hc.buoc.forEach(b => {

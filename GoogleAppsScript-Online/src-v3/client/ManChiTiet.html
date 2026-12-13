@@ -50,7 +50,8 @@
       return;
     }
     const c = du.congTrinh, dsB = V3.dsBuoc();
-    const tab = V3.TAB[V3.R.tab] ? V3.R.tab : 'tong-quan';
+    const tho = !!V3.toi && V3.toi.vaiTro === 'tho';
+    const tab = V3.TAB[V3.R.tab] && !(tho && V3.R.tab === 'bao-gia') ? V3.R.tab : 'tong-quan'; // Thợ không có Báo giá (máy chủ cũng không gửi)
     const dongCT = DomCongTrinh.dong(c, { dsBuoc: dsB, buocTheoCT: new Map([[c.id, du.buoc]]), thanhToan: du.thanhToan, homNay: V3.homNay() });
     const td = DomTienDo.tomTat(dsB, du.buoc, c), tien = DomCongNo.tinh(c, du.thanhToan, []);
     const sua = V3.coQuyen('nhan_vien');
@@ -64,7 +65,7 @@
         coSua(b) ? h('button', { type: 'button', class: 'st', 'aria-label': 'Sửa ' + t, onclick: () => V3.BUOC.sua(c.id, b.ma) }, nd) : nd);
     }));
 
-    const tabs = h('nav', { class: 'tabs', 'aria-label': 'Mục của công trình' }, TAB.map(([k, t, gd]) => gd
+    const tabs = h('nav', { class: 'tabs', 'aria-label': 'Mục của công trình' }, TAB.filter(([k]) => !(tho && k === 'bao-gia')).map(([k, t, gd]) => gd
       ? h('span', { 'aria-disabled': 'true', title: 'Làm ở ' + gd }, t, h('small', { text: gd }))
       : aDi({ man: 'ct', ct: c.id, tab: k }, { 'aria-current': k === tab ? 'page' : null }, t)));
 
@@ -77,6 +78,8 @@
         bh.ghiChu ? h('div', { class: 'm gc', text: bh.ghiChu }) : null,
         coSua(bh) ? h('div', { class: 'act' }, V3.BUOC.nut(c.id, bh.ma, bh.khoa, { chuSua: true })) : null);
 
+    // Mỗi bước kèm khoản đã thu / chi của bước đó (ThuChi.html)
+    const kemTien = (b, dau) => (V3.THU ? V3.THU.oBuoc(c.id, b, dau, coSua(b)) : dau);
     const buocList = h('section', { class: 'card' }, h('h2', { text: 'Tiến độ' }),
       h('ol', { class: 'bl' }, td.dong.map((b, i) => {
         const nd = [h('span', { class: 'n', text: b.so }),
@@ -84,9 +87,10 @@
             h('div', { class: 'mb', text: [b.trangThai || 'Chưa làm', b.ngay ? K.ngayVN(b.ngay) : '', b.nguoi].filter(Boolean).join(' · ') + (dongCT.cham[i] === 'qua_han' ? ' · quá hạn' : '') }),
             b.ghiChu ? h('div', { class: 'gc', text: b.ghiChu }) : null)];
         return h('li', { class: dongCT.cham[i] + (i + 1 === td.hienTai ? ' hien' : '') },
-          coSua(b) ? h('button', { type: 'button', class: 'dongb', onclick: () => V3.BUOC.sua(c.id, b.ma), 'aria-label': 'Sửa bước ' + b.so + ': ' + b.ten }, nd, ico('edit')) : nd);
+          kemTien(b, coSua(b) ? h('button', { type: 'button', class: 'dongb', onclick: () => V3.BUOC.sua(c.id, b.ma), 'aria-label': 'Sửa bước ' + b.so + ': ' + b.ten }, nd, ico('edit')) : h('div', { class: 'nd' }, nd)));
       })),
-      V3.coQuyen('tho') ? h('p', { class: 'muted', style: 'margin:10px 0 0;font-size:12px', text: V3.coQuyen('nhan_vien') ? 'Bấm vào một bước để sửa ngày, người phụ trách, trạng thái, ghi chú.' : 'Bấm vào bước bạn phụ trách để cập nhật.' }) : null);
+      V3.THU ? V3.THU.oBaoTai() : null,
+      V3.coQuyen('tho') ? h('p', { class: 'muted', style: 'margin:10px 0 0;font-size:12px', text: V3.coQuyen('nhan_vien') ? 'Bấm vào một bước để sửa ngày, người phụ trách, trạng thái, ghi chú. Nút Chi, Thu: ghi tiền phát sinh ở bước đó.' : 'Bấm vào bước bạn phụ trách để cập nhật. Nút Chi, Thu: ghi tiền bạn đã chi, đã thu ở bước đó.' }) : null);
 
     const sdtSach = String(c.sdt || '').replace(/[^\d+]/g, '');
     const khach = h('section', { class: 'card' }, h('h2', { text: 'Khách hàng' }),
@@ -99,7 +103,7 @@
         sua ? h('button', { type: 'button', class: 'btn nho', onclick: () => moSua(du) }, ico('edit'), 'Sửa thông tin') : null));
 
     // Thợ không xem tiền (YC-091). Nhân viên có nút ghi phiếu thu ngay ở đây (GĐ6).
-    const tienCard = V3.toi && V3.toi.vaiTro === 'tho' ? null : h('section', { class: 'card' },
+    const tienCard = tho ? null : h('section', { class: 'card' },
       h('div', { class: 'tc-thanh' }, h('h2', { text: 'Tiền' }), h('span', { class: 'chips' },
         V3.coQuyen('nhan_vien') && V3.THU ? h('button', { type: 'button', class: 'btn nho', onclick: () => V3.THU.moPhieu({ congTrinh: c.id }) }, ico('plus'), 'Ghi thu') : null,
         aDi({ man: 'ct', ct: c.id, tab: 'thu-chi' }, { class: 'btn nho' }, 'Thu chi', ico('right')))),
@@ -111,7 +115,7 @@
     const tiles = h('div', { class: 'tiles' },
       aDi({ man: 'ct', ct: c.id, tab: 'so-do' }, { class: 'tile' }, h('small', { text: 'Số đo' }), h('b', { text: sd ? (sd.tongTam ? sd.tongTam + ' tấm' : 'Chưa nhập') : du.tuDanhSach ? '…' : 'Chưa nhập' }),
         h('small', { text: sd && sd.tongTam ? (Math.round(sd.tongM2 * 100) / 100).toLocaleString('vi-VN') + ' m² · ' + sd.soTang + ' tầng' : 'Bấm để nhập số đo' })),
-      aDi({ man: 'ct', ct: c.id, tab: 'bao-gia' }, { class: 'tile' }, h('small', { text: 'Báo giá' }), h('b', { text: tien.giaTri === null ? 'Chưa chốt' : V3.tienGon(tien.giaTri) }), h('small', { text: tien.giaTri === null ? 'Bấm để làm báo giá' : 'Theo báo giá đã chốt' })));
+      tho ? null : aDi({ man: 'ct', ct: c.id, tab: 'bao-gia' }, { class: 'tile' }, h('small', { text: 'Báo giá' }), h('b', { text: tien.giaTri === null ? 'Chưa chốt' : V3.tienGon(tien.giaTri) }), h('small', { text: tien.giaTri === null ? 'Bấm để làm báo giá' : 'Theo báo giá đã chốt' })));
 
     if (!E.dau || !root.contains(E.dau)) { E.dau = h('div', { class: 'ctdau' }); E.than = h('div', { class: 'ctthan' }); E.khoa = ''; root.replaceChildren(E.dau, E.than); }
     E.dau.replaceChildren(

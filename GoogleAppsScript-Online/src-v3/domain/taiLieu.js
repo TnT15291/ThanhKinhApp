@@ -137,6 +137,14 @@ const DomTaiLieu = (function () {
     return vaiTro === 'tho' && !!email && String(row && row.taoBoi || '').toLowerCase() === String(email).toLowerCase();
   }
 
+  /**
+   * Tệp chứng từ có tiền do app lưu vào Drive (XuatFile.luuDrive): Báo giá, Bảng kê, và Biên bản (in kèm công nợ). Không gửi cho Thợ.
+   * Nhận theo ghi chú ("Báo giá – bản chốt v2 · …") hoặc tên tệp ("… · Báo giá - <khách> - TK-26-031 - v2.pdf"). Tệp người dùng tự chụp, tự đặt tên thì không nhận ra được.
+   */
+  const CO_GIA = '(?:' + ['bao_gia', 'bang_ke', 'bien_ban'].map(k => DomChungTu.LOAI[k]).join('|') + ')';
+  const GHI_CO_GIA = new RegExp('^' + CO_GIA + ' – bản (?:chốt|nháp)'), TEN_CO_GIA = new RegExp('(?:^|· )' + CO_GIA + ' - .*(?:TK-\\d{2}-\\d+|\\.(?:pdf|xlsx)$)', 'i');
+  const coGia = row => GHI_CO_GIA.test(String((row && row.ghiChu) || '')) || TEN_CO_GIA.test(String((row && row.ten) || ''));
+
   // Đếm theo nhóm: { tatCa, khao_sat: n, … }
   function demNhom(ds) {
     const o = { tatCa: 0 };
@@ -158,5 +166,5 @@ const DomTaiLieu = (function () {
   const urlThuMuc = id => 'https://drive.google.com/drive/folders/' + encodeURIComponent(id);
 
   return { NHOM, TEN_NHOM, MOT_LAN, PHAN, TOI_DA, ANH, doanMime, loai, sachTen, kiemTra, sachSua, laMa, nhanGio, tenTep, tenThuMuc, idThuMuc,
-    cacPhan, daNhan, canNen, kichThuocMoi, tenJpg, duocSua, demNhom, docCo, urlAnhNho, urlXem, urlThuMuc };
+    cacPhan, daNhan, canNen, kichThuocMoi, tenJpg, duocSua, coGia, demNhom, docCo, urlAnhNho, urlXem, urlThuMuc };
 })();

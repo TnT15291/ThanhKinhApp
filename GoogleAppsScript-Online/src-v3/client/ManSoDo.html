@@ -11,7 +11,7 @@
   const { h, ico, K } = V3;
   const O = ['kyHieu', 'rong', 'cao', 'sl', 'ghiChuNM', 'truRong', 'truCao'];
   const TEN_O = { kyHieu: 'Ký hiệu', rong: 'Rộng', cao: 'Cao', sl: 'SL', ghiChuNM: 'Ghi chú nhà máy', truRong: 'Trừ rộng', truCao: 'Trừ cao' };
-  const KIEU = [['lot_khung', 'Lọt khung'], ['phu_bi', 'Phủ bì'], ['tuy_chinh', 'Tùy chỉnh']];
+  const KIEU = DomSoDo.KIEU_LAP.map(k => [k, DomSoDo.TEN_KIEU[k]]);
   const LS_Q = id => 'v3:sodo:q:' + id;
   const ST = {}; // trạng thái theo công trình: { ban, version, truMD, local, cho, dangGui, tt, loi, luc, xungDot }
   let cur = null, root = null, el = {};
@@ -137,6 +137,9 @@
     const lyDo = new Map(kq.canXem.map(c => [c.tamId, c.lyDo]));
     const gon = (lsDoc('v3:sodo:gon') || {})[tg.id];
     const ten = h('input', { class: 'tentang', value: tg.ten || '', 'aria-label': 'Tên tầng', 'data-tang': tg.id, 'data-k': 'ten', readonly: !sua, maxlength: 60 });
+    // Vị trí (Trệt, Tum…) để thợ phân biệt tầng; in ở dòng tiêu đề tầng. Người chỉ xem: trống thì không hiện.
+    const viTri = sua || tg.viTri ? h('input', { class: 'vitri', value: tg.viTri || '', 'aria-label': 'Vị trí của tầng ' + (tg.ten || ''), title: 'Vị trí trong nhà: Trệt, Tầng 1, Tum… In ở tiêu đề tầng.', placeholder: 'Vị trí…', list: 'dl-sd-vitri',
+      'data-tang': tg.id, 'data-k': 'viTri', readonly: !sua, maxlength: 40, autocomplete: 'off' }) : null;
     const tru = s.truMD;
     const kieu = h('div', { class: 'seg nho', role: 'group', 'aria-label': 'Kiểu lắp ' + (tg.ten || '') }, KIEU.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': (tg.kieuLap || 'lot_khung') === k ? 'true' : 'false', disabled: !sua, title: k === 'phu_bi' ? 'Không trừ: kích thước nhà máy = kích thước đo' : null,
       onclick: () => { if ((tg.kieuLap || 'lot_khung') !== k) lam([{ loai: 'suaTang', tangId: tg.id, doi: { kieuLap: k }, goc: { kieuLap: tg.kieuLap || 'lot_khung' } }], { veLai: true }); } },
@@ -150,7 +153,7 @@
       h('button', { type: 'button', class: 'x', 'aria-label': 'Xóa ' + (tg.ten || 'tầng'), onclick: () => xoaTang(tg) }, ico('trash'))) : null;
     const dau = h('header', { class: 'tg-dau' },
       h('button', { type: 'button', class: 'x', 'aria-expanded': gon ? 'false' : 'true', 'aria-label': (gon ? 'Mở ' : 'Thu gọn ') + (tg.ten || 'tầng'), onclick: () => { const g = lsDoc('v3:sodo:gon') || {}; g[tg.id] = !gon; lsGhi('v3:sodo:gon', g); ve(); } }, ico(gon ? 'right' : 'down')),
-      ten, h('span', { class: 'tong', 'data-tong-tang': tg.id, text: tt.soTam + ' tấm · ' + fmtM2(tt.m2) + ' m²' }), h('span', { class: 'gian' }), kieu, tuyChinh, menu);
+      ten, viTri, h('span', { class: 'tong', 'data-tong-tang': tg.id, text: tt.soTam + ' tấm · ' + fmtM2(tt.m2) + ' m²' }), h('span', { class: 'gian' }), kieu, tuyChinh, menu);
     if (gon) return h('article', { class: 'tang', 'data-tang': tg.id }, dau);
     const rieng = truRieng();
     const tieuDe = h('div', { class: 'tr th', role: 'row' }, ['#', 'Ký hiệu', 'Rộng', 'Cao', 'SL', 'm²', 'Nhà máy'].concat(rieng ? ['Trừ R', 'Trừ C'] : [], ['Ghi chú NM', '']).map(t => h('span', { text: t })));
@@ -179,7 +182,7 @@
         h('small', { text: kq.soTang + ' tầng · nhà máy ' + fmtM2(kq.nmTongM2) + ' m² · ' + s.local.phuKien.length + ' phụ kiện' })),
       h('section', { class: 'card canxem' + (xem.length ? ' co' : '') }, h('h2', { text: 'Cần xem lại (' + xem.length + ')' }),
         xem.length ? h('ul', null, xem.slice(0, 40).map(c => h('li', null, h('button', { type: 'button', class: 'lk', onclick: () => denO(c.tamId) },
-          (c.stt ? 'Tấm ' + c.stt : 'Tấm') + ' (' + ((s.local.tang.find(t => t.id === c.tangId) || {}).ten || '') + '): ' + c.lyDo.map(l => DomSoDo.LY_DO[l]).join('; ')))))
+          (c.stt ? 'Tấm ' + c.stt : 'Tấm') + ' (' + DomSoDo.tenTang(s.local.tang.find(t => t.id === c.tangId)) + '): ' + c.lyDo.map(l => DomSoDo.LY_DO[l]).join('; ')))))
           : h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Không có tấm nào cần xem lại.' }),
         soTrong && coSua() ? h('button', { type: 'button', class: 'btn nho', style: 'margin-top:10px', onclick: donTrong }, 'Dọn ' + soTrong + ' tấm trống') : null),
       h('section', { class: 'card phim' }, h('h2', { text: 'Phím tắt' }), h('ul', null,
@@ -200,7 +203,7 @@
     const thanh = h('div', { class: 'sd-thanh' },
       sua ? h('button', { type: 'button', class: 'btn pri', onclick: () => moDan(null, '') }, ico('paste'), 'Dán từ Excel / Zalo') : null,
       sua ? h('button', { type: 'button', class: 'btn', onclick: () => themTang('lot_khung') }, ico('plus'), 'Thêm tầng') : null,
-      sua ? h('button', { type: 'button', class: 'btn', onclick: () => themTang('phu_bi') }, ico('plus'), 'Nhóm phủ bì') : null,
+      sua ? h('button', { type: 'button', class: 'btn', onclick: () => themTang('phu_bi') }, ico('plus'), 'Nhóm phủ khung') : null,
       h('label', { class: 'chip chon', title: 'Hiện 2 cột mức trừ riêng của từng tấm' }, h('input', { type: 'checkbox', checked: truRieng(), onchange: e => { try { localStorage.setItem('v3:sodo:truRieng', e.target.checked ? '1' : '0'); } catch (er) { /* bỏ qua */ } ve(); } }), 'Mức trừ từng tấm'),
       h('span', { class: 'gian' }), el.tt, el.thuLai);
     el.ben = h('aside', { class: 'sd-ben' });
@@ -209,7 +212,10 @@
       : [h('div', { class: 'card sd-rong' }, h('h2', { text: 'Chưa có số đo' }), h('p', { text: sua ? 'Dán bảng số đo từ Excel/Zalo, hoặc thêm tầng rồi gõ từng tấm.' : 'Chưa ai nhập số đo cho công trình này.' }),
         sua ? h('div', { class: 'foot', style: 'justify-content:center' }, h('button', { type: 'button', class: 'btn pri', onclick: () => moDan(null, '') }, 'Dán từ Excel / Zalo'), h('button', { type: 'button', class: 'btn', onclick: () => themTang('lot_khung') }, 'Thêm tầng T1')) : null)];
     el.chinh = h('div', { class: 'sd-chinh', onkeydown: phim, onchange: doiO, onfocusout: doiO, onpaste: dan }, than, n || s.local.phuKien.length ? vePhuKien(s.local) : null);
-    root.replaceChildren(thanh, h('div', { class: 'sd' }, el.chinh, el.ben));
+    const dsVT = DomSoDo.dsViTri(V3.danhMuc('vi_tri_tang').map(x => x.ten));
+    // Gỡ ô đang gõ khỏi trang sinh ra focusout → ghiO → ve lồng nhau: el.tt / el.ben của lần trong bị gỡ, khung tổng và "Đã lưu" trống. Bỏ qua focusout đó (chữ đang gõ đã giữ ở giu).
+    dangThay = true;
+    try { root.replaceChildren(thanh, h('div', { class: 'sd' }, el.chinh, el.ben), h('datalist', { id: 'dl-sd-vitri' }, dsVT.map(t => h('option', { value: t })))); } finally { dangThay = false; }
     veBen(kq); veTT();
     if (giu) {
       const q = giu.tam ? '[data-tam="' + giu.tam + '"][data-k="' + giu.k + '"]' : giu.tang ? 'input[data-tang="' + giu.tang + '"][data-k="' + giu.k + '"]' : giu.pk ? 'input[data-pk="' + giu.pk + '"][data-k="' + giu.k + '"]' : null;
@@ -257,13 +263,14 @@
         else doi[k] = v;
       } else doi[k] = v;
       Object.keys(doi).forEach(x => { goc[x] = f.tam[x] === undefined ? '' : f.tam[x]; });
+      if (Object.keys(doi).length > 1) inp.value = doi[k] === undefined ? cu : oVal(doi[k]); // "1200x1500" → 1200, để lần vẽ lại không giữ chuỗi vừa tách
       lam([{ loai: 'suaTam', tamId: f.tam.id, doi, goc }], { veLai: Object.keys(doi).length > 1 });
       if (Object.keys(doi).length === 1) inp.value = oVal(DomSoDo.timTam(st(cur).local, f.tam.id).tam[k]);
       return true;
     }
     if (inp.dataset.tang) {
       const t = s.local.tang.find(x => x.id === inp.dataset.tang);
-      lam([{ loai: 'suaTang', tangId: t.id, doi: { [k]: v }, goc: { [k]: t[k] === undefined ? '' : t[k] } }], { veLai: k !== 'ten' });
+      lam([{ loai: 'suaTang', tangId: t.id, doi: { [k]: v }, goc: { [k]: t[k] === undefined ? '' : t[k] } }], { veLai: k !== 'ten' && k !== 'viTri' });
       return true;
     }
     if (inp.dataset.pk) {
@@ -273,7 +280,8 @@
     }
     return false;
   }
-  function doiO(e) { if (e.target && e.target.tagName === 'INPUT' && e.target.dataset.k) ghiO(e.target); }
+  let dangThay = false; // đang thay nội dung màn (ve): focusout lúc này không phải người dùng rời ô
+  function doiO(e) { if (!dangThay && e.target && e.target.tagName === 'INPUT' && e.target.dataset.k) ghiO(e.target); }
 
   // ---------- Bàn phím ----------
   function hangKe(tamId, buoc) {
@@ -359,49 +367,68 @@
   }
   function moDan(dich, chu) {
     const s = st(cur);
-    const o = h('textarea', { rows: 8, spellcheck: 'false', placeholder: 'T1\t1284\t1823\t1\nT1 1290x1823x2\n1000 × 1500\n…', autofocus: true }); o.value = chu || '';
+    const o = h('textarea', { rows: 8, spellcheck: 'false', placeholder: 'Tầng 1\n1284x1823x2\n1290x1823\nTầng 2\n1000x1500x3\n…', autofocus: true }); o.value = chu || '';
     const xem = h('div', { class: 'dan-xem' });
     const chon = h('select', { 'aria-label': 'Đưa vào' },
-      s.local.tang.map(t => h('option', { value: t.id, text: 'Vào ' + (t.ten || 'tầng') })),
+      s.local.tang.map(t => h('option', { value: t.id, text: 'Vào ' + (DomSoDo.tenTang(t) || 'tầng') })),
       h('option', { value: '_moi', text: 'Tầng mới (' + DomSoDo.tenTangMoi(s.local, 'lot_khung') + ')' }),
-      h('option', { value: '_ky', text: 'Theo ký hiệu (T1 vào tầng T1…, chưa có thì tạo)' }));
+      h('option', { value: '_ky', text: 'Tự chia theo tầng (chưa có tầng thì tạo)' }));
     if (dich && dich.tangId) chon.value = dich.tangId; else if (!s.local.tang.length) chon.value = '_moi';
-    let kq = null, tuChon = !!(dich && dich.tangId);
+    const macDinh = chon.value;
+    let kq = null, tuChon = false;
+    const bangXem = ds => h('div', { class: 'luoi xemtruoc' }, h('div', { class: 'tr th' }, ['Ký hiệu', 'Rộng', 'Cao', 'SL'].map(t => h('span', { text: t }))), ds);
+    const dongTam = t => h('div', { class: 'tr' }, h('span', { text: t.kyHieu || '—' }), h('span', { class: 'mono', text: t.rong }), h('span', { class: 'mono', text: t.cao }), h('span', { class: 'mono', text: t.sl }));
+    function xemTang(nhom) {
+      let con = 300; // vẽ tối đa 300 tấm cho nhẹ, tiêu đề tầng thì luôn đủ
+      return bangXem(nhom.flatMap(g => {
+        const ds = g.tam.slice(0, con); con -= ds.length;
+        const co = g.tangId && st(cur).local.tang.find(t => t.id === g.tangId), soCo = co ? co.tam.filter(t => t.rong || t.cao).length : 0;
+        return [h('div', { class: 'dan-tang' }, h('b', { text: DomSoDo.tieuDeTang(g) }), ' · ' + K.cong(g.tam.map(t => t.sl)) + ' tấm · ',
+          co ? h('span', { class: 'co', text: soCo ? 'thêm vào tầng đã có ' + soCo + ' dòng' : 'vào tầng đã có' }) : 'tầng mới')]
+          .concat(ds.map(dongTam), g.tam.length > ds.length ? [h('div', { class: 'muted', text: '… còn ' + (g.tam.length - ds.length) + ' dòng' })] : []);
+      }));
+    }
+    const keDong = (ds, n) => ds.slice(0, n).map(l => 'dòng ' + l.dong + ' "' + l.noiDung.slice(0, 40) + '"').join('; ') + (ds.length > n ? '…' : '');
     function phanTich() {
-      kq = DomSoDo.phanTichDan(o.value);
-      const ky = new Set(kq.tam.map(t => K.fold(t.kyHieu)).filter(Boolean));
-      if (!tuChon && ky.size >= 2) chon.value = '_ky';
+      kq = DomSoDo.phanTichDan(o.value, { viTri: V3.danhMuc('vi_tri_tang').map(x => x.ten) });
+      if (!tuChon) {
+        const nhieuKy = new Set(kq.tam.map(t => K.fold(t.kyHieu)).filter(Boolean)).size >= 2;
+        // Dán vào một ô của tầng: vẫn vào tầng đó, trừ khi chữ dán ghi rõ từ 2 tầng trở lên.
+        const tuChia = dich && dich.tangId ? kq.coTang && DomSoDo.chiaTangDan(null, kq.tam).length >= 2 : kq.coTang || nhieuKy;
+        chon.value = tuChia ? '_ky' : macDinh;
+      }
+      veXem();
+    }
+    function veXem() {
+      const nhom = chon.value === '_ky' ? DomSoDo.chiaTangDan(st(cur).local, kq.tam) : null, n = kq.tam.length;
       xem.replaceChildren(...[
-        h('p', { class: kq.tam.length ? 'ok' : 'muted', text: kq.tam.length ? 'Đọc được ' + kq.tam.length + ' tấm' + (kq.boQua ? ', bỏ qua ' + kq.boQua + ' dòng tiêu đề' : '') + '.' : 'Dán số đo vào ô trên: mỗi dòng một tấm.' }),
-        kq.tam.length ? h('div', { class: 'luoi xemtruoc' }, h('div', { class: 'tr th' }, ['Ký hiệu', 'Rộng', 'Cao', 'SL'].map(t => h('span', { text: t }))),
-          kq.tam.slice(0, 200).map(t => h('div', { class: 'tr' }, h('span', { text: t.kyHieu || '—' }), h('span', { class: 'mono', text: t.rong }), h('span', { class: 'mono', text: t.cao }), h('span', { class: 'mono', text: t.sl })))) : null,
-        kq.loi.length ? h('div', { class: 'loi', style: 'margin-top:8px' }, 'Không đọc được ' + kq.loi.length + ' dòng: ', kq.loi.slice(0, 5).map(l => 'dòng ' + l.dong + ' "' + l.noiDung.slice(0, 40) + '"').join('; ')) : null].filter(Boolean));
-      nut.disabled = !kq.tam.length;
+        h('p', { class: n ? 'ok' : 'muted', text: n ? 'Đọc được ' + n + ' dòng, ' + K.cong(kq.tam.map(t => t.sl)) + ' tấm' + (nhom ? ', chia vào ' + nhom.length + ' tầng' : '') + '.' : 'Dán số đo vào ô trên: mỗi dòng một tấm.' }),
+        n ? (nhom ? xemTang(nhom) : bangXem(kq.tam.slice(0, 200).map(dongTam))) : null,
+        kq.loi.length ? h('div', { class: 'loi', style: 'margin-top:8px' }, 'Không đọc được ' + kq.loi.length + ' dòng: ', keDong(kq.loi, 5)) : null,
+        kq.haiCap.length ? h('div', { class: 'loi', style: 'margin-top:8px' }, 'Dòng ' + kq.haiCap.slice(0, 8).join(', ') + (kq.haiCap.length > 8 ? '…' : '') + ' có hai cặp kích thước, app chỉ lấy cặp đầu. Nếu các tầng nằm cạnh nhau trong Excel thì chép từng cụm cột.') : null,
+        n && kq.dongBo.length ? h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:13px', text: 'Bỏ qua ' + kq.dongBo.length + ' dòng chữ: ' + keDong(kq.dongBo, 5) + '. Nếu là tên tầng thì thêm dấu ":" ở cuối dòng.' }) : null].filter(Boolean));
+      nut.disabled = !n;
     }
     const nut = h('button', { type: 'button', class: 'btn pri', disabled: true, onclick: () => {
+      let soTang = 0;
       const ops = [], cur2 = st(cur).local, tenMoi = DomSoDo.tenTangMoi(cur2, 'lot_khung');
       const tam = kq.tam.map(t => ({ id: DomSoDo.idMoi(cur2) + String(ops.length), kyHieu: t.kyHieu, rong: t.rong, cao: t.cao, sl: t.sl }));
       tam.forEach((t, i) => { t.id = t.id + i.toString(36); });
       if (chon.value === '_moi') ops.push({ loai: 'themTang', tang: { id: DomSoDo.idMoi(cur2) + 'n', ten: tenMoi, kieuLap: 'lot_khung', tam: tam.map(t => Object.assign({}, t, { kyHieu: t.kyHieu || tenMoi })) } });
       else if (chon.value === '_ky') {
-        const nhom = new Map();
-        tam.forEach(t => { const k = t.kyHieu || '(không ký hiệu)'; if (!nhom.has(K.fold(k))) nhom.set(K.fold(k), { ten: k, tam: [] }); nhom.get(K.fold(k)).tam.push(t); });
-        nhom.forEach((g, f) => {
-          const co = cur2.tang.find(t => K.fold(t.ten) === f);
-          if (co) g.tam.forEach(t => ops.push({ loai: 'themTam', tangId: co.id, tam: t }));
-          else ops.push({ loai: 'themTang', tang: { id: DomSoDo.idMoi(cur2) + ops.length.toString(36), ten: g.ten === '(không ký hiệu)' ? DomSoDo.tenTangMoi(cur2, 'lot_khung') : g.ten, kieuLap: /^(tr|pb|phu ?bi)/.test(f) ? 'phu_bi' : 'lot_khung', tam: g.tam } });
-        });
+        const nhom = DomSoDo.chiaTangDan(cur2, kq.tam);
+        ops.push(...DomSoDo.opsDanTang(cur2, nhom)); soTang = nhom.length;
       } else {
         let sau = dich && dich.tangId === chon.value ? dich.sau : null;
         tam.forEach(t => { ops.push({ loai: 'themTam', tangId: chon.value, sau, tam: t }); sau = t.id; });
       }
       d.dong();
-      lam(ops, { veLai: true, ngay: true, cau: 'Đã dán ' + tam.length + ' tấm.' });
+      lam(ops, { veLai: true, ngay: true, cau: 'Đã dán ' + K.cong(tam.map(t => t.sl)) + ' tấm' + (soTang ? ' vào ' + soTang + ' tầng' : '') + '.' });
     } }, 'Thêm vào số đo');
     o.addEventListener('input', phanTich);
-    chon.addEventListener('change', () => { tuChon = true; });
+    chon.addEventListener('change', () => { tuChon = true; veXem(); });
     const d = V3.hop({ tieuDe: 'Dán số đo từ Excel / Zalo', than: h('div', { class: 'dan', style: 'display:flex;flex-direction:column;gap:10px' },
-      h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Chép các hàng trong Excel (Ký hiệu, Rộng, Cao, SL) hoặc tin nhắn Zalo "1284x1823x2", mỗi dòng một tấm.' }), o, h('label', { class: 'fld' }, h('span', { text: 'Đưa vào' }), chon), xem),
+      h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Dán một lần hết các tầng: ghi tên tầng (Tầng 1, Trệt, T2…) ở dòng riêng phía trên các tấm, hoặc chép cả bảng Excel có cột Tầng / Ký hiệu. Kích thước dạng 1284x1823x2.' }), o, h('label', { class: 'fld' }, h('span', { text: 'Đưa vào' }), chon), xem),
       chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Thôi'), nut) });
     phanTich();
   }

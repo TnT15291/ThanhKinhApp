@@ -31,7 +31,7 @@ function v3DocVatTu_(p, nd) {
   const ss = v3Ss_(), id = String(p.congTrinh || '');
   const ct = dbTim_(ss, 'CongTrinh', id);
   if (!ct || ct.trangThai === 'da_xoa') return { khongThay: true, id };
-  const out = Object.assign({ id, congTrinh: dbSach_(ct), congTy: v3CongTy_(ss), truMacDinh: v3TruMacDinh_(ss) }, v3VtTuDong_(dbTim_(ss, 'VatTu', id)));
+  const out = Object.assign({ id, congTrinh: v3CtGui_(ct, nd), congTy: v3CongTy_(ss), truMacDinh: v3TruMacDinh_(ss) }, v3VtTuDong_(dbTim_(ss, 'VatTu', id)));
   return nd && nd.vaiTro === 'tho' ? v3VtAnGia_(out) : out;
 }
 
