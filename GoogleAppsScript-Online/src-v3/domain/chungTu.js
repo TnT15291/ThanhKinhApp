@@ -91,21 +91,24 @@ const DomChungTu = (function () {
   // Cách mài xiết ghi cho nhà máy gia công (góp ý khách 13/12/2026): Phủ khung mài xiết 4 cạnh; Khung hèm mài xiết 2 cạnh
   // chiều cao, kèm số chiều cao đặt. Tấm đã tự ghi chữ "xiết" trong ghi chú nhà máy thì theo ghi chú của tấm.
   // 16/12/2026: khung hèm ghi rõ "Mài xiết 2 cạnh chiều cao" (ở bản số đo gốc và đơn đặt nhà máy).
+  // 16/12/2026: tấm cần hình vẽ thì KHÔNG ghi mài xiết (nhà máy làm theo hình vẽ), ở cả đơn đặt nhà máy và bản số đo gốc.
   const XIET_MAC_DINH = { khung_hem: 'Mài xiết 2 cạnh chiều cao', phu_bi: 'Mài xiết 4 cạnh' };
   /**
    * Bản chốt cũ ghi chữ mài xiết cũ (16/12/2026, user: "sửa luôn vào đơn đã chốt"): khi ĐỌC bản chốt, đổi "Mài xiết 2 cạnh" (khung hèm)
    * → "Mài xiết 2 cạnh chiều cao". Không ghi lại bảng ChungTu; số, tấm, chiều cao đặt giữ nguyên. Trả bản sao (không sửa đối tượng trong bộ đệm).
+   * Cũng vậy (16/12/2026): dòng "Theo hình vẽ" của bản chốt cũ bỏ chữ mài xiết.
    */
   const XIET_CU = { 'Mài xiết 2 cạnh': XIET_MAC_DINH.khung_hem };
+  const canNang = d => d && d.xiet && (d.theoHinh || XIET_CU[d.xiet.chu]);
   function nangCapAnh(a) {
-    if (!a || !a.dk || !Array.isArray(a.dk.dong) || !a.dk.dong.some(d => d && d.xiet && XIET_CU[d.xiet.chu])) return a;
-    const dong = a.dk.dong.map(d => (d && d.xiet && XIET_CU[d.xiet.chu] ? Object.assign({}, d, { xiet: Object.assign({}, d.xiet, { chu: XIET_CU[d.xiet.chu] }) }) : d));
+    if (!a || !a.dk || !Array.isArray(a.dk.dong) || !a.dk.dong.some(canNang)) return a;
+    const dong = a.dk.dong.map(d => (!canNang(d) ? d : Object.assign({}, d, { xiet: d.theoHinh ? null : Object.assign({}, d.xiet, { chu: XIET_CU[d.xiet.chu] }) })));
     return Object.assign({}, a, { dk: Object.assign({}, a.dk, { dong }) });
   }
-  /** → { chu, so } hoặc null. so = chiều cao đặt (chỉ Khung hèm, khi đã tính được). */
-  function xietNhaMay(kieuLap, ghiChuNM, caoDat) {
+  /** → { chu, so } hoặc null. so = chiều cao đặt (chỉ Khung hèm, khi đã tính được). hinhVe: tấm cần hình vẽ → null. */
+  function xietNhaMay(kieuLap, ghiChuNM, caoDat, hinhVe) {
     const chu = XIET_MAC_DINH[kieuLap];
-    if (!chu || /xiet/.test(C().fold(ghiChuNM))) return null;
+    if (!chu || hinhVe || /xiet/.test(C().fold(ghiChuNM))) return null;
     const so = kieuLap === 'khung_hem' ? C().so(caoDat) : null;
     return { chu, so };
   }
@@ -139,7 +142,7 @@ const DomChungTu = (function () {
       const g = giaTang[d.tangId] !== undefined ? K.so(giaTang[d.tangId]) : chung, hinh = !!d.hinhVe;
       const o = { stt: d.stt, tangId: d.tangId, tangTen: d.tangTen, tamId: d.tamId, kyHieu: d.kyHieu, kieuLap: d.kieuLap,
         rong: hinh ? null : d.nmRong, cao: hinh ? null : d.nmCao, m2Tam: hinh ? null : d.nmM2Tam, sl: d.sl, m2: hinh ? null : d.nmM2, truRong: d.truRong, truCao: d.truCao,
-        ghiChu: d.ghiChuNM || '', xiet: xietNhaMay(d.kieuLap, d.ghiChuNM, hinh ? null : d.nmCao), giaNhap: g, tienNhap: hinh || d.nmM2 === null || g === null ? null : K.gon(d.nmM2 * g) };
+        ghiChu: d.ghiChuNM || '', xiet: xietNhaMay(d.kieuLap, d.ghiChuNM, d.nmCao, hinh), giaNhap: g, tienNhap: hinh || d.nmM2 === null || g === null ? null : K.gon(d.nmM2 * g) };
       if (hinh) o.theoHinh = true;
       return o;
     });

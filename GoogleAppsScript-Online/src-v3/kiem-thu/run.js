@@ -908,7 +908,7 @@ phan('15/12/2026 · Tấm cần hình vẽ: số đo giữ cho báo giá, đơn 
   const dk = J(CTU.datKinh(kq, { giaNhap: 400000 }));
   ok(dk.dong[1].theoHinh && dk.dong[1].rong === null && dk.dong[1].m2 === null && dk.dong[1].tienNhap === null && dk.dong[0].rong === 985 && !dk.dong[0].theoHinh, 'đơn đặt kính bỏ số của tấm theo hình vẽ', dk.dong[1]);
   ok(dk.tongTam === 4 && gan(dk.tongM2, 0.985 * 1.985) && dk.soTheoHinh === 2 && dk.tienNhap === Math.round(0.985 * 1.985 * 400000), 'vẫn đếm tấm, m² và tiền nhập chưa gồm tấm theo hình vẽ', dk);
-  ok(CTU.chuGhiChu(dk.dong[1]) === 'Theo hình vẽ' && CTU.chuGhiChu(dk.dong[2]) === 'Theo hình vẽ, Mài xiết 2 cạnh chiều cao', 'ghi chú: "Theo hình vẽ" đứng đầu, khung hèm không ghi chiều cao', [CTU.chuGhiChu(dk.dong[1]), CTU.chuGhiChu(dk.dong[2])]);
+  ok(CTU.chuGhiChu(dk.dong[1]) === 'Theo hình vẽ' && CTU.chuGhiChu(dk.dong[2]) === 'Theo hình vẽ' && dk.dong[2].xiet === null, 'ghi chú: "Theo hình vẽ", khung hèm theo hình vẽ không ghi mài xiết (16/12/2026)', [CTU.chuGhiChu(dk.dong[1]), CTU.chuGhiChu(dk.dong[2])]);
   const tg = J(CTU.tangHinhVe(dk.dong));
   ok(tg.length === 2 && tg[0].tangId === 'g1' && tg[0].tam.join() === '2' && tg[1].tangTen === 'Khung hèm', 'mỗi tầng có tấm đánh dấu là một ô hình vẽ', tg);
   const cb = coHinh => J(CTU.canhBaoDatKinh({ kq, soDo: sd, dk, chotBaoGia: null, coHinh }));
@@ -989,6 +989,25 @@ phan('15/12/2026 · Máy chủ: xác nhận bản số đo gốc, ghi người x
   ok(xl.ok && xl.data.anhChup.vt.rutGon && xl.data.anhChup.vt.don.length > 0 && xl.data.anhChup.sd.dong.length === 301, '300 kích thước khác nhau: vẫn xác nhận, vật tư rút gọn', xl.error);
   const dk = goi('nv@gmail.com', 'chotChungTu', { congTrinh: id, loai: 'dat_kinh' });
   ok(dk.ok && dk.data.anhChup.dk.dong[0].theoHinh && dk.data.anhChup.dk.dong[0].rong === null && dk.data.anhChup.dk.tongTam === 1, 'đơn đặt kính đã chốt: tấm theo hình vẽ không có số', dk.error || dk.data.anhChup.dk.dong[0]);
+});
+
+phan('16/12/2026 · Tấm cần hình vẽ: không ghi mài xiết ở đơn đặt nhà máy và bản số đo gốc', () => {
+  const CTU = T.g('DomChungTu'), XN = CTU.xietNhaMay;
+  ok(XN('phu_bi', '', null, true) === null && XN('khung_hem', '', 1790, true) === null && XN('phu_bi', '', null, false).chu === 'Mài xiết 4 cạnh', 'xietNhaMay: hình vẽ → không ghi');
+  const sd = { tang: [{ id: 'k1', ten: 'Tr1', kieuLap: 'phu_bi', tam: [{ id: 'a', rong: 410, cao: 2350, sl: 1 }, { id: 'b', rong: 410, cao: 2350, sl: 1, hinhVe: '1', ghiChuNM: 'mài bóng' }] },
+    { id: 'k2', ten: 'KH', kieuLap: 'khung_hem', tam: [{ id: 'c', rong: 1135, cao: 1815, sl: 1, hinhVe: '1' }, { id: 'd', rong: 1135, cao: 1815, sl: 1 }] }], phuKien: [], nghiemThu: {} };
+  const dk = J(CTU.datKinh(DomSoDo.tinh(sd, { truMacDinh: { rong: 15, cao: 15 } }), {})).dong;
+  ok(dk[0].xiet.chu === 'Mài xiết 4 cạnh' && dk[1].theoHinh && dk[1].xiet === null && CTU.chuGhiChu(dk[1]) === 'Theo hình vẽ, mài bóng'
+    && dk[2].theoHinh && dk[2].xiet === null && CTU.chuGhiChu(dk[2]) === 'Theo hình vẽ' && dk[3].xiet.chu === 'Mài xiết 2 cạnh chiều cao' && dk[3].xiet.so !== null,
+    'đơn đặt kính: tấm hình vẽ chỉ ghi "Theo hình vẽ" + ghi chú riêng', dk.map(d => CTU.chuGhiChu(d)));
+  const gk = J(CTU.anhChup({ loai: 'so_do', congTrinh: { id: 'TK-1' }, soDo: sd, thoDo: 'Phú' })).sd.dong;
+  const xk = gk.map(d => XN(d.kieuLap, d.ghiChu, null, d.hinhVe));
+  ok(xk[0].chu === 'Mài xiết 4 cạnh' && xk[1] === null && gk[1].ghiChu === 'mài bóng' && xk[2] === null && xk[3].chu === 'Mài xiết 2 cạnh chiều cao', 'bản số đo gốc: tấm hình vẽ không ghi mài xiết', xk);
+  const cu = { loai: 'dat_kinh', dk: { dong: [{ tamId: 'a', theoHinh: true, xiet: { chu: 'Mài xiết 4 cạnh', so: null }, ghiChu: 'x' }, { tamId: 'b', theoHinh: true, xiet: { chu: 'Mài xiết 2 cạnh', so: 1790 } },
+    { tamId: 'c', xiet: { chu: 'Mài xiết 4 cạnh', so: null } }] } };
+  const nc = J(CTU.nangCapAnh(cu)).dk.dong;
+  ok(nc[0].xiet === null && nc[0].ghiChu === 'x' && nc[1].xiet === null && nc[2].xiet.chu === 'Mài xiết 4 cạnh' && cu.dk.dong[0].xiet.chu === 'Mài xiết 4 cạnh',
+    'đơn đã chốt: dòng theo hình vẽ bỏ mài xiết khi đọc, không sửa đối tượng gốc', nc);
 });
 
 phan('16/12/2026 · Đơn đặt kính đã chốt trước khi đổi chữ: đọc ra "Mài xiết 2 cạnh chiều cao", bảng không bị ghi lại', () => {

@@ -1,18 +1,18 @@
 <script>
 /**
  * Phần Vật tư & cắt sập (GĐ7), nằm dưới lưới số đo trong tab Số đo từ 15/12/2026: bộ tính MS-1.1 (domain/vatTu.js) chạy ngay trên trình duyệt từ số đo đang có.
- * Bố cục: thanh lưu / in / chốt → dòng lần chốt → dải mục chặn → dải số liệu → ba phần con chọn bằng nút (mỗi lúc hiện một phần).
+ * Bố cục: thanh lưu → dòng lần chốt → dải mục chặn → dải số liệu → ba phần con chọn bằng nút (mỗi lúc hiện một phần).
  *  - Cần xác nhận: thay cột E của sheet Kiểm Tra Vật Tư. Chọn là lưu (gom ~0,7 giây, gộp theo ô, báo khi người khác chọn trước).
  *  - Đơn đặt vật tư: tồn, SL đặt (sửa tay được, xóa ô = về số tự tính), đơn giá, nhà cung cấp, dòng tự thêm (xóa có Hoàn tác).
- *  - Sơ đồ cắt sập: nhóm cây cùng sơ đồ, cắt hết từng loại số đo, chi tiết từng cây → tấm. In phiếu cắt giao thợ.
- *  - Chốt đơn: máy chủ tính lại trên bản mới nhất, lưu bản tóm tắt (in lại y nguyên) và ghi chi phí vật tư vào Thu chi.
+ *  - Sơ đồ cắt sập: nhóm cây cùng sơ đồ, cắt hết từng loại số đo, chi tiết từng cây → tấm. Phiếu cắt in trong file tổng (bản số đo gốc).
+ *  - Chốt đơn (nút ở thanh trên cùng của tab, cạnh In / PDF / Excel file tổng, 16/12/2026): máy chủ tính lại trên bản mới nhất, lưu bản tóm tắt (in lại y nguyên) và ghi chi phí vật tư vào Thu chi.
  * Thợ xem sơ đồ cắt, không thấy giá. Xem chỉ đọc.
  */
 (function () {
   'use strict';
   const { h, ico, K } = V3, VT = DomVatTu;
   const ST = {}, NGHE = [];
-  let cur = null, root = null, hen = 0, henSD = 0;
+  let cur = null, root = null, oChot = null, hen = 0, henSD = 0;
   // Từ 15/12/2026 phần này nằm dưới lưới số đo, trong tab Số đo (ManChiTiet dựng hai vùng riêng).
   const dangMo = () => !!root && root.isConnected && V3.R.man === 'ct' && V3.R.ct === cur && V3.R.tab === 'so-do';
   const veSau = () => { cancelAnimationFrame(hen); hen = requestAnimationFrame(() => { if (dangMo()) V3.CTU.veGiu(root, ve); }); };
@@ -465,7 +465,15 @@
       chan: h('div', { class: 'foot' }, nutIn) });
   }
 
-  function ve() { root.replaceChildren(noiDung()); }
+  function ve() { root.replaceChildren(noiDung()); veChot(); }
+  // Nút Chốt đơn ở thanh trên cùng của tab (16/12/2026, cùng hàng In / PDF / Excel file tổng). Chưa tính được vật tư thì mờ.
+  function veChot() {
+    if (!oChot || !oChot.isConnected) return;
+    if (!sua()) { oChot.replaceChildren(); return; }
+    const id = cur, s = st(id), r = s.du && sanSang(id) ? tinh(id) : null, co = !!(r && !r.loi && r.q.kinh.length);
+    const lan = ((s.du && s.du.ketQua && s.du.ketQua.lanChot) || 0) + 1;
+    oChot.replaceChildren(h('button', { type: 'button', class: 'btn pri', disabled: !co, title: co ? 'Lưu bản đơn vật tư đã gửi nhà cung cấp / giao thợ, ghi chi phí vật tư vào Thu chi' : 'Nhập số đo, chờ tính xong vật tư rồi chốt', onclick: () => chot(id) }, ico('lock'), 'Chốt đơn vật tư lần ' + lan));
+  }
   function noiDung() {
     const id = cur, s = st(id), sd = V3.SODO.st(id);
     if (s.tt === 'loi' && !s.du) return h('div', { class: 'loi' }, 'Chưa tải được vật tư: ' + s.loi + ' ', h('button', { type: 'button', class: 'btn nho', onclick: () => { s.tt = 'tai'; tai(id); baoDoi(id); } }, 'Thử lại'));
@@ -475,7 +483,7 @@
     if (!r) return h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0 0 10px', text: 'Đang tính vật tư và sơ đồ cắt sập…' }), h('div', { class: 'skel', style: 'height:300px' }));
     if (r.loi) return h('div', { class: 'loi', text: 'Lỗi bộ tính vật tư: ' + r.loi });
     if (!r.q.kinh.length && !r.q.dongLa.length) return h('div', { class: 'card trong' }, h('p', { style: 'margin:0', text: 'Nhập số đo ở phía trên: vật tư và sơ đồ cắt sập tự tính theo kích thước từng tấm.' }));
-    const kq = r.kq, n = kq.chan.length, lan = ((s.du.ketQua && s.du.ketQua.lanChot) || 0) + 1;
+    const kq = r.kq, n = kq.chan.length;
     const nhanLuu = (() => {
       const t = s.ttLuu;
       if (t === 'mat_mang') return ['loi', 'Mất mạng · thay đổi chờ gửi, tự gửi lại'];
@@ -485,10 +493,7 @@
       return ['', s.luc ? 'Đã lưu ' + s.luc.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : sua() ? 'Chọn / sửa là tự lưu' : 'Chỉ xem'];
     })();
     const thanh = h('div', { class: 'sd-thanh' }, h('span', { class: 'sync ' + nhanLuu[0], role: 'status' }, h('i', { class: 'd' }), nhanLuu[1]),
-      r.cu ? h('span', { class: 'sync dang', role: 'status' }, h('i', { class: 'd' }), 'Đang tính lại sơ đồ cắt…') : null, h('span', { class: 'gian' }),
-      kq.coLot ? h('button', { type: 'button', class: 'btn', disabled: !!r.cu, onclick: () => V3.IN.inRa(anhIn(id, 'vat_tu_cat', r)) }, ico('print'), 'In phiếu cắt') : null,
-      !anGia(id) ? h('button', { type: 'button', class: 'btn', disabled: !!r.cu, onclick: () => V3.IN.inRa(anhIn(id, 'vat_tu_don', r)) }, ico('print'), 'In đơn vật tư') : null,
-      sua() ? h('button', { type: 'button', class: 'btn pri', disabled: !r.q.kinh.length, onclick: () => chot(id) }, ico('lock'), 'Chốt đơn vật tư lần ' + lan) : null);
+      r.cu ? h('span', { class: 'sync dang', role: 'status' }, h('i', { class: 'd' }), 'Đang tính lại sơ đồ cắt…') : null);
     const choXN = kq.items.filter(i => !i.tieuDe && i.tt !== 'OK').length;
     // Phần con: mỗi lúc một phần. Lần đầu mở: còn mục chờ → Cần xác nhận; thợ → Sơ đồ cắt; còn lại → Đơn. Giữ lựa chọn tới lần mở sau.
     const laTho = !!(V3.toi && V3.toi.vaiTro === 'tho'), son = kq.sonNgoai && kq.phoi;
@@ -543,6 +548,7 @@
 
   V3.VATTU = { st, tai, tinh, tinhDu, sanSang, guiHet, banIn, banTuXacNhan, phanIn, chuCat, ttIn: a => (a.loai === 'vat_tu_don' ? ttDon : ttCat)(a), nghe: fn => NGHE.push(fn) };
   // Mở phần Vật tư (trong tab Số đo) lấy bản mới nhất, trừ khi vừa tải chưa tới 20 giây (chuyển qua lại giữa các tab).
-  V3.TAB['vat-tu'] = { mo(vung, ctx) { root = vung; cur = ctx.id; const s = st(cur); s.phan = null; s.daCham.clear(); if (!(s.du && s.lucTai && Date.now() - s.lucTai < 20000 && !s.cho.length && !s.dangGui.length)) tai(cur); else if (!V3.SODO.st(cur).local) V3.SODO.tai(cur); ve(); } };
+  // ctx.oChot: ô đặt nút Chốt đơn ở thanh trên cùng của tab (ManChiTiet).
+  V3.TAB['vat-tu'] = { mo(vung, ctx) { root = vung; cur = ctx.id; oChot = ctx.oChot || null; const s = st(cur); s.phan = null; s.daCham.clear(); if (!(s.du && s.lucTai && Date.now() - s.lucTai < 20000 && !s.cho.length && !s.dangGui.length)) tai(cur); else if (!V3.SODO.st(cur).local) V3.SODO.tai(cur); ve(); } };
 })();
 </script>

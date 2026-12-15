@@ -137,9 +137,12 @@
       if (tab === 'so-do' && V3.TAB['vat-tu']) {
         // Hai vùng riêng: tab Số đo và phần Vật tư tự vẽ lại vùng của mình, không xóa vùng của nhau.
         const vSD = h('div'), dauVT = h('h2', { class: 'sd-phan', id: 'phan-vat-tu', text: 'Vật tư & cắt sập' }), vVT = h('div');
-        E.than.replaceChildren(vSD, dauVT, vVT);
+        // Thanh trên cùng (16/12/2026): In / PDF / Excel file tổng (số đo + vật tư) và nút Chốt đơn vật tư (phần Vật tư tự vẽ vào oChot).
+        const oChot = h('span', { class: 'sd-chot' });
+        const tong = h('div', { class: 'sd-thanh sd-tong' }, h('span', { class: 'muted', text: 'File tổng (số đo + vật tư):' }), ...(V3.SDG ? V3.SDG.nutTong(c.id) : []), h('span', { class: 'gian' }), oChot);
+        E.than.replaceChildren(tong, vSD, dauVT, vVT);
         V3.TAB['so-do'].mo(vSD, ctx);
-        V3.TAB['vat-tu'].mo(vVT, ctx);
+        V3.TAB['vat-tu'].mo(vVT, Object.assign({ oChot }, ctx));
         if (V3.R.den === 'vat-tu') {
           // Link cũ ?tab=vat-tu: chờ lưới số đo tải xong (lưới đẩy phần vật tư xuống) rồi mới cuộn tới, tối đa ~10 giây.
           delete V3.R.den;

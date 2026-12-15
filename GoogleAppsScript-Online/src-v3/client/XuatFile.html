@@ -227,7 +227,7 @@
       if (k.gop) X.o(X.r, 2, X.r + k.gop - 1, 2, k.ky, { vien: true, al: GIUA, font: { bold: true }, nen: k.phu ? 'FFFCE4C0' : null });
       if (!i) X.o(X.r, 3, X.r + t.dong.length - 1, 3, CTU.chuKieuLap(d), { vien: true, al: { horizontal: 'center', vertical: 'middle', wrapText: true } });
       X.so(4, d.rong, FMT.kt); X.so(5, d.cao, FMT.kt); X.so(6, d.m2Tam, FMT.m2); X.so(7, d.sl, FMT.so); X.so(8, d.m2, FMT.m2);
-      const gc = { xiet: CTU.xietNhaMay(d.kieuLap, d.ghiChu, null), ghiChu: d.ghiChu };
+      const gc = { xiet: CTU.xietNhaMay(d.kieuLap, d.ghiChu, null, d.hinhVe), ghiChu: d.ghiChu };
       X.o(X.r, 9, X.r, 10, oGhiChu(X, gc), { vien: true, al: { vertical: 'middle', wrapText: true } });
       X.o(X.r, 11, X.r, 11, d.hinhVe ? '✓' : '', { vien: true, al: GIUA, font: { bold: true } });
       X.cao(CTU.chuGhiChu(gc), 24); X.r++;
@@ -575,19 +575,21 @@
     finally { nut.disabled = false; nut.removeAttribute('aria-busy'); nut.replaceChildren(...cu); }
   }
   // Tên khách dù đang ẩn trên màn hình vẫn ghi lên tệp (V3.coTen).
-  const layIn = async lay => { const { a, meta } = lay(); return { a: await V3.coTen(a, meta), meta }; };
+  const layIn = async lay => { const { a, meta } = await lay(); return { a: await V3.coTen(a, meta), meta }; };
   // lay() trả { a, meta } lúc bấm (bản đang xem có thể vừa đổi): a = ảnh chụp, meta = bản chốt { id, phienBan } hoặc null (bản nháp).
+  // o.loai (16/12/2026, file tổng ở tab Số đo & vật tư): lay() là hàm async tính bản lúc bấm → không gọi lúc dựng nút, chỉ có PDF / Excel.
   function nut(lay, o) {
     o = o || {};
-    const nho = o.nho ? ' nho' : '', ctId = lay().a.thongTin.id;
+    const dau = o.loai ? null : lay(), loai = o.loai || dau.a.loai, ctId = dau && dau.a.thongTin.id;
+    const nho = o.nho ? ' nho' : '';
     const bPdf = h('button', { type: 'button', class: 'btn' + nho, title: 'Tải tệp PDF về máy' }, ico('download'), 'PDF');
     bPdf.onclick = () => lam(bPdf, async () => { const { a, meta } = await layIn(lay); taiVe(await taoPdf(a, meta), tenTep(a, meta) + '.pdf'); });
-    const coX = !!MAU[lay().a.loai];
+    const coX = !!MAU[loai];
     const bXl = coX ? h('button', { type: 'button', class: 'btn' + nho, title: 'Tải tệp Excel (.xlsx) về máy' }, ico('sheet'), 'Excel') : null;
     if (bXl) bXl.onclick = () => lam(bXl, async () => { const { a, meta } = await layIn(lay); taiVe(await taoExcel(a, meta), tenTep(a, meta) + '.xlsx'); });
-    const bTg = V3.coQuyen('nhan_vien') ? h('button', { type: 'button', class: 'btn' + nho, title: 'Gửi vào nhóm Telegram' }, ico('send'), 'Telegram') : null;
+    const bTg = !o.loai && V3.coQuyen('nhan_vien') ? h('button', { type: 'button', class: 'btn' + nho, title: 'Gửi vào nhóm Telegram' }, ico('send'), 'Telegram') : null;
     if (bTg) bTg.onclick = () => { const { a, meta } = lay(); guiTelegram(a, meta, ctId); };
-    const bDr = V3.coQuyen('nhan_vien') && V3.ANH ? h('button', { type: 'button', class: 'btn' + nho, title: 'Lưu tệp vào thư mục Hồ sơ của công trình trên Google Drive (tab Ảnh & tệp, nhóm Giấy tờ)' }, ico('folder'), 'Lưu Drive') : null;
+    const bDr = !o.loai && V3.coQuyen('nhan_vien') && V3.ANH ? h('button', { type: 'button', class: 'btn' + nho, title: 'Lưu tệp vào thư mục Hồ sơ của công trình trên Google Drive (tab Ảnh & tệp, nhóm Giấy tờ)' }, ico('folder'), 'Lưu Drive') : null;
     if (bDr) bDr.onclick = () => { const { a, meta } = lay(); luuDrive(a, meta, ctId); };
     return [bPdf, bXl, bDr, bTg].filter(Boolean);
   }

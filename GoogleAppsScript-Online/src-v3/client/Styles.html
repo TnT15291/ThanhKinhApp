@@ -369,6 +369,8 @@ dialog.tim { width: min(620px, calc(100vw - 24px)); margin-top: 10vh; }
 /* ---------- Số đo (GĐ4) ---------- */
 .sd-thanh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sd-thanh .gian, .tg-dau .gian { flex: 1; }
+/* Thanh trên cùng tab Số đo & vật tư (16/12/2026): In / PDF / Excel file tổng + Chốt đơn vật tư */
+.sd-tong > .muted { font-size: 13px; } .sd-chot { display: contents; }
 .sd { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .sd-chinh { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .sd-ben { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 16px; }
@@ -480,7 +482,7 @@ dialog:has(.dan) { width: min(680px, calc(100vw - 24px)); }
   .hn-dau .seg { width: 100%; } .hn-dau .seg button { flex: 1; min-height: 40px; }
   .chip { min-height: 40px; }
   /* Số đo: mỗi tấm thành một thẻ 2 hàng, ô to 44px */
-  .sd-thanh .btn { flex: 1 1 auto; min-height: 44px; } .sd-thanh .gian { display: none; } .sd-thanh .sync { width: 100%; }
+  .sd-thanh .btn { flex: 1 1 auto; min-height: 44px; } .sd-thanh .gian { display: none; } .sd-thanh .sync { width: 100%; } .sd-tong > .muted { width: 100%; }
   .tang { padding: 6px 8px 10px; }
   .tg-dau .seg.nho { width: 100%; } .tg-dau .seg.nho button { flex: 1 1 auto; min-height: 36px; padding: 0 6px; white-space: nowrap; }
   .luoi .tr.th { display: none; }

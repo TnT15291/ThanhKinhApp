@@ -10,6 +10,8 @@
  *   16/12/2026: vật tư in CHUNG một bản với số đo (a._kem, V3.VATTU.phanIn), ngay dưới bảng số đo, dùng chung chữ ký Thợ đo.
  * - Xác nhận cả vật tư (15/12/2026): máy chủ lưu vật tư không giá vào bản (anhChup.vt). Vật tư đổi sau đó (số cây, keo, bát, SL đặt…,
  *   không tính đơn giá) → "cần xác nhận lại" như số đo. Bản đã xác nhận in lại kèm đúng vật tư lúc xác nhận (V3.VATTU.banTuXacNhan).
+ * - File tổng (16/12/2026): nút In / PDF / Excel ở thanh trên cùng của tab Số đo & vật tư (V3.SDG.nutTong), cùng nội dung với nút Xem bản,
+ *   tính lúc bấm. Thay hai nút In phiếu cắt / In đơn vật tư cũ.
  */
 (function () {
   'use strict';
@@ -92,6 +94,29 @@
       .finally(() => { nut.disabled = false; coXuat(); });
   }
 
+  // File tổng = bản số đo gốc hiện tại in chung vật tư (như moNhap), tính đúng lúc bấm.
+  async function banTong(id) {
+    if (!C().sanSang(id)) { await C().tai(id); const sd = V3.SODO.st(id); if (!sd.local) await (sd.henTai || V3.SODO.tai(id)); }
+    if (!C().sanSang(id)) throw new Error('Chưa tải được số đo, thử lại sau ít giây.');
+    const anh = C().xem(id, L);
+    if (!anh.sd.dong.length && !anh.sd.phuKien.length) throw new Error('Chưa có số đo để in.');
+    const ds = V3.VATTU ? await V3.VATTU.banIn(id).catch(e => { V3.bao('Chưa tính được vật tư (' + e.message + '). File chỉ có số đo.', { loi: true }); return []; }) : [];
+    return ds.length ? Object.assign({}, anh, { _kem: ds }) : anh;
+  }
+  function nutTong(id) {
+    const nIn = h('button', { type: 'button', class: 'btn', title: 'In file tổng: bảng số đo, đơn vật tư, phiếu cắt sập (trong hộp in chọn "Lưu dưới dạng PDF" nếu cần)' }, ico('print'), 'In');
+    nIn.onclick = async () => {
+      if (nIn.disabled) return;
+      const cu = [...nIn.childNodes];
+      nIn.disabled = true; nIn.setAttribute('aria-busy', 'true');
+      nIn.replaceChildren(h('span', { class: 'quay', 'aria-hidden': 'true' }), 'Đang tạo…');
+      try { await V3.IN.inRa(await banTong(id), null); }
+      catch (e) { V3.bao('Chưa in được: ' + e.message, { loi: true }); }
+      finally { nIn.disabled = false; nIn.removeAttribute('aria-busy'); nIn.replaceChildren(...cu); }
+    };
+    return [nIn, ...V3.XUAT.nut(async () => ({ a: await banTong(id), meta: null }), { loai: L })];
+  }
+
   async function xacNhan(id) {
     if (!(await V3.SODO.guiHet(id))) { V3.bao('Số đo còn thay đổi chưa lưu được (mất mạng?). Chờ "Đã lưu" rồi xác nhận.', { loi: true }); return; }
     // Vật tư (15/12/2026): lưu hết lựa chọn đang chờ, tính đúng số hiện tại để ghi vào câu hỏi xác nhận.
@@ -123,7 +148,7 @@
   V3.IN.them(L, (trang, a, meta) => {
     const { so, td, tdKy } = V3.IN, sd = a.sd, nK = sd.dong.length, CTU = DomChungTu;
     // Ghi chú nhà máy (16/12/2026): "Mài xiết 4 cạnh" (phủ bì) / "Mài xiết 2 cạnh chiều cao" (khung hèm) như đơn đặt kính, rồi ghi chú riêng của tấm.
-    const tdGC = d => { const x = CTU.xietNhaMay(d.kieuLap, d.ghiChu, null);
+    const tdGC = d => { const x = CTU.xietNhaMay(d.kieuLap, d.ghiChu, null, d.hinhVe); // tấm cần hình vẽ: không ghi mài xiết
       return h('td', { class: 'gc' }, x ? h('div', { class: 'xiet' }, h('span', { text: x.chu })) : null, d.ghiChu ? h('div', { text: d.ghiChu }) : null); };
     const daXN = !!(a.xacNhan && (a.phienBan || (meta && meta.phienBan)));
     const v = (meta && meta.phienBan) || a.phienBan;
@@ -152,6 +177,6 @@
       ...V3.IN.chan(a, meta, [['Thợ đo', '(Ký, ghi rõ họ tên)', a.thoDo || '']]).map(x => (x.classList && x.classList.contains('a4-ma') && daXN ? (x.textContent = x.textContent.replace('bản chốt', 'bản xác nhận'), x) : x)));
   });
 
-  V3.SDG = { the: the1 };
+  V3.SDG = { the: the1, nutTong };
 })();
 </script>

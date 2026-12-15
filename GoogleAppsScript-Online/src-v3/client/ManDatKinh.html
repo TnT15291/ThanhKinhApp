@@ -44,7 +44,7 @@
       } else if (e.key === 'Escape') o.value = v;
     });
     // Khung hèm / Phủ khung: đơn tự ghi "Mài xiết …" trước ghi chú của tấm (DomChungTu.xietNhaMay). Gõ chữ "xiết" để ghi khác.
-    const x = DomChungTu.xietNhaMay(d.kieuLap, v, d.nmCao);
+    const x = DomChungTu.xietNhaMay(d.kieuLap, v, d.nmCao, d.theoHinh || d.hinhVe); // tấm theo hình vẽ: không ghi mài xiết (16/12/2026)
     if (!x) return o;
     return [h('small', { class: 'muted', style: 'display:block;font-size:11px', title: 'Gõ chữ "xiết" vào ghi chú để ghi cách mài xiết khác', text: 'Tự ghi: ' + DomChungTu.chuGhiChu({ xiet: x }) }), o];
   }
