@@ -122,7 +122,7 @@
   // ---------- Bản in A4 ----------
   V3.IN.them(L, (trang, a, meta) => {
     const { so, td, tdKy } = V3.IN, sd = a.sd, nK = sd.dong.length, CTU = DomChungTu;
-    // Ghi chú nhà máy (16/12/2026): "Mài xiết 4 cạnh" (phủ bì) / "Mài xiết 2 cạnh" (khung hèm) như đơn đặt kính, rồi ghi chú riêng của tấm.
+    // Ghi chú nhà máy (16/12/2026): "Mài xiết 4 cạnh" (phủ bì) / "Mài xiết 2 cạnh chiều cao" (khung hèm) như đơn đặt kính, rồi ghi chú riêng của tấm.
     const tdGC = d => { const x = CTU.xietNhaMay(d.kieuLap, d.ghiChu, null);
       return h('td', { class: 'gc' }, x ? h('div', { class: 'xiet' }, h('span', { text: x.chu })) : null, d.ghiChu ? h('div', { text: d.ghiChu }) : null); };
     const daXN = !!(a.xacNhan && (a.phienBan || (meta && meta.phienBan)));

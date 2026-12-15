@@ -772,9 +772,9 @@ phan('GĐ5 · Đặt kính: kích thước nhà máy, giá nhập, cảnh báo t
   const XN = DomChungTu.xietNhaMay, CG = DomChungTu.chuGhiChu;
   ok(pb.xiet && pb.xiet.chu === 'Mài xiết 4 cạnh' && pb.xiet.so === null && t1.xiet === null && CG(pb) === 'Mài xiết 4 cạnh' + (pb.ghiChu ? ', ' + pb.ghiChu : '') && CG(t1) === t1.ghiChu,
     'Phủ khung: "Mài xiết 4 cạnh"; Lọt khung không', [pb.xiet, t1.xiet]);
-  ok(J(XN('khung_hem', '', 1790)).so === 1790 && CG({ xiet: XN('khung_hem', '', 1790), ghiChu: 'mài bóng' }) === 'Mài xiết 2 cạnh 1.790, mài bóng'
-    && XN('phu_bi', 'Xiet 3 canh') === null && XN('lot_khung', '') === null && XN('tuy_chinh', '') === null && CG({ xiet: XN('khung_hem', '', null) }) === 'Mài xiết 2 cạnh',
-    'Khung hèm: "Mài xiết 2 cạnh" + chiều cao đặt; tấm tự ghi "xiết" thì theo tấm');
+  ok(J(XN('khung_hem', '', 1790)).so === 1790 && CG({ xiet: XN('khung_hem', '', 1790), ghiChu: 'mài bóng' }) === 'Mài xiết 2 cạnh chiều cao 1.790, mài bóng'
+    && XN('phu_bi', 'Xiet 3 canh') === null && XN('lot_khung', '') === null && XN('tuy_chinh', '') === null && CG({ xiet: XN('khung_hem', '', null) }) === 'Mài xiết 2 cạnh chiều cao',
+    'Khung hèm: "Mài xiết 2 cạnh chiều cao" + chiều cao đặt; tấm tự ghi "xiết" thì theo tấm');
   const hem = DomSoDo.tinh({ tang: [{ id: 'h', ten: 'T1', kieuLap: 'khung_hem', tam: [{ id: 'a', rong: 1135, cao: 1815, sl: 1 }] }], phuKien: [] }, { truMacDinh: { rong: 15, cao: 15 } }).dong[0];
   ok(hem.nmRong === 1135 && hem.nmCao === 1790, 'Khung hèm: rộng giữ nguyên, cao trừ 25 mm', [hem.nmRong, hem.nmCao]);
   const gk = J(DomChungTu.gopKyHieu([{ kyHieu: 'Tr1', kieuLap: 'phu_bi' }, { kyHieu: '', kieuLap: 'phu_bi' }, { kyHieu: 'T1', kieuLap: 'lot_khung' }]));
@@ -908,7 +908,7 @@ phan('15/12/2026 · Tấm cần hình vẽ: số đo giữ cho báo giá, đơn 
   const dk = J(CTU.datKinh(kq, { giaNhap: 400000 }));
   ok(dk.dong[1].theoHinh && dk.dong[1].rong === null && dk.dong[1].m2 === null && dk.dong[1].tienNhap === null && dk.dong[0].rong === 985 && !dk.dong[0].theoHinh, 'đơn đặt kính bỏ số của tấm theo hình vẽ', dk.dong[1]);
   ok(dk.tongTam === 4 && gan(dk.tongM2, 0.985 * 1.985) && dk.soTheoHinh === 2 && dk.tienNhap === Math.round(0.985 * 1.985 * 400000), 'vẫn đếm tấm, m² và tiền nhập chưa gồm tấm theo hình vẽ', dk);
-  ok(CTU.chuGhiChu(dk.dong[1]) === 'Theo hình vẽ' && CTU.chuGhiChu(dk.dong[2]) === 'Theo hình vẽ, Mài xiết 2 cạnh', 'ghi chú: "Theo hình vẽ" đứng đầu, khung hèm không ghi chiều cao', [CTU.chuGhiChu(dk.dong[1]), CTU.chuGhiChu(dk.dong[2])]);
+  ok(CTU.chuGhiChu(dk.dong[1]) === 'Theo hình vẽ' && CTU.chuGhiChu(dk.dong[2]) === 'Theo hình vẽ, Mài xiết 2 cạnh chiều cao', 'ghi chú: "Theo hình vẽ" đứng đầu, khung hèm không ghi chiều cao', [CTU.chuGhiChu(dk.dong[1]), CTU.chuGhiChu(dk.dong[2])]);
   const tg = J(CTU.tangHinhVe(dk.dong));
   ok(tg.length === 2 && tg[0].tangId === 'g1' && tg[0].tam.join() === '2' && tg[1].tangTen === 'Khung hèm', 'mỗi tầng có tấm đánh dấu là một ô hình vẽ', tg);
   const cb = coHinh => J(CTU.canhBaoDatKinh({ kq, soDo: sd, dk, chotBaoGia: null, coHinh }));
@@ -935,7 +935,7 @@ phan('15/12/2026 · Tấm cần hình vẽ: số đo giữ cho báo giá, đơn 
   const gk = J(CTU.anhChup({ loai: 'so_do', congTrinh: { id: 'TK-1' }, soDo: sdK, thoDo: 'Phú' })).sd.dong;
   ok(gk.map(d => CTU.chuKieuLap(d)).join('|') === 'Lọt khung|Phủ khung (phủ bì)|Phủ khung (phủ bì)|Khung hèm|Tùy chỉnh trừ 10/20', 'bản số đo gốc có kiểu lắp từng tầng', gk.map(d => CTU.chuKieuLap(d)));
   const xk = gk.map(d => CTU.xietNhaMay(d.kieuLap, d.ghiChu, null));
-  ok(xk[0] === null && xk[1].chu === 'Mài xiết 4 cạnh' && xk[2].chu === 'Mài xiết 4 cạnh' && gk[2].ghiChu === 'mài bóng' && xk[3].chu === 'Mài xiết 2 cạnh' && xk[3].so === null && xk[4] === null,
+  ok(xk[0] === null && xk[1].chu === 'Mài xiết 4 cạnh' && xk[2].chu === 'Mài xiết 4 cạnh' && gk[2].ghiChu === 'mài bóng' && xk[3].chu === 'Mài xiết 2 cạnh chiều cao' && xk[3].so === null && xk[4] === null,
     'ghi chú nhà máy: phủ bì mài 4 cạnh, khung hèm mài 2 cạnh (không ghi chiều cao), lọt khung không mài; ghi chú riêng giữ nguyên', xk);
   ok(CTU.chuKieuLap({ kieuLap: 'tuy_chinh' }) === 'Tùy chỉnh' && CTU.chuKieuLap({}) === '', 'bản xác nhận cũ thiếu mức trừ / kiểu lắp: không lỗi');
   const sdK2 = J(DomSoDo.apDung(sdK, [{ loai: 'suaTang', tangId: 'k1', doi: { kieuLap: 'phu_bi' }, goc: { kieuLap: 'lot_khung' } }]).soDo);
@@ -989,6 +989,25 @@ phan('15/12/2026 · Máy chủ: xác nhận bản số đo gốc, ghi người x
   ok(xl.ok && xl.data.anhChup.vt.rutGon && xl.data.anhChup.vt.don.length > 0 && xl.data.anhChup.sd.dong.length === 301, '300 kích thước khác nhau: vẫn xác nhận, vật tư rút gọn', xl.error);
   const dk = goi('nv@gmail.com', 'chotChungTu', { congTrinh: id, loai: 'dat_kinh' });
   ok(dk.ok && dk.data.anhChup.dk.dong[0].theoHinh && dk.data.anhChup.dk.dong[0].rong === null && dk.data.anhChup.dk.tongTam === 1, 'đơn đặt kính đã chốt: tấm theo hình vẽ không có số', dk.error || dk.data.anhChup.dk.dong[0]);
+});
+
+phan('16/12/2026 · Đơn đặt kính đã chốt trước khi đổi chữ: đọc ra "Mài xiết 2 cạnh chiều cao", bảng không bị ghi lại', () => {
+  const CTU = T.g('DomChungTu');
+  const cu = { loai: 'dat_kinh', dk: { dong: [{ tamId: 'a', xiet: { chu: 'Mài xiết 2 cạnh', so: 1790 }, ghiChu: '' }, { tamId: 'b', xiet: { chu: 'Mài xiết 4 cạnh', so: null } }, { tamId: 'c', xiet: null }], tongTam: 3 } };
+  const moi = J(CTU.nangCapAnh(cu));
+  ok(moi.dk.dong[0].xiet.chu === 'Mài xiết 2 cạnh chiều cao' && moi.dk.dong[0].xiet.so === 1790 && moi.dk.dong[1].xiet.chu === 'Mài xiết 4 cạnh' && moi.dk.dong[2].xiet === null,
+    'khung hèm cũ → chữ mới, giữ chiều cao đặt; phủ khung / không mài giữ nguyên', moi.dk.dong);
+  ok(cu.dk.dong[0].xiet.chu === 'Mài xiết 2 cạnh' && CTU.nangCapAnh({ loai: 'bao_gia', bg: {} }).bg && CTU.chuGhiChu(moi.dk.dong[0]) === 'Mài xiết 2 cạnh chiều cao 1.790',
+    'không sửa đối tượng gốc; loại khác giữ nguyên');
+  const D = moTruong(); gieo(D);
+  const goi = (email, lenh, p) => { D.env.email = email; return J(D.g('api')(lenh, p ? JSON.stringify(p) : '')); };
+  const id = goi('nv@gmail.com', 'taoCongTrinh', { thongTin: { tenKhach: 'Khách thử', diaChi: 'Hải Phòng' } }).data.id;
+  D.g('dbThem_')(D.ss, 'ChungTu', { id: id + ':dat_kinh:v1', congTrinh: id, loai: 'dat_kinh', phienBan: 1, dieuChinh: {}, anhChup: Object.assign({ thongTin: { id }, tieuDe: 'Đơn đặt kính' }, cu), tong: null, chotLuc: '2026-12-14T03:00:00.000Z', chotBoi: 'nv@gmail.com' });
+  const b1 = goi('nv@gmail.com', 'docBanChot', { id: id + ':dat_kinh:v1' }), d1 = goi('nv@gmail.com', 'docChungTu', { congTrinh: id });
+  ok(b1.ok && b1.data.anhChup.dk.dong[0].xiet.chu === 'Mài xiết 2 cạnh chiều cao' && d1.ok && d1.data.moiNhat.dat_kinh.anhChup.dk.dong[0].xiet.chu === 'Mài xiết 2 cạnh chiều cao',
+    'mở bản chốt / tải chứng từ: chữ mới', [b1.loi, d1.loi]);
+  const luu = D.g('dbTim_')(D.ss, 'ChungTu', id + ':dat_kinh:v1');
+  ok(luu.anhChup.dk.dong[0].xiet.chu === 'Mài xiết 2 cạnh', 'dòng trong bảng ChungTu giữ nguyên (đổi khi đọc)');
 });
 
 console.log('\n' + (soLoi ? '✗ ' + soLoi + ' lỗi, ' : '✓ 0 lỗi, ') + soDat + ' phép kiểm đạt.');

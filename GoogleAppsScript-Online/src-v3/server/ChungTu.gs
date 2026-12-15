@@ -55,7 +55,8 @@ function v3DocChungTu_(p, nd) {
   const rows = v3CTCuaCongTrinh_(ss, id).filter(r => !tho || DomChungTu.thoXem(r.loai)), nhap = {}, moi = v3BanMoiNhat_(rows), anh = {};
   const meta = r => (tho ? Object.assign(v3MetaBan_(r), { tong: null }) : v3MetaBan_(r));
   rows.forEach(r => { if (!Number(r.phienBan)) nhap[r.loai] = { dieuChinh: tho ? DomChungTu.nhapChoTho(r.dieuChinh) : r.dieuChinh || {}, version: r.version, capNhatLuc: r.capNhatLuc, capNhatBoi: r.capNhatBoi }; });
-  Object.keys(moi).forEach(l => { anh[l] = Object.assign(meta(moi[l]), { anhChup: tho ? DomChungTu.anhChoTho(moi[l].anhChup) : moi[l].anhChup }); });
+  // nangCapAnh: bản chốt cũ ghi chữ mài xiết mới (16/12/2026), đổi khi đọc, không ghi lại bảng.
+  Object.keys(moi).forEach(l => { const a = DomChungTu.nangCapAnh(moi[l].anhChup); anh[l] = Object.assign(meta(moi[l]), { anhChup: tho ? DomChungTu.anhChoTho(a) : a }); });
   // Giá trị quyết toán tính giá theo đúng phần điều chỉnh của báo giá đã chốt (thợ không có báo giá).
   if (anh.bao_gia && !tho) anh.bao_gia.dieuChinh = moi.bao_gia.dieuChinh || {};
   return {
@@ -171,7 +172,7 @@ function v3DocBanChot_(p, nd) {
   if (nd && nd.vaiTro === 'tho') {
     v3ChanThoNgoai_(ss, nd, r.congTrinh);
     if (!DomChungTu.thoXem(r.loai)) throw Error('Thợ không xem được ' + (DomChungTu.LOAI[r.loai] || 'chứng từ này').toLowerCase() + ' (có giá). Nhờ nhân viên nếu cần.');
-    return Object.assign(v3MetaBan_(r), { tong: null, anhChup: DomChungTu.anhChoTho(r.anhChup) });
+    return Object.assign(v3MetaBan_(r), { tong: null, anhChup: DomChungTu.anhChoTho(DomChungTu.nangCapAnh(r.anhChup)) });
   }
-  return Object.assign(v3MetaBan_(r), { anhChup: r.anhChup });
+  return Object.assign(v3MetaBan_(r), { anhChup: DomChungTu.nangCapAnh(r.anhChup) });
 }

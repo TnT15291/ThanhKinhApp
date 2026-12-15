@@ -90,7 +90,18 @@ const DomChungTu = (function () {
   // ---------- Đặt kính nhà máy ----------
   // Cách mài xiết ghi cho nhà máy gia công (góp ý khách 13/12/2026): Phủ khung mài xiết 4 cạnh; Khung hèm mài xiết 2 cạnh
   // chiều cao, kèm số chiều cao đặt. Tấm đã tự ghi chữ "xiết" trong ghi chú nhà máy thì theo ghi chú của tấm.
-  const XIET_MAC_DINH = { khung_hem: 'Mài xiết 2 cạnh', phu_bi: 'Mài xiết 4 cạnh' };
+  // 16/12/2026: khung hèm ghi rõ "Mài xiết 2 cạnh chiều cao" (ở bản số đo gốc và đơn đặt nhà máy).
+  const XIET_MAC_DINH = { khung_hem: 'Mài xiết 2 cạnh chiều cao', phu_bi: 'Mài xiết 4 cạnh' };
+  /**
+   * Bản chốt cũ ghi chữ mài xiết cũ (16/12/2026, user: "sửa luôn vào đơn đã chốt"): khi ĐỌC bản chốt, đổi "Mài xiết 2 cạnh" (khung hèm)
+   * → "Mài xiết 2 cạnh chiều cao". Không ghi lại bảng ChungTu; số, tấm, chiều cao đặt giữ nguyên. Trả bản sao (không sửa đối tượng trong bộ đệm).
+   */
+  const XIET_CU = { 'Mài xiết 2 cạnh': XIET_MAC_DINH.khung_hem };
+  function nangCapAnh(a) {
+    if (!a || !a.dk || !Array.isArray(a.dk.dong) || !a.dk.dong.some(d => d && d.xiet && XIET_CU[d.xiet.chu])) return a;
+    const dong = a.dk.dong.map(d => (d && d.xiet && XIET_CU[d.xiet.chu] ? Object.assign({}, d, { xiet: Object.assign({}, d.xiet, { chu: XIET_CU[d.xiet.chu] }) }) : d));
+    return Object.assign({}, a, { dk: Object.assign({}, a.dk, { dong }) });
+  }
   /** → { chu, so } hoặc null. so = chiều cao đặt (chỉ Khung hèm, khi đã tính được). */
   function xietNhaMay(kieuLap, ghiChuNM, caoDat) {
     const chu = XIET_MAC_DINH[kieuLap];
@@ -110,7 +121,7 @@ const DomChungTu = (function () {
   }
   const soCham = n => { const [nguyen, le] = String(n).split('.'); return nguyen.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (le ? ',' + le : ''); }; // 1790 → "1.790" như file cũ
   const CHU_THEO_HINH = 'Theo hình vẽ';
-  /** Ghi chú nhà máy của một dòng đặt kính thành một chuỗi: "Theo hình vẽ, Mài xiết 2 cạnh 1.790, mài bóng". */
+  /** Ghi chú nhà máy của một dòng đặt kính thành một chuỗi: "Theo hình vẽ, Mài xiết 2 cạnh chiều cao 1.790, mài bóng". */
   function chuGhiChu(d) {
     const x = d && d.xiet, dau = x ? x.chu + (x.so !== null && x.so !== undefined ? ' ' + soCham(x.so) : '') : '';
     return [d && d.theoHinh ? CHU_THEO_HINH : '', dau, String((d && d.ghiChu) || '').trim()].filter(Boolean).join(', ');
@@ -407,5 +418,5 @@ const DomChungTu = (function () {
     return s;
   }
 
-  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, XIET_MAC_DINH, CHU_THEO_HINH, xietNhaMay, chuGhiChu, chuKieuLap, tangHinhVe, soDoGoc, soCham, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, gopKyHieu, congNoIn, kiemTraNhomTr, soSanh };
+  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, XIET_MAC_DINH, CHU_THEO_HINH, xietNhaMay, nangCapAnh, chuGhiChu, chuKieuLap, tangHinhVe, soDoGoc, soCham, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, gopKyHieu, congNoIn, kiemTraNhomTr, soSanh };
 })();
