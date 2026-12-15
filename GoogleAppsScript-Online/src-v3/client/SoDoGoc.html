@@ -6,7 +6,8 @@
  *   kèm tên người xác nhận (lệnh xacNhanSoDo) và ghi nhật ký. Số đo đổi sau đó → báo "cần xác nhận lại".
  * - Cột Hình vẽ: tấm cần hình vẽ riêng khi đặt nhà máy (bật ở lưới số đo). Bản số đo gốc không kèm hình.
  * - Xem / in bản hiện tại kèm đơn vật tư (không giá, thợ không có) và phiếu cắt sập, tính từ số đo hiện tại (V3.VATTU.banIn).
- *   Bản đã xác nhận (Lịch sử xác nhận) in lại y nguyên, không kèm vật tư vì vật tư không lưu trong bản xác nhận.
+ * - Xác nhận cả vật tư (15/12/2026): máy chủ lưu vật tư không giá vào bản (anhChup.vt). Vật tư đổi sau đó (số cây, keo, bát, SL đặt…,
+ *   không tính đơn giá) → "cần xác nhận lại" như số đo. Bản đã xác nhận in lại kèm đúng vật tư lúc xác nhận (V3.VATTU.banTuXacNhan).
  */
 (function () {
   'use strict';
@@ -21,7 +22,20 @@
   const coXacNhan = id => V3.SODO.coSua(id);
   const banCua = id => (C().st(id).du ? C().st(id).du.ban.filter(b => b.loai === L) : []);
 
+  // Vật tư tính xong / đổi → so lại với bản đã xác nhận. ManVatTu nạp sau file này nên đăng ký lúc dựng thẻ lần đầu.
+  let ngheVT = false;
+  // Vật tư hiện tại so với bản đã xác nhận: { r, khac } — khac null = chưa biết (chưa tải / đang tính), [] = khớp.
+  function vatTu(id, chot) {
+    const VV = V3.VATTU;
+    if (!VV || !VV.sanSang(id)) return { r: null, khac: null };
+    const r = VV.tinh(id);
+    if (!r || r.loi || r.cu || !chot) return { r, khac: null };
+    if (chot.vt) return { r, khac: DomVatTu.soSanh(chot.vt, r, { khongGia: true }) };
+    return { r, khac: r.q.kinh.length ? ['bản v' + chot.phienBan + ' chưa có vật tư'] : [] };
+  }
+
   function the1(id) {
+    if (!ngheVT && V3.VATTU) { ngheVT = true; V3.VATTU.nghe(veLai); }
     cur = id;
     the = h('section', { class: 'card sdg' });
     if (!C().st(id).du && !C().st(id).henTai) C().tai(id);
@@ -35,12 +49,15 @@
     const anh = C().xem(id, L), chot = C().chotMoi(id, L), khac = chot ? DomChungTu.soSanh(chot, anh) : null;
     const coSo = anh.sd.dong.length || anh.sd.phuKien.length, ds = banCua(id);
     const tho = anh.thoDo, buoc = DomTienDo.buocDo(V3.dsBuoc(), C().congTrinh(id), []);
+    const vt = vatTu(id, chot), khacVT = vt.khac && vt.khac.length ? vt.khac : null;
+    const coVT = !!(vt.r && !vt.r.loi && vt.r.q.kinh.length);
     let tt;
     if (!coSo) tt = h('p', { class: 'muted', text: 'Nhập số đo để tạo bản nháp.' });
-    else if (!chot) tt = h('p', { class: 'bao' }, h('b', { text: 'Bản nháp · chờ xác nhận. ' }), 'Thợ đo kiểm tra lại rồi bấm Xác nhận.');
+    else if (!chot) tt = h('p', { class: 'bao' }, h('b', { text: 'Bản nháp · chờ xác nhận. ' }), 'Thợ đo kiểm tra lại số đo' + (coVT ? ' và vật tư (phần dưới lưới số đo)' : '') + ' rồi bấm Xác nhận.');
     else if (khac && khac.coKhac) tt = h('p', { class: 'bao khac' }, h('b', { text: 'Số đo đã đổi sau lần xác nhận v' + chot.phienBan + ' ' }), '(' + DomChungTu.tomTatKhac(khac) + '). Cần xác nhận lại.');
-    else tt = h('p', { class: 'khop' }, ico('check'), 'Đã xác nhận v' + chot.phienBan + ' · ' + ((chot.xacNhan && chot.xacNhan.ten) || '') + (ds[0] ? ' · ' + C().ngayGio(ds[0].chotLuc) : ''));
-    const canXN = coSo && (!chot || (khac && khac.coKhac));
+    else if (khacVT) tt = h('p', { class: 'bao khac' }, h('b', { text: 'Vật tư đã đổi sau lần xác nhận v' + chot.phienBan + ' ' }), '(' + khacVT.slice(0, 3).join('; ') + (khacVT.length > 3 ? '…' : '') + '). Cần xác nhận lại.');
+    else tt = h('p', { class: 'khop' }, ico('check'), 'Đã xác nhận v' + chot.phienBan + (chot.vt ? ' (số đo và vật tư)' : '') + ' · ' + ((chot.xacNhan && chot.xacNhan.ten) || '') + (ds[0] ? ' · ' + C().ngayGio(ds[0].chotLuc) : ''));
+    const canXN = coSo && (!chot || (khac && khac.coKhac) || !!khacVT);
     const n = ds.reduce((m, b) => Math.max(m, b.phienBan), 0) + 1;
     thay(
       h('h2', { text: 'Bản số đo gốc' }),
@@ -48,7 +65,7 @@
       tt,
       coSo ? h('div', { class: 'foot', style: 'justify-content:flex-start;flex-wrap:wrap;gap:6px;margin-top:8px' },
         h('button', { type: 'button', class: 'btn nho', onclick: () => moNhap(id) }, ico('eye'), 'Xem bản ' + (canXN ? 'nháp' : 'số đo')),
-        canXN && coXacNhan(id) ? h('button', { type: 'button', class: 'btn nho pri', onclick: () => xacNhan(id) }, ico('check'), 'Xác nhận số đo v' + n) : null) : null,
+        canXN && coXacNhan(id) ? h('button', { type: 'button', class: 'btn nho pri', onclick: () => xacNhan(id) }, ico('check'), 'Xác nhận số đo' + (coVT ? ' & vật tư' : '') + ' v' + n) : null) : null,
       ds.length ? h('details', { class: 'sdg-ls' }, h('summary', { text: 'Lịch sử xác nhận (' + ds.length + ')' }),
         h('ul', null, ds.map(b => h('li', null, h('button', { type: 'button', class: 'lk', onclick: () => C().moBan(b) },
           h('b', { text: 'v' + b.phienBan }), ' · ' + (b.chotTen || String(b.chotBoi || '').split('@')[0]) + ' · ' + C().ngayGio(b.chotLuc)))))) : null);
@@ -73,19 +90,27 @@
 
   async function xacNhan(id) {
     if (!(await V3.SODO.guiHet(id))) { V3.bao('Số đo còn thay đổi chưa lưu được (mất mạng?). Chờ "Đã lưu" rồi xác nhận.', { loi: true }); return; }
+    // Vật tư (15/12/2026): lưu hết lựa chọn đang chờ, tính đúng số hiện tại để ghi vào câu hỏi xác nhận.
+    const VV = V3.VATTU;
+    if (VV && !(await VV.guiHet(id))) { V3.bao('Vật tư còn thay đổi chưa lưu được (mất mạng?). Chờ "Đã lưu" rồi xác nhận.', { loi: true }); return; }
+    const rVT = VV ? await VV.tinhDu(id).catch(() => null) : null;
+    if (VV && !rVT) { V3.bao('Chưa tải được vật tư để xác nhận. Thử lại sau ít giây.', { loi: true }); return; }
+    const coVT = !!(rVT && !rVT.loi && rVT.q.kinh.length), t = coVT ? rVT.tom : {};
     const s = C().st(id), anh = C().xem(id, L), n = banCua(id).reduce((m, b) => Math.max(m, b.phienBan), 0) + 1;
     const ten = (V3.toi && V3.toi.tenTho) || V3.B.email;
+    const cauVT = coVT ? ' Vật tư: ' + [[t.cay, 'cây sập'], [t.keo, 'chai keo'], [t.batTo, 'bát to'], [t.batNho, 'bát nhỏ'], [t.kep, 'kẹp'], [t.vInox, 'cây V inox']]
+      .filter(x => x[0]).map(x => x[0] + ' ' + x[1]).join(', ') + (rVT.chinhThuc ? '.' : ' (dự thảo: còn ' + rVT.kq.chan.length + ' mục chặn).') : '';
     const cau = 'Bạn (' + ten + ') xác nhận ' + anh.sd.tongTam + ' tấm, ' + V3.IN.so(anh.sd.tongM2, 3) + ' m²' + (anh.sd.soHinhVe ? ', ' + anh.sd.soHinhVe + ' tấm cần hình vẽ' : '') +
-      ' là đúng như đã đo. Tên bạn được ghi vào bản số đo gốc v' + n + ' để chịu trách nhiệm số liệu.' + (anh.thoDo && DomChung.fold(anh.thoDo).indexOf(DomChung.fold(ten)) < 0 ? ' Thợ đo của công trình là ' + anh.thoDo + '.' : '');
-    if (!(await V3.xacNhan('Xác nhận số đo v' + n + '?', cau, 'Xác nhận'))) return;
+      (coVT ? ' và vật tư' : '') + ' là đúng như đã đo.' + cauVT + ' Tên bạn được ghi vào bản số đo gốc v' + n + ' để chịu trách nhiệm số liệu.' + (anh.thoDo && DomChung.fold(anh.thoDo).indexOf(DomChung.fold(ten)) < 0 ? ' Thợ đo của công trình là ' + anh.thoDo + '.' : '');
+    if (!(await V3.xacNhan('Xác nhận số đo' + (coVT ? ' và vật tư' : '') + ' v' + n + '?', cau, 'Xác nhận'))) return;
     try {
-      const r = await V3.goi('xacNhanSoDo', { congTrinh: id, soDoVersion: V3.SODO.st(id).version, nhapVersion: (s.nhap[L] || {}).version || 0 });
+      const r = await V3.goi('xacNhanSoDo', { congTrinh: id, soDoVersion: V3.SODO.st(id).version, nhapVersion: (s.nhap[L] || {}).version || 0, vatTuVersion: VV ? VV.st(id).version : undefined });
       s.du.ban = [r.ban].concat(s.du.ban);
       s.du.moiNhat[L] = Object.assign({}, r.ban, { anhChup: r.anhChup });
       V3.bao('Đã xác nhận số đo v' + r.ban.phienBan + ' · ' + (r.ban.chotTen || ten) + '.');
       C().baoDoi(id);
     } catch (e) {
-      if (e.ma === 'DA_DOI') { V3.bao(e.message + ' Đã tải lại số mới.', { loi: true, giay: 10 }); V3.SODO.tai(id); C().tai(id); }
+      if (e.ma === 'DA_DOI') { V3.bao(e.message + ' Đã tải lại số mới.', { loi: true, giay: 10 }); V3.SODO.tai(id); C().tai(id); if (VV) VV.tai(id); }
       else V3.bao('Chưa xác nhận được: ' + e.message, { loi: true });
     }
   }

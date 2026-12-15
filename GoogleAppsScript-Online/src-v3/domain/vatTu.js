@@ -733,8 +733,21 @@ const DomVatTu = (function () {
       catPhoi: kq.sonNgoai ? catPhoi(kq.phoi) : undefined
     }, them || {});
   }
-  /** Khác biệt giữa bản đã chốt (tomTat) và kết quả đang tính. Trả [câu]; rỗng = không khác. */
-  function soSanh(cu, r) {
+  /**
+   * Vật tư lưu trong bản số đo gốc khi xác nhận (15/12/2026: thợ xác nhận cả số đo lẫn vật tư). Như tomTat nhưng KHÔNG có giá
+   * (thợ đọc được bản số đo gốc) và gọn hơn để ảnh chụp không quá dài: bỏ mục xác nhận, chỉ giữ dòng đơn có SL đặt.
+   * So với số đang tính: soSanh(vt, r, { khongGia: true }).
+   */
+  function banXacNhan(r, them) {
+    const t = tomTat(r, them);
+    delete t.muc; delete t.tongTien; delete t.phienBan;
+    t.don = t.don.filter(d => d.dat > 0 || (d.tay && d.ten))
+      .map(d => ({ key: d.key, ten: d.ten, quyCach: d.quyCach, mau: d.mau, dvt: d.dvt, can: d.can, ton: d.ton, dat: d.dat, ncc: d.ncc, tay: d.tay }));
+    t.soChan = t.chanDs.length; t.chanDs = t.chanDs.slice(0, 20);
+    return t;
+  }
+  /** Khác biệt giữa bản đã chốt (tomTat) và kết quả đang tính. Trả [câu]; rỗng = không khác. o.khongGia: bỏ qua đơn giá (bản xác nhận không có giá). */
+  function soSanh(cu, r, o) {
     if (!cu) return [];
     const out = [], moi = r.tom, a = cu.tong || {};
     const so = (ten, x, y, dv) => { if (!giong(x, y)) out.push(ten + ': ' + (x === null || x === undefined ? '—' : x) + ' → ' + (y === null || y === undefined ? '—' : y) + (dv ? ' ' + dv : '')); };
@@ -745,8 +758,10 @@ const DomVatTu = (function () {
     r.don.dong.forEach(d => {
       const x = mCu.get(d.key);
       if (!x) { if (d.dat) out.push('Thêm dòng ' + d.ten + ' (' + d.dat + ' ' + (d.dvt || '') + ')'); return; }
-      if (['SAP', 'KEO', 'BAT_TO', 'BAT_NHO', 'KEP', 'V_INOX'].indexOf(d.key) < 0 && !giong(x.dat, d.dat)) out.push(d.ten + ': SL đặt ' + (x.dat === null ? '—' : x.dat) + ' → ' + (d.dat === null ? '—' : d.dat));
-      else if (!giong(x.gia, d.gia)) out.push(d.ten + ': đơn giá ' + (x.gia === null ? '—' : x.gia) + ' → ' + (d.gia === null ? '—' : d.gia));
+      // Dòng chính (sập, keo, bát…): số tự tính đổi thì đã báo ở trên; chỉ báo SL đặt khi số tự tính giữ nguyên (sửa tay, đổi tồn).
+      const chinh = ['SAP', 'KEO', 'BAT_TO', 'BAT_NHO', 'KEP', 'V_INOX'].indexOf(d.key) >= 0;
+      if ((!chinh || giong(x.can, d.can)) && !giong(x.dat, d.dat)) out.push(d.ten + ': SL đặt ' + (x.dat === null ? '—' : x.dat) + ' → ' + (d.dat === null ? '—' : d.dat));
+      else if (!(o && o.khongGia) && !giong(x.gia, d.gia)) out.push(d.ten + ': đơn giá ' + (x.gia === null ? '—' : x.gia) + ' → ' + (d.gia === null ? '—' : d.gia));
       mCu.delete(d.key);
     });
     mCu.forEach(x => out.push('Bỏ dòng ' + x.ten));
@@ -755,5 +770,5 @@ const DomVatTu = (function () {
   }
 
   return { VT, KHOA_MUC, KHOA_DONG, LA_SO_MUC, DAU, O_DONG, O_THEM, MA_DON, str, txt, num, nguyen, soVN, docDuLieu, deXuatLoai, mauTu, kieuSapTu, tinh, dongDon,
-    rongMatSau, doanVai, chiaPhoi, catPhoi, timMacDinh, toiUuCat, rongVT, chuanVT, giaTriO, giaTriXN, apDung, nguoc, don, tatCa, nhanDoan, tangCay, loaiDoan, tomTat, soSanh };
+    rongMatSau, doanVai, chiaPhoi, catPhoi, timMacDinh, toiUuCat, rongVT, chuanVT, giaTriO, giaTriXN, apDung, nguoc, don, tatCa, nhanDoan, tangCay, loaiDoan, tomTat, banXacNhan, soSanh };
 })();

@@ -89,7 +89,7 @@ Khi `tuDong = TRUE`, dòng này do đơn Đặt kính hoặc Vật tư sinh ra v
 | `anhChup` (JSON) | Toàn bộ số liệu lúc chốt, để in lại y nguyên (YC-056) và so khác biệt |
 | `tong`, `pdfId`, `chotLuc`, `chotBoi`, `daGui` | |
 
-Loại `so_do` (thêm 15/12/2026) = **bản số đo gốc**. Nháp không lưu dòng (dựng từ SoDo). "Xác nhận" = chốt `TK-…:so_do:vN`: `anhChup.sd` (các dòng tấm, phụ kiện, tổng), `anhChup.thoDo` (tên thợ phụ trách bước đi đo), `anhChup.xacNhan` = `{ten, email, vaiTro}` người bấm xác nhận. `tong` để trống.
+Loại `so_do` (thêm 15/12/2026) = **bản số đo gốc**. Nháp không lưu dòng (dựng từ SoDo). "Xác nhận" = chốt `TK-…:so_do:vN`: `anhChup.sd` (các dòng tấm, phụ kiện, tổng), `anhChup.thoDo` (tên thợ phụ trách bước đi đo), `anhChup.xacNhan` = `{ten, email, vaiTro}` người bấm xác nhận, `anhChup.vt` (thêm 15/12/2026, xác nhận cả vật tư) = vật tư lúc xác nhận theo `DomVatTu.banXacNhan`: như `VatTu.ketQua` nhưng **không có giá** (thợ đọc được), chỉ dòng đơn có SL đặt; công trình rất lớn thì `rutGon` (bỏ bảng loại số đo). Bản xác nhận trước 15/12/2026 không có `vt`. `tong` để trống.
 
 ## VatTu – kết quả bộ tính vật tư
 

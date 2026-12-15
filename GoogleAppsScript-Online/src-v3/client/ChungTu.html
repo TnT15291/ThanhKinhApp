@@ -160,12 +160,14 @@
     const nutIn = h('button', { type: 'button', class: 'btn pri', disabled: true }, ico('print'), 'In / Lưu PDF');
     const xuat = h('span', { class: 'xuat' });
     V3.hop({ tieuDe: LOAI[meta.loai] + ' v' + meta.phienBan + (meta.loai === 'so_do' ? ' (đã xác nhận)' : ' (đã chốt)'), than: h('div', { class: 'hop-a4' },
-      h('p', { class: 'muted', style: 'margin:0 0 10px;font-size:13px', text: (meta.loai === 'so_do' ? 'Xác nhận ' : 'Chốt ') + ngayGio(meta.chotLuc) + ' bởi ' + (meta.chotTen ? meta.chotTen + ' (' + (meta.chotBoi || '?') + ')' : meta.chotBoi || '?') + '. Bản này in lại y như lúc ' + (meta.loai === 'so_do' ? 'xác nhận' : 'chốt') + ', không theo số đo hiện tại.' }), nhacAn(), vung),
+      h('p', { class: 'muted', style: 'margin:0 0 10px;font-size:13px', text: (meta.loai === 'so_do' ? 'Xác nhận ' : 'Chốt ') + ngayGio(meta.chotLuc) + ' bởi ' + (meta.chotTen ? meta.chotTen + ' (' + (meta.chotBoi || '?') + ')' : meta.chotBoi || '?') + (meta.loai === 'so_do' ? '. Bản này (số đo và vật tư) in lại y như lúc xác nhận, không theo số hiện tại.' : '. Bản này in lại y như lúc chốt, không theo số đo hiện tại.') }), nhacAn(), vung),
       chan: h('div', { class: 'foot' }, xuat, nutIn) });
     try {
       if (!b) { b = await V3.goi('docBanChot', { id: meta.id }); DEM[meta.id] = b; }
-      vung.replaceChildren(ve(b.anhChup, b));
-      nutIn.disabled = false; nutIn.onclick = () => inRa(b.anhChup, b);
+      // Bản số đo gốc đã xác nhận: kèm vật tư lưu lúc xác nhận (đơn không giá, phiếu cắt), mỗi bản một trang.
+      const kem = meta.loai === 'so_do' && V3.VATTU ? V3.VATTU.banTuXacNhan(b.anhChup, b.phienBan) : [];
+      vung.replaceChildren(ve(b.anhChup, b), ...kem.map(x => ve(x, null)));
+      nutIn.disabled = false; nutIn.onclick = () => inRa(b.anhChup, b, kem);
       if (XUAT_LOAI[meta.loai]) xuat.replaceChildren(...V3.XUAT.nut(() => ({ a: b.anhChup, meta: b })));
     } catch (e) { vung.replaceChildren(h('div', { class: 'loi', text: 'Không mở được bản chốt: ' + e.message })); }
   }

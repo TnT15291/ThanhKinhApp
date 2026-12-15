@@ -1,6 +1,7 @@
 <script>
 /**
  * Phần Vật tư & cắt sập (GĐ7), nằm dưới lưới số đo trong tab Số đo từ 15/12/2026: bộ tính MS-1.1 (domain/vatTu.js) chạy ngay trên trình duyệt từ số đo đang có.
+ * Bố cục: thanh lưu / in / chốt → dòng lần chốt → dải mục chặn → dải số liệu → ba phần con chọn bằng nút (mỗi lúc hiện một phần).
  *  - Cần xác nhận: thay cột E của sheet Kiểm Tra Vật Tư. Chọn là lưu (gom ~0,7 giây, gộp theo ô, báo khi người khác chọn trước).
  *  - Đơn đặt vật tư: tồn, SL đặt (sửa tay được, xóa ô = về số tự tính), đơn giá, nhà cung cấp, dòng tự thêm (xóa có Hoàn tác).
  *  - Sơ đồ cắt sập: nhóm cây cùng sơ đồ, cắt hết từng loại số đo, chi tiết từng cây → tấm. In phiếu cắt giao thợ.
@@ -19,7 +20,8 @@
   // Số đo đổi ngay phía trên: chờ người nhập ngừng tay một chút rồi mới tính và vẽ lại vật tư, để gõ số không bị giật.
   V3.SODO.nghe((id, chiTT) => { if (id === cur && !chiTT) { clearTimeout(henSD); henSD = setTimeout(veSau, 800); } });
 
-  function st(id) { return ST[id] || (ST[id] = { du: null, tt: 'tai', loi: '', ban: VT.rongVT(), version: 0, cho: [], dangGui: [], ttLuu: '', luc: null, hen: null, henTai: null, memo: {} }); }
+  // phan = phần con đang xem (xn | don | cat); daCham = mục xác nhận vừa chọn trong lần mở này; hienHet = hiện cả mục đã OK.
+  function st(id) { return ST[id] || (ST[id] = { du: null, tt: 'tai', loi: '', ban: VT.rongVT(), version: 0, cho: [], dangGui: [], ttLuu: '', luc: null, hen: null, henTai: null, memo: {}, phan: null, daCham: new Set(), hienHet: false }); }
   function tai(id) {
     const s = st(id), sd = V3.SODO.st(id);
     if (!sd.local && !sd.henTai) V3.SODO.tai(id);
@@ -144,7 +146,7 @@
         if (!r) return; // bị việc mới hơn thay
         if (s.dangTinh === khoa) s.dangTinh = null;
         s.memo = { khoa, r };
-        if (id === cur) veSau();
+        baoDoi(id); // thẻ Bản số đo gốc cũng nghe để so vật tư với bản đã xác nhận
       });
     }
     return s.memo.r ? Object.assign({}, s.memo.r, { cu: true }) : null;
@@ -212,7 +214,7 @@
   // ---------- Vẽ ----------
   const TT_TAG = t => t === 'OK' ? h('span', { class: 'tag xanh', text: 'OK' }) : /^SAI/.test(t) ? h('span', { class: 'tag do', text: t.replace(/^SAI: /, 'Sai: ') }) : h('span', { class: 'tag vang', text: 'Chờ xác nhận' });
   function oMuc(id, it) {
-    const ma = 'xn:' + it.key, tao = (gt, goc) => ({ loai: 'xn', khoa: it.key, giaTri: gt, goc });
+    const ma = 'xn:' + it.key, tao = (gt, goc) => { st(id).daCham.add(it.key); return { loai: 'xn', khoa: it.key, giaTri: gt, goc }; };
     if (it.so) return o(id, ma, it.chon === '' ? '' : it.chon, tao, { kieu: 'so', class: 'so', nhan: it.ten, placeholder: it.deXuat !== '' ? 'Đề xuất: ' + it.deXuat : 'Nhập số' });
     if (it.dsTuDo) return o(id, ma, it.chon, tao, { nhan: it.ten, list: 'dl-vt-mau', placeholder: it.deXuat ? 'Đề xuất: ' + it.deXuat : 'Chọn hoặc gõ' });
     const sel = h('select', { 'data-duong': maO(ma), 'aria-label': it.ten, disabled: !sua() },
@@ -222,18 +224,30 @@
     sel.addEventListener('change', () => lam(id, [tao(sel.value, it.chon)]));
     return sel;
   }
+  /*
+   * Mục xác nhận theo nhóm. Còn mục chờ thì mặc định chỉ hiện mục chờ (cùng mục vừa chọn trong lần mở này, để dòng
+   * không biến mất ngay dưới tay), có nút hiện cả mục đã xác nhận. Hết mục chờ thì hiện mọi nhóm, gập lại.
+   */
   function phanMuc(id, items) {
-    const nhom = [];
+    const s = st(id), nhom = [];
     items.forEach(it => { if (it.tieuDe) nhom.push({ tieuDe: it.tieuDe, ds: [] }); else if (nhom.length) nhom[nhom.length - 1].ds.push(it); });
-    return nhom.map(g => {
+    const tongCho = items.filter(x => !x.tieuDe && x.tt !== 'OK').length, daOK = items.filter(x => !x.tieuDe && x.tt === 'OK').length;
+    const loc = tongCho > 0 && !s.hienHet;
+    const dongMuc = it => h('div', { class: 'dong' + (it.tt !== 'OK' ? ' cho' : '') },
+      h('div', { class: 'ten' }, h('b', { text: it.ten }), it.chiTiet ? h('small', { text: it.chiTiet }) : null),
+      h('div', { class: 'chon' }, oMuc(id, { key: it.key, ten: it.ten, deXuat: VT.str(it.deXuat), chon: it.chon, ds: it.ds, dsTuDo: it.dsTuDo, so: VT.LA_SO_MUC.test(it.key) })),
+      h('div', { class: 'tt' }, TT_TAG(it.tt), it.chon !== '' && String(it.chon) !== String(it.deXuat) && it.deXuat !== '' ? h('small', { class: 'muted', text: 'đề xuất ' + it.deXuat }) : null));
+    const khoi = nhom.map(g => {
       const cho = g.ds.filter(x => x.tt !== 'OK').length;
-      return h('details', { class: 'chitiet vt-nhom', open: cho || g.ds.length <= 4 ? true : null },
-        h('summary', null, h('h3', { text: g.tieuDe }), h('span', { class: 'muted', text: g.ds.length + ' mục' }), cho ? h('span', { class: 'tag vang', text: cho + ' chờ' }) : h('span', { class: 'tag xanh', text: 'đủ' })),
-        h('div', { class: 'vt-muc' }, g.ds.map(it => h('div', { class: 'dong' + (it.tt !== 'OK' ? ' cho' : '') },
-          h('div', { class: 'ten' }, h('b', { text: it.ten }), it.chiTiet ? h('small', { text: it.chiTiet }) : null),
-          h('div', { class: 'chon' }, oMuc(id, { key: it.key, ten: it.ten, deXuat: VT.str(it.deXuat), chon: it.chon, ds: it.ds, dsTuDo: it.dsTuDo, so: VT.LA_SO_MUC.test(it.key) })),
-          h('div', { class: 'tt' }, TT_TAG(it.tt), it.chon !== '' && String(it.chon) !== String(it.deXuat) && it.deXuat !== '' ? h('small', { class: 'muted', text: 'đề xuất ' + it.deXuat }) : null)))));
-    });
+      const ds = loc ? g.ds.filter(x => x.tt !== 'OK' || s.daCham.has(x.key)) : g.ds;
+      if (!ds.length) return null;
+      const dau = [h('h3', { text: g.tieuDe }), h('span', { class: 'muted', text: g.ds.length + ' mục' }), cho ? h('span', { class: 'tag vang', text: cho + ' chờ' }) : h('span', { class: 'tag xanh', text: 'đủ' })];
+      if (loc) return h('div', { class: 'vt-nhom' }, h('div', { class: 'vt-nhom-dau' }, ...dau), h('div', { class: 'vt-muc' }, ds.map(dongMuc)));
+      return h('details', { class: 'chitiet vt-nhom', open: cho ? true : null }, h('summary', null, ...dau), h('div', { class: 'vt-muc' }, ds.map(dongMuc)));
+    }).filter(Boolean);
+    if (tongCho && daOK) khoi.push(h('button', { type: 'button', class: 'btn nho vt-hienhet', onclick: () => { s.hienHet = !s.hienHet; veSau(); } },
+      s.hienHet ? 'Chỉ hiện mục còn chờ' : 'Hiện cả ' + daOK + ' mục đã xác nhận'));
+    return khoi;
   }
 
   function bangDon(id, r) {
@@ -266,8 +280,10 @@
         h('td', { class: 'xoa' }, d.tay && s ? h('button', { type: 'button', class: 'x', 'aria-label': 'Xóa dòng ' + (d.ten || i + 1), onclick: () => lam(id, [{ loai: 'xoaThem', id: d.id }], { hoanTac: 'Đã xóa dòng ' + (d.ten || i + 1) + '.' }) }, ico('trash')) : null));
     });
     const nccDs = String(dv.dau.ncc || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean).concat(V3.danhMuc('nha_cung_cap').map(x => x.ten));
+    const boQua = r.q.boQua.length || r.q.dichVu.length ? h('p', { class: 'muted', style: 'margin:6px 0 0;font-size:12px', text: 'Không tính vật tư: ' + r.q.boQua.concat(r.q.dichVu).map(x => x.text).join(', ') + ' (giá bán / dịch vụ).' }) : null;
     return h('section', { class: 'card' },
-      h('div', { class: 'hang', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0', text: 'Đơn đặt vật tư' }),
+      s ? dauDon(id) : null,
+      h('div', { class: 'hang', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0', text: 'Các dòng vật tư' }),
         h('span', { class: 'muted', style: 'font-size:12px', text: 'Ô SL đặt trống = theo số tự tính. Tính lại vẫn giữ số đã sửa.' })),
       h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon vt' },
         h('thead', null, h('tr', null, cot.map((t, i) => h('th', { class: so.indexOf(i) >= 0 || (coGia && i === 9) ? 'so' : null, text: t })))),
@@ -275,7 +291,8 @@
         coGia ? h('tfoot', null, h('tr', null, h('td', { colspan: 9, text: 'Tổng cộng' + (r.don.thieuGia ? ' (' + r.don.thieuGia + ' dòng chưa có giá)' : '') }), h('td', { class: 'so mono', text: r.don.tong === null ? '—' : V3.IN.tien(r.don.tong) }), h('td', { colspan: 2 }))) : null)),
       s ? h('button', { type: 'button', class: 'btn nho', style: 'margin-top:10px', onclick: () => { const nid = DomChung.idNgan(new Set(dv.them.map(x => x.id))); lam(id, [{ loai: 'themDong', dong: { id: nid, ten: '' } }]); requestAnimationFrame(() => { const x = root.querySelector('[data-duong="' + maO('them:' + nid + ':ten') + '"]'); if (x) x.focus(); }); } }, ico('plus'), 'Thêm dòng') : null,
       h('datalist', { id: 'dl-vt-ncc' }, [...new Set(nccDs)].map(t => h('option', { value: t }))),
-      coGia ? h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:12px', text: 'Giá trên báo giá khách là giá BÁN, không dùng làm đơn giá nhập. Chữ xám = giá / nhà cung cấp mặc định (Cài đặt → Danh mục → Vật tư); gõ vào ô để dùng riêng cho đơn này. Bản in đơn gửi nhà cung cấp không có giá.' }) : null);
+      coGia ? h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:12px', text: 'Giá trên báo giá khách là giá BÁN, không dùng làm đơn giá nhập. Chữ xám = giá / nhà cung cấp mặc định (Cài đặt → Danh mục → Vật tư); gõ vào ô để dùng riêng cho đơn này. Bản in đơn gửi nhà cung cấp không có giá.' }) : null,
+      boQua);
   }
 
   function bangCat(r) {
@@ -308,54 +325,58 @@
   function bangPhoi(kq) {
     const P = VT.VT.phoi, cp = VT.catPhoi(kq.phoi), nhan = c => (c.kind === 'N' ? 'Ngang ' : 'Dọc ') + c.len + ' × ' + c.n;
     return h('div', { style: 'margin-bottom:12px' },
-      h('div', { class: 'bao', style: 'margin-bottom:8px', text: 'Quy tắc phôi sơn (chốt 11/12/2026): phôi dài tối đa ' + VT.soVN(P.dai) + ' mm (xưởng sơn không chứa được dài hơn), tối đa ' + P.loai + ' loại chiều dài, mỗi phôi dài hơn đoạn thật ít nhất ' + P.du + ' mm (làm tròn lên ' + P.buoc + ' mm). Màu: ' + (kq.mauSap || '?') + '.' }),
+      h('p', { class: 'muted', style: 'margin:0 0 8px;font-size:12px', text: 'Quy tắc phôi sơn (chốt 11/12/2026): phôi dài tối đa ' + VT.soVN(P.dai) + ' mm (xưởng sơn không chứa được dài hơn), tối đa ' + P.loai + ' loại chiều dài, mỗi phôi dài hơn đoạn thật ít nhất ' + P.du + ' mm (làm tròn lên ' + P.buoc + ' mm). Màu: ' + (kq.mauSap || '?') + '.' }),
       h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon' },
         h('thead', null, h('tr', null, ['Phôi (mm)', 'Số phôi', 'Cắt tại công trình thành (mm × đoạn)'].map((t, i) => h('th', { class: i < 2 ? 'so' : null, text: t })))),
         h('tbody', null, cp.map(x => h('tr', null, h('td', { class: 'so mono', text: x.len }), h('td', { class: 'so', text: x.n }), h('td', { class: 'mono muted', text: x.cat.map(nhan).join(' • ') })))),
         h('tfoot', null, h('tr', null, h('td', { text: 'Tổng' }), h('td', { class: 'so', text: kq.phoi.phoi.length }), h('td', { class: 'muted', text: 'Phần cắt bỏ tại công trình: ' + VT.soVN(kq.phoi.hao) + ' mm' }))))));
   }
 
-  function tongQuan(id, r) {
-    const t = r.tom, dong = (nhan, gt, cls) => h('div', { class: cls || null }, h('span', { text: nhan }), h('b', { text: gt }));
+  // Dải số liệu ngang ở đầu phần vật tư (thay thẻ Tổng quan dọc trước đây).
+  function tomTat(id, r) {
+    const t = r.tom, so = v => (v === null || v === undefined ? '?' : String(v));
+    const o1 = (nhan, gt, phu, cls) => h('div', { class: 'tile' + (cls ? ' ' + cls : '') }, h('small', { text: nhan }), h('b', { text: gt }), phu ? h('small', { text: phu }) : null);
     const phanLoai = [['lot', 'lọt khung'], ['tr', 'mặt trước'], ['phu', 'phủ khung'], ['hem', 'hèm âm'], ['bo', 'bỏ qua'], ['chua', 'chưa phân loại']].filter(x => t[x[0]]).map(x => t[x[0]] + ' ' + x[1]).join(' · ');
-    const so = v => (v === null || v === undefined ? '?' : String(v));
-    return h('section', { class: 'card' }, h('h2', { text: 'Tổng quan' }), h('div', { class: 'tien' },
-      dong('Kính', t.tam + ' tấm · ' + VT.soVN(t.m2) + ' m²'), phanLoai ? h('p', { class: 'muted', style: 'margin:-4px 0 0;font-size:12px', text: phanLoai }) : null,
-      dong('Sập nhôm', r.kq.coLot ? t.cay + ' cây (tối thiểu ' + t.toiThieu + ')' : 'không cần'),
-      r.kq.sonNgoai && t.phoi !== undefined ? dong('Phôi sơn', t.phoi + ' phôi · ' + t.loaiPhoi + ' loại') : null,
-      dong('Keo silicone', t.keo + ' chai · ' + VT.soVN(t.m2Keo) + ' m²'),
-      r.kq.coPhu ? dong('Bát to / bát nhỏ / kẹp', so(t.batTo) + ' / ' + so(t.batNho) + ' / ' + so(t.kep)) : null,
-      dong('V inox', so(t.vInox) + ' cây'),
-      !anGia(id) ? dong('Tổng tiền đơn', r.don.tong === null ? 'Chưa có giá' : V3.tien(r.don.tong), 'tong') : null));
+    return h('div', { class: 'vt-tom' }, h('div', { class: 'tiles' },
+      o1('Kính', t.tam + ' tấm', soHien(t.m2) + ' m²'),
+      o1('Sập nhôm', r.kq.coLot ? t.cay + ' cây' : 'Không cần', r.kq.coLot ? 'tối thiểu ' + t.toiThieu + ' cây' : null),
+      r.kq.sonNgoai && t.phoi !== undefined ? o1('Phôi sơn', t.phoi + ' phôi', t.loaiPhoi + ' loại chiều dài') : null,
+      o1('Keo silicone', t.keo + ' chai', soHien(t.m2Keo) + ' m²'),
+      r.kq.coPhu ? o1('Bát to / nhỏ / kẹp', so(t.batTo) + ' / ' + so(t.batNho) + ' / ' + so(t.kep)) : null,
+      o1('V inox', so(t.vInox) + ' cây'),
+      !anGia(id) ? o1('Tổng tiền đơn', r.don.tong === null ? 'Chưa có giá' : V3.tien(r.don.tong), r.don.thieuGia ? r.don.thieuGia + ' dòng chưa có giá' : null, 'tong') : null),
+      phanLoai ? h('p', { class: 'muted', text: 'Kính: ' + phanLoai }) : null);
   }
+  // Thông tin đầu đơn, đặt ngay trên bảng các dòng vật tư.
   function dauDon(id) {
     const d = local(id).don.dau, tao = truong => (gt, goc) => ({ loai: 'dau', truong, giaTri: gt, goc });
-    const fld = (nhan, el, goiY) => h('label', { class: 'fld' + (el.tagName === 'TEXTAREA' ? ' full' : '') }, h('span', { text: nhan }), el, goiY ? h('small', { class: 'muted', text: goiY }) : null);
-    return h('section', { class: 'card' }, h('h2', { text: 'Thông tin đơn' }), h('div', { class: 'form' },
+    const fld = (nhan, el, goiY) => h('label', { class: 'fld' }, h('span', { text: nhan }), el, goiY ? h('small', { class: 'muted', text: goiY }) : null);
+    return h('div', { class: 'form vt-dau' },
       fld('Ngày đặt', o(id, 'dau:ngay', d.ngay || '', tao('ngay'), { kieu: 'date', nhan: 'Ngày đặt' }), 'Trống = ngày chốt.'),
       fld('Người phụ trách', o(id, 'dau:phuTrach', d.phuTrach || '', tao('phuTrach'), { nhan: 'Người phụ trách', list: 'dl-vt-tho' })),
       fld('Nhà cung cấp', o(id, 'dau:ncc', d.ncc || '', tao('ncc'), { nhan: 'Danh sách nhà cung cấp', placeholder: 'cách nhau dấu phẩy' }), 'Gợi ý cho cột Nhà cung cấp.'),
-      fld('Ghi chú đặt hàng', o(id, 'dau:ghiChu', d.ghiChu || '', tao('ghiChu'), { kieu: 'area', nhan: 'Ghi chú đặt hàng' })),
-      h('datalist', { id: 'dl-vt-tho' }, V3.danhMuc('tho').map(x => h('option', { value: x.ten })))));
+      fld('Ghi chú đặt hàng', o(id, 'dau:ghiChu', d.ghiChu || '', tao('ghiChu'), { kieu: 'area', nhan: 'Ghi chú đặt hàng' }), 'In trên đơn và phiếu cắt.'),
+      h('datalist', { id: 'dl-vt-tho' }, V3.danhMuc('tho').map(x => h('option', { value: x.ten }))));
   }
-  function lanChot(id, r) {
+  // Một dòng "Đã chốt lần N" dưới thanh công cụ (thay thẻ Lần chốt riêng). Bấm để xem / in lại bản đã chốt.
+  function dongChot(id, r) {
     const s = st(id), kq = s.du.ketQua;
-    if (!kq) return h('section', { class: 'card banchot' }, h('h2', { text: 'Lần chốt' }), h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Chưa chốt. Chốt khi gửi đơn cho nhà cung cấp / giao phiếu cắt cho thợ để lưu bản đã gửi.' }));
+    if (!kq) return sua() ? h('p', { class: 'muted vt-chot', text: 'Chưa chốt đơn. Chốt khi gửi đơn cho nhà cung cấp / giao phiếu cắt cho thợ, để lưu lại bản đã gửi.' }) : null;
     const khac = VT.soSanh(kq, r);
-    return h('section', { class: 'card banchot' }, h('h2', { text: 'Lần chốt' }),
-      h('ul', null, h('li', null, h('button', { type: 'button', class: 'lk', onclick: () => xemChot(id) },
-        h('b', { text: 'Lần ' + kq.lanChot }), kq.chinhThuc ? h('span', { class: 'tag xanh', text: 'chính thức' }) : h('span', { class: 'tag vang', text: 'dự thảo' }),
+    return h('div', { class: 'vt-chot' },
+      h('button', { type: 'button', class: 'lk', title: 'Xem / in lại bản đã chốt', onclick: () => xemChot(id) },
+        ico('lock'), h('b', { text: 'Đã chốt lần ' + kq.lanChot }), kq.chinhThuc ? h('span', { class: 'tag xanh', text: 'chính thức' }) : h('span', { class: 'tag vang', text: 'dự thảo' }),
         h('span', { class: 'muted', text: ngayGio(kq.luc || s.du.tinhLuc) + ' · ' + String(kq.boi || '').split('@')[0] }),
-        !anGia(id) && kq.tongTien !== null && kq.tongTien !== undefined ? h('span', { class: 'mono gia', text: V3.tien(kq.tongTien) }) : null))),
-      khac.length ? h('div', { class: 'bao khac', style: 'margin-top:10px' }, h('b', { text: 'Đã thay đổi sau lần chốt ' + kq.lanChot + ':' }), h('ul', null, khac.slice(0, 8).map(x => h('li', { text: x }))), ' Nếu đã gửi đơn, báo nhà cung cấp và chốt lại.')
-        : h('p', { class: 'khop', style: 'margin-top:8px' }, ico('check'), 'Khớp lần chốt ' + kq.lanChot + '.'));
+        !anGia(id) && kq.tongTien !== null && kq.tongTien !== undefined ? h('span', { class: 'mono', text: V3.tien(kq.tongTien) }) : null),
+      khac.length ? h('div', { class: 'bao khac' }, h('b', { text: 'Đã thay đổi sau lần chốt ' + kq.lanChot + ':' }), h('ul', null, khac.slice(0, 8).map(x => h('li', { text: x }))), ' Nếu đã gửi đơn, báo nhà cung cấp và chốt lại.')
+        : h('span', { class: 'khop' }, ico('check'), 'Khớp lần chốt.'));
   }
   const ngayGio = iso => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleDateString('vi-VN') + ' ' + d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }); };
 
   // ---------- Bản in: đơn vật tư (gửi nhà cung cấp, không giá) và phiếu cắt sập (giao thợ) ----------
   function anhIn(id, loai, r, kq) {
     const s = st(id), ct = congTrinh(id);
-    const a = { loai, tieuDe: loai === 'vat_tu_don' ? 'Đơn Đặt Vật Tư' : 'Phiếu Cắt Sập – Giao Thợ', thongTin: DomChungTu.thongTin(ct), congTy: s.du.congTy || {},
+    const a = { loai, tieuDe: loai === 'vat_tu_don' ? 'Đơn Đặt Vật Tư' : 'Phiếu Cắt Sập – Giao Thợ', thongTin: DomChungTu.thongTin(ct), congTy: (s.du && s.du.congTy) || {},
       ngay: kq ? kq.ngay : (local(id).don.dau.ngay || V3.homNay()), ghiChuIn: kq ? (kq.dau && kq.dau.ghiChu) || '' : local(id).don.dau.ghiChu || '' };
     if (loai === 'vat_tu_cat' && (kq ? kq.sonNgoai : r.kq.sonNgoai)) a.tieuDe = 'Phiếu Cắt Phôi Sơn – Gửi Xưởng Sơn';
     if (kq) Object.assign(a, { phienBan: kq.lanChot, chinhThuc: kq.chinhThuc, sonNgoai: kq.sonNgoai, mauSap: kq.mauSap, tong: kq.tong, dau: kq.dau || {},
@@ -366,13 +387,16 @@
     return a;
   }
   const coTrang = a => a.chinhThuc ? null : h('p', { class: 'a4-chan', text: 'DỰ THẢO – còn mục chặn, chưa đặt hàng / giao thợ chính thức.' });
+  // Chân trang; bản lấy từ bản số đo gốc đã xác nhận ghi "theo bản số đo gốc vN" thay cho "bản nháp".
+  const chanVT = (a, meta, ky) => V3.IN.chan(a, meta, ky).map(x => (a.theoSoDo && x.classList && x.classList.contains('a4-ma')
+    ? (x.textContent = x.textContent.replace(/ · bản (nháp|chốt v\d+)$/, ' · theo bản số đo gốc v' + a.theoSoDo + ' (đã xác nhận)'), x) : x));
   V3.IN.them('vat_tu_don', (trang, a, meta) => {
     const ds = a.don.filter(d => d.dat > 0 || (d.tay && d.ten));
     trang.append(...V3.IN.dau(a, [['Người phụ trách:', a.dau.phuTrach || ''], ['Ngày đặt:', a.ngay ? K.ngayVN(a.ngay) : '']]), coTrang(a) || '',
       h('table', { class: 'a4-bang' },
         h('thead', null, h('tr', null, ['STT', 'Tên vật tư', 'Quy cách', 'Màu', 'ĐVT', 'SL đặt', 'Nhà cung cấp'].map(t => h('th', { text: t })))),
         h('tbody', null, ds.map((d, i) => h('tr', null, V3.IN.td(i + 1), V3.IN.td(d.ten), V3.IN.td(d.quyCach), V3.IN.td(d.mau), V3.IN.td(d.dvt), V3.IN.td(V3.IN.so(d.dat), { class: 's' }), V3.IN.td(d.ncc))))),
-      ...V3.IN.chan(a, meta, [['Người đặt', '(Ký, ghi rõ họ tên)'], ['Nhà cung cấp', '(Ký, ghi rõ họ tên)']]));
+      ...chanVT(a, meta, [['Người đặt', '(Ký, ghi rõ họ tên)'], ['Nhà cung cấp', '(Ký, ghi rõ họ tên)']]));
   });
   V3.IN.them('vat_tu_cat', (trang, a, meta) => {
     const t = a.tong || {};
@@ -392,10 +416,11 @@
       h('table', { class: 'a4-bang nho', style: 'margin-top:8px' },
         h('thead', null, h('tr', null, ['Loại', 'Số đo (mm)', 'Số đoạn', 'Nằm ở nhóm'].map(x => h('th', { text: x })))),
         h('tbody', null, (a.loaiDoan || []).map(x => h('tr', null, V3.IN.td(x.kind === 'N' ? 'Ngang' : x.kind === 'P' ? 'Phôi' : 'Dọc'), V3.IN.td(x.len, { class: 's' }), V3.IN.td(x.n, { class: 's' }), V3.IN.td(x.nhom))))),
+      a.rutGon ? h('p', { class: 'a4-luuy', text: 'Công trình lớn: bản xác nhận lưu rút gọn phần cắt sập. Bảng đầy đủ in từ tab Số đo & vật tư.' }) : '',
       a.cay && !son ? h('table', { class: 'a4-bang nho', style: 'margin-top:8px' },
         h('thead', null, h('tr', null, ['Cây', 'Nhóm', 'Tầng', 'Các đoạn (ký hiệu · số tấm)', 'Dư'].map(x => h('th', { text: x })))),
         h('tbody', null, a.cay.map(c => h('tr', null, V3.IN.td(c.so), V3.IN.td(c.nhom), V3.IN.td(c.tang || ''), V3.IN.td(c.doan), V3.IN.td(c.du, { class: 's' }))))) : '',
-      ...V3.IN.chan(a, meta, [['Người giao', '(Ký, ghi rõ họ tên)'], ['Thợ nhận', '(Ký, ghi rõ họ tên)']]));
+      ...chanVT(a, meta, [['Người giao', '(Ký, ghi rõ họ tên)'], ['Thợ nhận', '(Ký, ghi rõ họ tên)']]));
   });
   function xemChot(id) {
     const kq = st(id).du.ketQua, aDon = anhIn(id, 'vat_tu_don', null, kq), aCat = anhIn(id, 'vat_tu_cat', null, kq), meta = { phienBan: kq.lanChot };
@@ -437,22 +462,29 @@
       kq.coLot ? h('button', { type: 'button', class: 'btn', disabled: !!r.cu, onclick: () => V3.IN.inRa(anhIn(id, 'vat_tu_cat', r)) }, ico('print'), 'In phiếu cắt') : null,
       !anGia(id) ? h('button', { type: 'button', class: 'btn', disabled: !!r.cu, onclick: () => V3.IN.inRa(anhIn(id, 'vat_tu_don', r)) }, ico('print'), 'In đơn vật tư') : null,
       sua() ? h('button', { type: 'button', class: 'btn pri', disabled: !r.q.kinh.length, onclick: () => chot(id) }, ico('lock'), 'Chốt đơn vật tư lần ' + lan) : null);
-    const co = n ? h('div', { class: 'vt-co do' }, ico('alert'), h('div', null, h('b', { text: 'Dự thảo – còn ' + n + ' mục chặn.' }), ' Không đặt hàng / giao thợ chính thức cho tới khi xử lý hết.'))
-      : h('div', { class: 'vt-co xanh' }, ico('check'), h('div', null, h('b', { text: 'Đủ dữ liệu.' }), anGia(id) ? ' Sơ đồ cắt dùng được.' : ' Kiểm tra đơn giá và nhà cung cấp trước khi gửi.'));
     const choXN = kq.items.filter(i => !i.tieuDe && i.tt !== 'OK').length;
-    const mucXN = h('section', { class: 'card' }, h('div', { class: 'hang', style: 'margin-bottom:4px' }, h('h2', { style: 'margin:0', text: 'Cần xác nhận' }),
-      choXN ? h('span', { class: 'tag vang', text: choXN + ' mục chờ' }) : h('span', { class: 'tag xanh', text: 'đã đủ' })),
-      h('p', { class: 'muted', style: 'margin:0 0 6px;font-size:12px', text: 'Để "Theo đề xuất" là dùng cột đề xuất. Nhóm lấy theo ký hiệu tấm ở lưới số đo phía trên.' }),
+    // Phần con: mỗi lúc một phần. Lần đầu mở: còn mục chờ → Cần xác nhận; thợ → Sơ đồ cắt; còn lại → Đơn. Giữ lựa chọn tới lần mở sau.
+    const laTho = !!(V3.toi && V3.toi.vaiTro === 'tho'), son = kq.sonNgoai && kq.phoi;
+    if (!s.phan) s.phan = laTho && kq.coLot ? 'cat' : choXN ? 'xn' : 'don';
+    const chonPhan = k => { s.phan = k; veSau(); };
+    // Mục chặn gắn với một mục xác nhận đã hiện ở phần Cần xác nhận; dải trên cùng chỉ liệt kê các mục chặn còn lại.
+    const chanXN = kq.chan.filter(c => c.key), chanKhac = kq.chan.filter(c => !c.key);
+    const co = n ? h('div', { class: 'vt-co do' }, ico('alert'), h('div', null, h('b', { text: 'Dự thảo – còn ' + n + ' mục chặn.' }), ' Không đặt hàng / giao thợ chính thức cho tới khi xử lý hết.',
+      h('ul', { class: 'vt-chan' },
+        chanXN.length ? h('li', null, h('button', { type: 'button', class: 'chu', onclick: () => chonPhan('xn') }, chanXN.length + ' mục chờ xác nhận'), ' (phần Cần xác nhận bên dưới)') : null,
+        chanKhac.map(c => h('li', null, c.noiDung, h('small', { text: ' · ' + c.nguon + ': ' + c.cach }))))))
+      : h('div', { class: 'vt-co xanh' }, ico('check'), h('div', null, h('b', { text: 'Đủ dữ liệu.' }), anGia(id) ? ' Sơ đồ cắt dùng được.' : ' Kiểm tra đơn giá và nhà cung cấp trước khi gửi.'));
+    const PHAN = [['xn', 'Cần xác nhận', choXN ? choXN + ' chờ' : null, choXN ? 'vang' : ''], ['don', 'Đơn đặt vật tư', r.don.dong.length + ' dòng', ''],
+      ['cat', son ? 'Cắt phôi sơn' : 'Sơ đồ cắt sập', kq.coLot ? r.plan.bars.length + ' cây' : null, '']];
+    const chon = h('div', { class: 'seg vt-phan', role: 'group', 'aria-label': 'Phần vật tư' }, PHAN.map(([k, t, dem, mau]) =>
+      h('button', { type: 'button', 'aria-pressed': s.phan === k ? 'true' : 'false', onclick: () => chonPhan(k) }, t, dem ? h('span', { class: 'vt-dem ' + mau, text: dem }) : null)));
+    let than;
+    if (s.phan === 'xn') than = h('section', { class: 'card' },
+      h('p', { class: 'muted', style: 'margin:0 0 6px;font-size:12px', text: (choXN ? 'Chọn cho ' + choXN + ' mục còn chờ. ' : 'Đã xác nhận đủ. ') + 'Để "Theo đề xuất" là dùng cột đề xuất. Nhóm lấy theo ký hiệu tấm ở lưới số đo phía trên.' }),
       phanMuc(id, kq.items), h('datalist', { id: 'dl-vt-mau' }, VT.VT.mau.map(t => h('option', { value: t }))));
-    const chan = h('section', { class: 'card canhbao' + (n ? ' co' : '') }, h('h2', { text: 'Mục chặn' + (n ? ' (' + n + ')' : '') }),
-      n ? h('ul', null, kq.chan.map(c => h('li', { class: 'do' }, ico('alert'), h('span', null, c.noiDung, h('small', { class: 'muted', style: 'display:block', text: c.nguon + ' · ' + c.cach })))))
-        : h('p', { class: 'khop', style: 'margin:0' }, ico('check'), 'Không có. Đơn và bảng cắt dùng chính thức.'));
-    const boQua = r.q.boQua.length || r.q.dichVu.length ? h('p', { class: 'muted', style: 'margin:0;font-size:12px', text: 'Không tính vật tư: ' + r.q.boQua.concat(r.q.dichVu).map(x => x.text).join(', ') + ' (giá bán / dịch vụ).' }) : null;
-    return h('div', { class: 'ctu' }, thanh, co,
-      h('div', { class: 'ctgrid' },
-        h('div', null, mucXN),
-        h('div', null, tongQuan(id, r), chan, sua() ? dauDon(id) : null, lanChot(id, r), boQua)),
-      bangDon(id, r), bangCat(r));
+    else if (s.phan === 'cat') than = bangCat(r);
+    else than = bangDon(id, r);
+    return h('div', { class: 'ctu' }, thanh, dongChot(id, r), co, tomTat(id, r), chon, than);
   }
 
   /**
@@ -460,17 +492,30 @@
    * Thợ không có đơn vật tư (như nút In đơn vật tư). Chưa có tấm nào đủ rộng × cao hoặc chưa tải được thì trả [].
    */
   async function banIn(id) {
-    const s = st(id), sd = V3.SODO.st(id);
-    if (!s.du) await tai(id);
-    if (!sd.local) await (sd.henTai || V3.SODO.tai(id));
-    if (!sanSang(id)) return [];
-    const r = await tinhXong(id);
+    const r = await tinhDu(id);
     if (!r || r.loi || !r.q.kinh.length) return [];
     return [anGia(id) ? null : anhIn(id, 'vat_tu_don', r), r.kq.coLot ? anhIn(id, 'vat_tu_cat', r) : null].filter(Boolean);
   }
+  // Kết quả tính đúng trạng thái hiện tại (tải vật tư, số đo nếu chưa có). Chưa tải được thì null.
+  async function tinhDu(id) {
+    const s = st(id), sd = V3.SODO.st(id);
+    if (!s.du) await tai(id);
+    if (!sd.local) await (sd.henTai || V3.SODO.tai(id));
+    return sanSang(id) ? tinhXong(id) : null;
+  }
+  /**
+   * Bản in vật tư của một bản số đo gốc ĐÃ XÁC NHẬN (anhChup.vt, không giá): in lại y như lúc xác nhận.
+   * sdAnh = ảnh chụp bản số đo gốc, n = số phiên bản. Bản xác nhận cũ (trước 15/12/2026) không có vt → [].
+   */
+  function banTuXacNhan(sdAnh, n) {
+    const kq = sdAnh && sdAnh.vt, id = sdAnh && sdAnh.thongTin && sdAnh.thongTin.id;
+    if (!kq || !id) return [];
+    const lam = loai => Object.assign(anhIn(id, loai, null, kq), { rutGon: !!kq.rutGon, thongTin: sdAnh.thongTin, congTy: sdAnh.congTy || {}, phienBan: undefined, theoSoDo: n });
+    return [anGia(id) ? null : lam('vat_tu_don'), (kq.cat || []).length ? lam('vat_tu_cat') : null].filter(Boolean);
+  }
 
-  V3.VATTU = { st, tai, tinh, banIn, nghe: fn => NGHE.push(fn) };
+  V3.VATTU = { st, tai, tinh, tinhDu, sanSang, guiHet, banIn, banTuXacNhan, nghe: fn => NGHE.push(fn) };
   // Mở phần Vật tư (trong tab Số đo) lấy bản mới nhất, trừ khi vừa tải chưa tới 20 giây (chuyển qua lại giữa các tab).
-  V3.TAB['vat-tu'] = { mo(vung, ctx) { root = vung; cur = ctx.id; const s = st(cur); if (!(s.du && s.lucTai && Date.now() - s.lucTai < 20000 && !s.cho.length && !s.dangGui.length)) tai(cur); else if (!V3.SODO.st(cur).local) V3.SODO.tai(cur); ve(); } };
+  V3.TAB['vat-tu'] = { mo(vung, ctx) { root = vung; cur = ctx.id; const s = st(cur); s.phan = null; s.daCham.clear(); if (!(s.du && s.lucTai && Date.now() - s.lucTai < 20000 && !s.cho.length && !s.dangGui.length)) tai(cur); else if (!V3.SODO.st(cur).local) V3.SODO.tai(cur); ve(); } };
 })();
 </script>

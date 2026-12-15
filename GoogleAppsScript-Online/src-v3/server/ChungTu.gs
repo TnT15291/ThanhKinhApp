@@ -108,6 +108,16 @@ function v3ChotChungTu_(p, nd) {
     if (loai === 'so_do') {
       if (!anh.sd.dong.length && !anh.sd.phuKien.length) throw Error('Chưa có số đo để xác nhận.');
       anh.xacNhan = { ten: (nd && nd.tenTho) || v3Email_(), email: v3Email_(), vaiTro: (nd && nd.vaiTro) || '' };
+      // Xác nhận cả vật tư (15/12/2026): tính lại từ số đo + lựa chọn vật tư MỚI NHẤT như khi chốt đơn vật tư, lưu bản không giá (thợ đọc được).
+      const vtRow = dbTim_(ss, 'VatTu', id);
+      if (p.vatTuVersion !== undefined && p.vatTuVersion !== null && Number(p.vatTuVersion) !== Number(vtRow ? vtRow.version : 0)) throw daDoi('Vật tư', p.vatTuVersion, vtRow ? vtRow.version : 0);
+      const vt = DomVatTu.tatCa({ congTrinh: ct, soDo: sdRow ? sdRow.json : null, truMacDinh: v3TruMacDinh_(ss),
+        vt: DomVatTu.chuanVT(vtRow ? { xacNhan: vtRow.xacNhan, don: vtRow.donVatTu } : null), vatTuMD: v3DmCua_(ss, 'vat_tu') });
+      if (vt.q.kinh.length) anh.vt = DomVatTu.banXacNhan(vt, { soDoVersion: sdRow ? sdRow.version : 0, vatTuVersion: vtRow ? vtRow.version : 0, ngay: vt.don.dau.ngay || homNay });
+      // Công trình rất lớn (hàng trăm kích thước khác nhau): ảnh chụp vượt 2 ô thì rút gọn phần vật tư thay vì không xác nhận được.
+      const dai = () => JSON.stringify(anh).length > 2 * V3_O_TOI_DA - 2000;
+      if (anh.vt && dai()) { anh.vt.loaiDoan = []; anh.vt.rutGon = true; }
+      if (anh.vt && dai()) anh.vt.cat = anh.vt.cat.slice(0, 20);
     }
     if (loai === 'bao_gia' && !anh.bg.dong.length && !anh.bg.phuKien.length) throw Error('Chưa có số đo để báo giá.');
     if (loai === 'bao_gia' && !anh.duGia) throw Error('Còn ' + anh.thieuGia + ' dòng chưa có đơn giá. Nhập giá rồi chốt.');
@@ -124,14 +134,15 @@ function v3ChotChungTu_(p, nd) {
   });
 }
 /**
- * Xác nhận bản số đo gốc (15/12/2026). p = { congTrinh, soDoVersion, nhapVersion }. Thợ: chỉ công trình có bước mình phụ trách
+ * Xác nhận bản số đo gốc (15/12/2026). p = { congTrinh, soDoVersion, nhapVersion, vatTuVersion }. Thợ: chỉ công trình có bước mình phụ trách
  * (như luuSoDo); Nhân viên, Quản trị: mọi công trình. Ghi tên người xác nhận vào bản (chịu trách nhiệm số liệu) và nhật ký.
+ * Bản xác nhận có cả vật tư (anhChup.vt, DomVatTu.banXacNhan, không giá); vật tư vừa bị người khác sửa → lỗi 'DA_DOI'.
  */
 function v3XacNhanSoDo_(p, nd) {
   const ss = v3Ss_(), id = String(p.congTrinh || '');
   if (nd && nd.vaiTro === 'tho' && !dbDocBang_(ss, 'Buoc').some(b => b.congTrinh === id && DomTienDo.laNguoi(b.nguoi, nd.tenTho)))
     throw Error('Thợ chỉ xác nhận số đo của công trình có bước mình phụ trách.');
-  const kq = v3ChotChungTu_({ congTrinh: id, loai: 'so_do', soDoVersion: p.soDoVersion, nhapVersion: p.nhapVersion }, nd);
+  const kq = v3ChotChungTu_({ congTrinh: id, loai: 'so_do', soDoVersion: p.soDoVersion, nhapVersion: p.nhapVersion, vatTuVersion: p.vatTuVersion }, nd);
   return { ban: kq.ban, anhChup: kq.anhChup };
 }
 // Giá vốn kính theo đơn đặt kính đã chốt mới nhất (1 dòng ChiPhi tự động mỗi công trình; sửa tay ở Thu chi – GĐ6).

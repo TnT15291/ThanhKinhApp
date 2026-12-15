@@ -946,7 +946,14 @@ phan('15/12/2026 · Máy chủ: xác nhận bản số đo gốc, ghi người x
   ok(/cần quyền Thợ/.test(goi('xem@gmail.com', 'xacNhanSoDo', { congTrinh: id }).error), 'Xem không xác nhận được');
   ok(/công trình có bước mình phụ trách/.test(goi('tho@gmail.com', 'xacNhanSoDo', { congTrinh: id2 }).error), 'thợ không xác nhận công trình không được giao');
   ok(goi('tho@gmail.com', 'xacNhanSoDo', { congTrinh: id, soDoVersion: 0 }).ma === 'DA_DOI', 'số đo vừa đổi (version khác) → không xác nhận');
-  const x = goi('tho@gmail.com', 'xacNhanSoDo', { congTrinh: id, soDoVersion: r.data.version });
+  // Xác nhận cả vật tư: vật tư có đơn giá 734.567 (thợ không được thấy trong bản xác nhận).
+  D.g('dbThem_')(D.ss, 'VatTu', { id, xacNhan: {}, donVatTu: { dau: { ghiChu: 'giao sáng' }, dong: { KEO: { gia: 734567 } }, them: [] } });
+  ok(goi('tho@gmail.com', 'xacNhanSoDo', { congTrinh: id, soDoVersion: r.data.version, vatTuVersion: 0 }).ma === 'DA_DOI', 'vật tư vừa đổi (version khác) → không xác nhận');
+  const x = goi('tho@gmail.com', 'xacNhanSoDo', { congTrinh: id, soDoVersion: r.data.version, vatTuVersion: 1 });
+  const vtx = x.data && x.data.anhChup.vt;
+  ok(vtx && vtx.tong.tam === 1 && vtx.don.some(d => d.key === 'KEO' && d.dat === 1) && vtx.dau.ghiChu === 'giao sáng' && vtx.vatTuVersion === 1, 'bản xác nhận có cả vật tư (đơn, đầu đơn, version)', vtx);
+  ok(JSON.stringify(x.data).indexOf('734567') < 0 && vtx.tongTien === undefined && vtx.don.every(d => d.gia === undefined && d.tien === undefined), 'vật tư trong bản xác nhận không có giá');
+  ok(JSON.stringify(goi('tho@gmail.com', 'docChungTu', { congTrinh: id }).data).indexOf('734567') < 0, 'thợ đọc chứng từ không thấy giá vật tư');
   ok(x.ok && x.data.ban.phienBan === 1 && x.data.ban.loai === 'so_do' && x.data.ban.chotBoi === 'tho@gmail.com' && x.data.ban.chotTen === 'Phú', 'thợ xác nhận v1, ghi tên thợ', x.data && x.data.ban);
   ok(x.data.anhChup.thoDo === 'Phú' && x.data.anhChup.xacNhan.email === 'tho@gmail.com' && x.data.anhChup.sd.dong[0].hinhVe && x.data.anhChup.sd.dong[0].rong === 1284, 'bản xác nhận có tên thợ đo, số đo, đánh dấu hình vẽ', x.data.anhChup);
   const nk = D.g('dbDocBang_')(D.ss, 'NhatKy').filter(n => n.banGhi === id + ':so_do:v1');
@@ -955,6 +962,18 @@ phan('15/12/2026 · Máy chủ: xác nhận bản số đo gốc, ghi người x
   ok(y.ok && y.data.ban.phienBan === 2 && y.data.ban.chotBoi === 'nv@gmail.com', 'nhân viên cũng xác nhận được (v2)', y.error);
   const d = goi('tho@gmail.com', 'docChungTu', { congTrinh: id }).data;
   ok(d.moiNhat.so_do.phienBan === 2 && d.ban.filter(b => b.loai === 'so_do').length === 2, 'thợ thấy lịch sử xác nhận', d.ban);
+  // So vật tư đang tính với bản xác nhận: đổi đơn giá không tính là đổi; đổi số lượng (thêm tấm) thì có.
+  const VTD = D.g('DomVatTu'), sdNay = goi('nv@gmail.com', 'docSoDo', { id }).data;
+  const tinhVT = (soDo, don) => VTD.tatCa({ congTrinh: { id, tenKhach: 'Nhà anh Hùng' }, soDo, truMacDinh: { rong: 15, cao: 15 }, vt: VTD.chuanVT({ xacNhan: {}, don }), vatTuMD: [] });
+  ok(VTD.soSanh(vtx, tinhVT(sdNay.soDo, { dau: { ghiChu: 'giao sáng' }, dong: { KEO: { gia: 999 } }, them: [] }), { khongGia: true }).length === 0, 'vật tư chỉ đổi đơn giá → vẫn khớp bản xác nhận');
+  const sdThem = JSON.parse(JSON.stringify(sdNay.soDo)); sdThem.tang[0].tam.push({ id: 'z', rong: 1500, cao: 2400, sl: 3 });
+  ok(VTD.soSanh(vtx, tinhVT(sdThem, null), { khongGia: true }).some(c => /Keo|Số tấm/.test(c)), 'thêm tấm → vật tư khác bản xác nhận');
+  ok(VTD.soSanh(vtx, tinhVT(sdNay.soDo, { dau: { ghiChu: 'giao sáng' }, dong: { KEO: { gia: 734567, dat: 9 } }, them: [] }), { khongGia: true }).some(c => /Keo silicone: SL đặt 1 → 9/.test(c)), 'sửa tay SL đặt keo → vật tư khác bản xác nhận');
+  // Công trình rất lớn (300 tấm, 300 kích thước): ảnh chụp quá 2 ô → rút gọn phần vật tư, vẫn xác nhận được.
+  const lon = []; for (let i = 0; i < 300; i++) lon.push({ id: 'k' + i, kyHieu: 'T' + (1 + (i % 12)), rong: 600 + (i * 37) % 900, cao: 1200 + (i * 53) % 1300, sl: 1 });
+  goi('nv@gmail.com', 'luuSoDo', { id: id2, ops: [{ loai: 'themTang', tang: { id: 'g', ten: 'T2', tam: lon } }] });
+  const xl = goi('nv@gmail.com', 'xacNhanSoDo', { congTrinh: id2 });
+  ok(xl.ok && xl.data.anhChup.vt.rutGon && xl.data.anhChup.vt.don.length > 0 && xl.data.anhChup.sd.dong.length === 301, '300 kích thước khác nhau: vẫn xác nhận, vật tư rút gọn', xl.error);
   const dk = goi('nv@gmail.com', 'chotChungTu', { congTrinh: id, loai: 'dat_kinh' });
   ok(dk.ok && dk.data.anhChup.dk.dong[0].theoHinh && dk.data.anhChup.dk.dong[0].rong === null && dk.data.anhChup.dk.tongTam === 1, 'đơn đặt kính đã chốt: tấm theo hình vẽ không có số', dk.error || dk.data.anhChup.dk.dong[0]);
 });

@@ -602,11 +602,30 @@ table.ds tr.tang td { font-weight: 600; background: var(--surface-2); text-align
 .vt-co svg.i { flex: none; margin-top: 2px; }
 .vt-co.do { background: var(--red-soft); color: var(--red); border-color: var(--red); }
 .vt-co.xanh { background: var(--ok-soft); color: var(--ok-ink); border-color: var(--ok-ink); }
-details.vt-nhom { border-top: 1px solid var(--line-3); padding-top: 10px; margin-top: 10px; }
-details.vt-nhom > summary { gap: 8px; }
-details.vt-nhom > summary h3 { margin: 0; font-size: 13px; font-weight: 600; }
-details.vt-nhom[open] > summary { margin-bottom: 4px; }
-.vt-muc .dong { display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 240px) 104px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line-3); }
+.vt-co .vt-chan { margin: 6px 0 0; padding-left: 18px; }
+.vt-co .vt-chan li { margin: 2px 0; } .vt-co .vt-chan small { opacity: .8; }
+.vt-co button.chu { border: 0; background: none; padding: 0; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.vt-chot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: -6px 0 0; font-size: 13px; }
+.vt-chot .lk { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 6px 10px; cursor: pointer; color: var(--text); font-size: 13px; }
+.vt-chot .lk:hover { background: var(--surface-2); }
+.vt-chot .bao { flex-basis: 100%; padding: 8px 12px; font-size: 13px; } .vt-chot .bao ul { margin: 4px 0; }
+.vt-tom .tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.vt-tom .tile { padding: 10px 12px; } .vt-tom .tile b { font-size: 17px; }
+.vt-tom > p { margin: 6px 0 0; font-size: 12px; }
+.seg.vt-phan { align-self: flex-start; margin-bottom: -4px; }
+.seg.vt-phan button { display: inline-flex; align-items: center; gap: 6px; }
+.seg.vt-phan .vt-dem { font: 500 11px var(--mono); color: var(--text-3); }
+.seg.vt-phan .vt-dem.vang { color: var(--amber); background: var(--amber-soft); border-radius: 4px; padding: 1px 5px; }
+.form.vt-dau { grid-template-columns: 150px repeat(2, minmax(0, 1fr)) minmax(0, 1.4fr); gap: 10px 14px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line-3); }
+.form.vt-dau .fld small { font-size: 11px; }
+.ctu .form.vt-dau .fld textarea.c { min-height: 42px; height: 42px; }
+.vt-nhom { border-top: 1px solid var(--line-3); padding-top: 10px; margin-top: 10px; }
+details.vt-nhom > summary, .vt-nhom-dau { display: flex; align-items: center; gap: 8px; }
+details.vt-nhom > summary h3, .vt-nhom-dau h3 { margin: 0; font-size: 13px; font-weight: 600; }
+details.vt-nhom > summary > span, .vt-nhom-dau > span { white-space: nowrap; }
+details.vt-nhom[open] > summary, .vt-nhom-dau { margin-bottom: 4px; }
+.vt-hienhet { margin-top: 12px; }
+.vt-muc .dong { display: grid; grid-template-columns: minmax(0, 460px) minmax(170px, 260px) 110px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line-3); }
 .vt-muc .dong:first-child { border-top: 0; }
 .vt-muc .dong.cho .ten b { color: var(--amber); }
 .vt-muc .ten b { font-weight: 600; font-size: 14px; } .vt-muc .ten small { display: block; color: var(--text-3); font-size: 12px; }
@@ -626,7 +645,13 @@ table.ds .doan { display: inline-block; margin: 1px 8px 1px 0; padding: 0 6px; b
 table.ds .doan.n { background: #E0EEFA; } table.ds .doan.d { background: #DFF3E4; }
 .a4-chan { margin: 0 0 6px; padding: 4px 6px; border: 1px solid #B91C1C; color: #B91C1C; font-weight: 700; }
 @media (max-width: 899px) {
-  .vt-muc .dong { grid-template-columns: 1fr; gap: 6px; }
+  .seg.vt-phan { align-self: stretch; } .seg.vt-phan button { flex: 1; justify-content: center; flex-wrap: wrap; gap: 0 6px; min-height: 44px; padding: 2px 6px; }
+  .form.vt-dau { grid-template-columns: 1fr 1fr; } .form.vt-dau .fld:last-of-type { grid-column: 1 / -1; }
+  .vt-tom .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .vt-tom .tile { padding: 8px 10px; } .vt-tom .tile b { font-size: 15px; } .vt-tom .tile small { font-size: 11px; }
+  /* Mục xác nhận: tên + nhãn trạng thái một hàng, ô chọn hàng dưới */
+  .vt-muc .dong { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }
+  .vt-muc .dong .chon { grid-column: 1 / -1; order: 3; }
   .vt-muc select, .vt-muc input.c { min-height: 44px; height: 44px; font-size: 16px; }
   .vt-muc .tt { flex-direction: row; gap: 8px; align-items: center; }
   /* Sơ đồ cắt: bỏ cột vết cắt, trình tự xuống dòng giữa các đoạn */
@@ -635,7 +660,7 @@ table.ds .doan.n { background: #E0EEFA; } table.ds .doan.d { background: #DFF3E4
   /* Đơn: mỗi dòng thành một thẻ, ô có nhãn */
   table.ds.vt, table.ds.vt tbody, table.ds.vt tfoot { display: block; }
   table.ds.vt thead { display: none; }
-  table.ds.vt tbody tr { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--line-3); }
+  table.ds.vt tbody tr { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--line-3); }
   table.ds.vt tbody tr.tay { background: var(--surface-2); padding: 12px 8px; }
   table.ds.vt td { display: block; padding: 0; border: 0; background: none !important; text-align: left; }
   table.ds.vt td:empty, table.ds.vt td.stt { display: none; }
