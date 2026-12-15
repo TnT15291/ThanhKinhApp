@@ -374,7 +374,8 @@ const DomVatTu = (function () {
       add('SON', 'Sơn sập (cắt phôi + sơn)', ph.phoi.length + ' phôi, ' + ph.loai.length + ' loại: ' + ph.loai.map(l => l.len + '×' + l.n).join(', ') + ' (mm × phôi)',
         kq.mauSap, 'cây', kq.coLot ? plan.bars.length : 0);
     }
-    add('KEO', 'Keo silicone', 'Định mức 5 m²/chai • ' + soVN(kq.m2Keo) + ' m²', kq.mauKeo, 'chai', kq.keo);
+    // Số chai tính từ m² đủ lẻ (kq.keo); chữ quy cách chỉ ghi 2 chữ số lẻ: 108,671188 → 108,67.
+    add('KEO', 'Keo silicone', 'Định mức 5 m²/chai • ' + soVN(Math.round(kq.m2Keo * 100) / 100) + ' m²', kq.mauKeo, 'chai', kq.keo);
     add('BAT_TO', 'Bát to', kq.coPhu ? 'Phủ khung / mặt trước: ' + (kq.duViTri ? kq.viTri : '?') + ' vị trí' : 'Không có kính phủ khung', kq.mauSap, 'cái', kq.batTo);
     add('BAT_NHO', 'Bát nhỏ', 'Ø12/Ø14 theo xác nhận', kq.mauSap, 'cái', kq.batNho);
     add('KEP', 'Kẹp thay bát', 'Mỗi kẹp bớt 1 bát', kq.mauSap, 'cái', kq.kep);
