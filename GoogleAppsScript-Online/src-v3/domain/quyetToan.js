@@ -14,22 +14,35 @@
  * Kích thước tính bằng mm, diện tích bằng m² (file mẫu ghi Rộng×Cao/1000 và đơn giá nghìn đồng; app ghi m² và đồng).
  *
  * dieuChinh nt_khoi_luong (phần đầu bản in, quyết toán dùng lại):
- *   ngay, canCuHD, canCuPO, gioBatDau, gioKetThuc, benMua, daiDienMua, chucVuMua, ketLuan, ghiChuIn,
- *   coPhatSinh ('1' = có), psTen.<mã>, psDonVi.<mã>, psSL.<mã>   (mã dòng phát sinh: chữ + số, xếp theo mã = thứ tự thêm)
+ *   ngay, canCuHD (số hợp đồng), ngayHD, canCuPO (số PO), ngayPO, gioBatDau, gioKetThuc, benMua, xungMua (Ông/Bà), daiDienMua, chucVuMua,
+ *   xungBan, mauKinh, ketLuan, ghiChuIn, coPhatSinh ('1' = có), psTen.<mã>, psDonVi.<mã>, psSL.<mã>   (mã dòng phát sinh: chữ + số, xếp theo mã = thứ tự thêm)
+ *   canCuHD / canCuPO cũ (trước 16/12/2026) có thể đã ghi cả "ký ngày …" trong ô số: khi đó không ghi thêm ngày ký.
  * dieuChinh quyet_toan: ngay, psGia.<mã> (đơn giá phát sinh), ketLuan, ghiChuIn
+ *
+ * Chữ trên bản in và Excel (16/12/2026, user: "ghi chữ giống như file gốc, cái nào tùy chỉnh thì ghi thêm ô vào"): mọi dòng chữ cố định
+ * chép đúng file mẫu (kể cả "Hợp đồng nguyên tắc", "mầu sập", "(m2)", "cao"); phần riêng của từng công trình lấy từ ô nhập,
+ * ô trống in "……" để ghi tay. Dòng chữ là { t, b (đậm), i (nghiêng) } như định dạng ô của file mẫu.
  */
 const DomQuyetToan = (function () {
   'use strict';
   const C = () => DomChung;
-  const TRUONG_DAU = ['canCuHD', 'canCuPO', 'gioBatDau', 'gioKetThuc', 'benMua', 'daiDienMua', 'chucVuMua'];
-  // Phần kết luận mặc định (ô "Kết luận" để trống = dùng chữ này), theo file mẫu bỏ phần riêng của khách công ty (PO, hợp đồng nguyên tắc).
+  const TRUONG_DAU = ['canCuHD', 'canCuPO', 'gioBatDau', 'gioKetThuc', 'benMua', 'daiDienMua', 'chucVuMua', 'ngayHD', 'ngayPO', 'xungMua', 'xungBan', 'mauKinh'];
+  const TRUONG_NGAY = ['ngayHD', 'ngayPO'];
+  // Phần kết luận mặc định (ô "Kết luận" để trống = dùng chữ này), đúng chữ file mẫu.
   const KET_LUAN = {
-    nt_khoi_luong: '- Về số lượng & chất lượng: Đúng chủng loại, kích thước yêu cầu. Kính bề mặt phẳng đẹp, không trầy xước, lắp đặt chắc chắn, đường keo silicone đạt yêu cầu kỹ thuật.\n'
-      + '- Kết luận chung: Đồng ý nghiệm thu toàn bộ khối lượng nêu trên để làm cơ sở thực hiện các thủ tục thanh toán theo quy định của Hợp đồng.\n'
+    nt_khoi_luong: '- Về số lượng & chất lượng: Đúng chủng loại, kích thước yêu cầu tại PO. Kính bề mặt phẳng đẹp, không trầy xước, lắp đặt chắc chắn, đường keo silicone đạt yêu cầu kỹ thuật.\n'
+      + '- Kết luận chung: Đồng ý nghiệm thu toàn bộ khối lượng nêu trên để làm cơ sở thực hiện các thủ tục thanh toán theo quy định của Hợp đồng nguyên tắc.\n'
       + '- Biên bản được lập thành 02 bản có giá trị pháp lý như nhau, mỗi bên giữ 01 bản.',
     quyet_toan: '- Bên Bán có trách nhiệm xuất hóa đơn tài chính hợp lệ theo đúng giá trị quyết toán thực tế nêu trên.\n'
-      + '- Bên Mua có trách nhiệm thanh toán số tiền còn lại tại Mục II.3 cho Bên Bán trong vòng 05 ngày kể từ ngày hai bên ký duyệt bảng quyết toán này.'
+      + '- Bên Mua có trách nhiệm thanh toán số tiền còn lại tại Mục II.3 cho Bên Bán trong vòng 05 ngày kể từ ngày hai bên ký duyệt bảng quyết toán này và nhận đủ hóa đơn.'
   };
+  // Chữ cố định của bảng và phần chữ ký, đúng file mẫu (sheet NT KLUONG, gt quyết toán).
+  const COT = Object.freeze({ tt: 'TT', ky: 'Ký hiệu', dat: 'THEO ĐƠN ĐẶT HÀNG', thuc: 'THEO ĐƠN KHỐI LƯỢNG NGHIỆM THU THỰC TẾ', kt: 'Kích thước khung',
+    dt: 'Diện Tích/ bộ (m2)', sl: 'SL', tongKL: '∑ Diện tích thành phẩm(m2)', tongQT: '∑ diện tích thành phẩm (m2)', rong: 'Rộng', cao: 'cao',
+    donGia: 'Đơn giá', thanhTien: 'Thành tiền', tongKhoiLuong: 'TỔNG KHỐI LƯỢNG', tongThanhTien: 'TỔNG THÀNH TIỀN',
+    benMua: 'ĐẠI DIỆN BÊN MUA', benBan: 'ĐẠI DIỆN BÊN BÁN', kyTen: '(Ký, ghi rõ họ tên và đóng dấu)' });
+  const PHU_DE = { nt_khoi_luong: '(Theo từng đơn đặt hàng - PO)', quyet_toan: '(GIÁ TRỊ HOÀN THÀNH THỰC TẾ)' };
+  const TRONG = '……………';
   const MA_PS = /^[\w-]{1,40}$/;
   const PS = 'ps_'; // mã phụ kiện tạm của dòng phát sinh khi tính tiền bằng DomBaoGia.tinh
 
@@ -45,6 +58,7 @@ const DomQuyetToan = (function () {
   function dauBan(dc) {
     const o = {};
     TRUONG_DAU.forEach(k => { o[k] = String((dc || {})[k] || '').trim(); });
+    TRUONG_NGAY.forEach(k => { o[k] = C().isoNgay(o[k]) || ''; });
     return o;
   }
   /** "9:30", "9h30", "9 giờ 30" → "9 giờ 30 phút"; "14h" → "14 giờ"; chữ khác giữ nguyên. Thêm " ngày dd/mm/yyyy" nếu có ngày. */
@@ -131,45 +145,53 @@ const DomQuyetToan = (function () {
   /**
    * Các dòng chữ của bản in, dùng chung cho bản in A4 (QuyetToan.html) và Excel (XuatFile.html) để hai bản khớp nhau.
    * a = ảnh chụp (đã ẩn tên khách nếu là bản xem trên màn hình); cn = DomChungTu.congNoIn(a, …) (quyết toán), null nếu không có.
-   * → { canCu: [], thoiGian, thanhPhan: [] (NT khối lượng), noiDung: [] (đầu mục II / I), kinh: [], thanhToan: [] (quyết toán), ketLuan: [] }
+   * Mỗi dòng là { t, b, i }. → { tieuDe, phuDe, ngay, canCu: [], thoiGian (NT khối lượng, null nếu không), thanhPhan: [] (NT khối lượng),
+   *   noiDung: [] (đầu mục II / I), kinh: [], thanhToan: [] (quyết toán), tieuKetLuan, ketLuan: [] }
    */
   function chuBan(a, cn) {
     const K = C(), hd = a.hd || {}, t = a.thongTin || {}, ct = a.congTy || {}, kl = a.loai === 'nt_khoi_luong';
-    const canCu = [];
-    if (hd.canCuHD) canCu.push('• Căn cứ vào Hợp đồng số: ' + hd.canCuHD);
-    if (hd.canCuPO) canCu.push('• Căn cứ Đơn đặt hàng (PO) số: ' + hd.canCuPO);
-    if (!kl) canCu.push('• Căn cứ Biên bản nghiệm thu khối lượng hoàn thành và bàn giao đưa vào sử dụng ngày: ' + (a.ngayKL ? K.ngayVN(a.ngayKL) : '……'));
-    canCu.push('• Địa điểm công trình (Nơi lắp đặt): ' + (t.diaChi || '……'));
-    const bd = gioChu(hd.gioBatDau, a.ngay), kt = gioChu(hd.gioKetThuc, a.ngay);
-    const thoiGian = kl && (bd || kt) ? '- Thời gian tiến hành nghiệm thu: ' + [bd ? 'Bắt đầu: ' + bd : '', kt ? 'Kết thúc: ' + kt : ''].filter(Boolean).join('; ') + '.' : '';
-    const nguoi = (ten, cv) => '+ Ông/Bà: ' + (ten || '…………………………') + '          Chức vụ: ' + (cv || '……………');
-    const thanhPhan = kl ? ['I. THÀNH PHẦN THAM GIA NGHIỆM THU:',
-      '1. ĐẠI DIỆN BÊN MUA (BÊN ĐẶT HÀNG): ' + hoa(hd.benMua || t.tenKhach), nguoi(hd.daiDienMua, hd.chucVuMua),
-      '2. ĐẠI DIỆN BÊN BÁN (BÊN CUNG CẤP & LẮP ĐẶT): ' + hoa(ct.ten || 'Thành Kính'), nguoi(ct.nguoiDaiDien, ct.chucVu)] : [];
-    const noiDung = kl ? ['II. NỘI DUNG NGHIỆM THU KHỐI LƯỢNG:', 'Các bên tiến hành kiểm tra, đo đạc khối lượng kính đã cung ứng và lắp đặt thực tế tại công trình như sau:',
-      '(Lưu ý: Kích thước kính tính theo đơn vị milimet (mm), diện tích theo mét vuông (m²).)']
-      : ['I. BẢNG ĐỐI CHIẾU GIÁ TRỊ ĐẶT HÀNG VÀ QUYẾT TOÁN THỰC TẾ'];
-    const kinh = [t.loaiKinh ? 'Chủng loại kính: ' + t.loaiKinh : '', t.loaiSap ? 'Chủng loại sập và màu sập: ' + t.loaiSap : ''].filter(Boolean);
+    const L = (t1, b, i) => ({ t: t1, b: !!b, i: !!i });
+    // Số + ngày ký: "0108/HĐNT/2026 ký ngày 01/08/2026"; ô số cũ đã ghi "ký ngày" thì giữ nguyên.
+    const soNgay = (so, ngay) => {
+      const s = String(so || '').replace(/[.\s]+$/, '');
+      if (ngay) return (s || TRONG) + ' ký ngày ' + K.ngayVN(ngay);
+      return /ký\s+ngày/i.test(s) ? s : (s || TRONG) + ' ký ngày ' + TRONG;
+    };
+    const canCu = [L('• Căn cứ vào Hợp đồng nguyên tắc số: ' + soNgay(hd.canCuHD, hd.ngayHD) + '.'),
+      L('• Căn cứ Đơn đặt hàng (PO) số: ' + soNgay(hd.canCuPO, hd.ngayPO))];
+    if (!kl) canCu.push(L('• Căn cứ Biên bản nghiệm thu khối lượng hoàn thành và bàn giao đưa vào sử dụng ngày: ' + (a.ngayKL ? K.ngayVN(a.ngayKL) : TRONG)));
+    canCu.push(L('• Địa điểm công trình (Nơi lắp đặt): ' + (t.diaChi || TRONG)));
+    const gio = g => gioChu(g, a.ngay) || '…… giờ …… phút ngày ' + (K.isoNgay(a.ngay) ? K.ngayVN(K.isoNgay(a.ngay)) : TRONG);
+    // File mẫu: "Kết thúc" xuống dòng, thụt vào bằng khoảng trắng cho thẳng "Bắt đầu".
+    const thoiGian = kl ? L('- Thời gian tiến hành nghiệm thu: Bắt đầu: ' + gio(hd.gioBatDau) + '\n' + ' '.repeat(57) + 'Kết thúc: ' + gio(hd.gioKetThuc)) : null;
+    const nguoi = (xung, ten, cv) => { const trai = '+ ' + (xung || 'Ông') + ': ' + (hoa(ten) || '…………………………'); return L(trai + ' '.repeat(Math.max(8, 44 - trai.length)) + 'Chức vụ: ' + (cv || TRONG)); };
+    const thanhPhan = kl ? [L('I. THÀNH PHẦN THAM GIA NGHIỆM THU:', 1),
+      L('1. ĐẠI DIỆN BÊN MUA (BÊN ĐẶT HÀNG): ' + (hoa(hd.benMua || t.tenKhach) || TRONG), 1), nguoi(hd.xungMua, hd.daiDienMua, hd.chucVuMua),
+      L('2. ĐẠI DIỆN BÊN BÁN (BÊN CUNG CẤP & LẮP ĐẶT): ' + hoa(ct.ten || 'Thành Kính'), 1), nguoi(hd.xungBan, ct.nguoiDaiDien, ct.chucVu)] : [];
+    const noiDung = kl ? [L('II. NỘI DUNG NGHIỆM THU KHỐI LƯỢNG:', 1), L('Các bên tiến hành kiểm tra, đo đạc khối lượng kính đã cung ứng và lắp đặt thực tế tại công trình như sau:'),
+      L('(Lưu ý: Kích thước kính tính theo đơn vị milimet (mm) để đảm bảo độ chính xác khi gia công tại nhà máy).')]
+      : [L('I. BẢNG ĐỐI CHIẾU GIÁ TRỊ ĐẶT HÀNG VÀ QUYẾT TOÁN THỰC TẾ', 1)];
+    const kinh = [L('Chủng loại kính: ' + (t.loaiKinh || TRONG)), L('Màu kính: ' + (hd.mauKinh || TRONG)), L('Chủng loại sập và mầu sập: ' + (t.loaiSap || TRONG))];
     const thanhToan = [], ketLuan = [];
     if (!kl && a.qt) {
-      const q = a.qt, coVat = !!q.vat;
-      thanhToan.push('II. TÌNH HÌNH THANH TOÁN VÀ CÔNG NỢ SAU QUYẾT TOÁN',
-        '1. Tổng giá trị quyết toán thực tế' + (coVat ? ' (Đã bao gồm VAT)' : '') + ': ' + tien(q.tong) + ' VNĐ', '   (Bằng chữ: ' + q.bangChu + '.)');
+      const q = a.qt, vat = q.vat ? ' (Đã bao gồm VAT)' : '';
+      thanhToan.push(L('II. TÌNH HÌNH THANH TOÁN VÀ CÔNG NỢ SAU QUYẾT TOÁN', 1),
+        L('1. Tổng giá trị quyết toán thực tế' + vat + ': ' + tien(q.tong) + ' VNĐ', 1), L('   (Bằng chữ: ' + q.bangChu + '.)', 0, 1));
       if (cn) {
-        const lan = cn.phieu.map((p, i) => 'lần ' + (i + 1) + (p.ngay ? ' ngày ' + K.ngayVN(p.ngay) : '') + ': ' + tien(p.soTien) + ' VNĐ');
-        thanhToan.push('2. Số tiền Bên Mua đã tạm ứng/thanh toán' + (cn.tinhDen ? ' (tính đến ngày ' + K.ngayVN(cn.tinhDen) + ')' : '') + ': '
-          + (cn.phieu.length ? tien(cn.daThu) + ' VNĐ' + (cn.phieu.length > 1 || cn.phieu[0].ngay ? ' (' + lan.join('; ') + ')' : '') + '.' : 'chưa có.'));
-        if (cn.traThua) thanhToan.push('3. Bên Mua đã thanh toán thừa, Bên Bán trả lại Bên Mua: ' + tien(cn.traThua) + ' VNĐ (Bằng chữ: ' + DomBaoGia.bangChu(cn.traThua) + ').');
-        else if (cn.tatToan) thanhToan.push('3. Số tiền còn lại Bên Mua phải thanh toán cho Bên Bán: 0 VNĐ (đã thanh toán đủ).');
-        else thanhToan.push('3. Số tiền còn lại Bên Mua phải thanh toán cho Bên Bán đợt này: ' + tien(cn.conNo) + ' VNĐ (Bằng chữ: ' + cn.bangChuConNo + ').');
+        const n = cn.phieu.length;
+        thanhToan.push(L('2. Số tiền Bên Mua đã tạm ứng/thanh toán' + (n === 1 ? ' đợt 1' : n > 1 ? ' đợt 1 đến đợt ' + n : '') + ': ' + tien(cn.daThu) + ' VNĐ'
+          + (cn.daThu ? ' (' + DomBaoGia.bangChu(cn.daThu) + ')' : '') + '.', 1));
+        if (cn.traThua) thanhToan.push(L('3. Bên Mua đã thanh toán thừa, Bên Bán trả lại Bên Mua: ' + tien(cn.traThua) + ' VNĐ (Bằng chữ: ' + DomBaoGia.bangChu(cn.traThua) + ').', 1));
+        else if (cn.tatToan) thanhToan.push(L('3. Số tiền còn lại Bên Mua phải thanh toán cho Bên Bán đợt này: 0 VNĐ (đã thanh toán đủ).', 1));
+        else thanhToan.push(L('3. Số tiền còn lại Bên Mua phải thanh toán cho Bên Bán đợt này: ' + tien(cn.conNo) + ' VNĐ (Bằng chữ: ' + cn.bangChuConNo + ').', 1));
       }
-      ketLuan.push('- Hai bên thống nhất nghiệm thu giá trị quyết toán' + (hd.canCuPO ? ' của Đơn đặt hàng (PO) số ' + hd.canCuPO : '') + ' với số tiền là: '
-        + tien(q.tong) + ' VNĐ' + (coVat ? ' (Đã bao gồm VAT)' : '') + '.');
+      ketLuan.push(L('- Hai bên thống nhất nghiệm thu giá trị quyết toán của Đơn đặt hàng (PO) số ' + soNgay(hd.canCuPO, hd.ngayPO) + ' với số tiền là: ' + tien(q.tong) + ' VNĐ' + vat + '.'));
     }
-    String(a.ketLuan || '').split('\n').map(x => x.trim()).filter(Boolean).forEach(x => ketLuan.push(x));
-    return { canCu, thoiGian, thanhPhan, noiDung, kinh, thanhToan, ketLuan, ngay: ngayDai(a.ngay),
-      tieuKetLuan: kl ? 'III. KẾT LUẬN NGHIỆM THU:' : 'III. KẾT LUẬN', phuDe: kl && hd.canCuPO ? '(Theo từng đơn đặt hàng - PO)' : kl ? '' : '(GIÁ TRỊ HOÀN THÀNH THỰC TẾ)' };
+    // File mẫu in đậm hai dòng đầu kết luận nghiệm thu khối lượng.
+    String(a.ketLuan || '').split('\n').map(x => x.trim()).filter(Boolean).forEach(x => ketLuan.push(L(x, kl && /^- (Về số lượng|Kết luận chung)/.test(x))));
+    return { tieuDe: hoa(a.tieuDe), phuDe: PHU_DE[a.loai] || '', ngay: ngayDai(a.ngay), canCu, thoiGian, thanhPhan, noiDung, kinh, thanhToan,
+      tieuKetLuan: L(kl ? 'III. KẾT LUẬN NGHIỆM THU:' : 'III. KẾT LUẬN', 1), ketLuan };
   }
 
-  return { KET_LUAN, TRUONG_DAU, phatSinh, batPhatSinh, dauBan, gioChu, khoiLuong, quyetToan, ganAnh, chuBan, ngayDai };
+  return { KET_LUAN, TRUONG_DAU, COT, phatSinh, batPhatSinh, dauBan, gioChu, khoiLuong, quyetToan, ganAnh, chuBan, ngayDai };
 })();

@@ -79,7 +79,7 @@
       baoDoi(id);
     });
   }
-  const TEN_O = { canCuHD: 'Căn cứ hợp đồng', canCuPO: 'Đơn đặt hàng (PO)', gioBatDau: 'Giờ bắt đầu', gioKetThuc: 'Giờ kết thúc', benMua: 'Bên mua', daiDienMua: 'Đại diện bên mua',
+  const TEN_O = { canCuHD: 'Hợp đồng nguyên tắc số', ngayHD: 'Ngày ký hợp đồng', canCuPO: 'Đơn đặt hàng (PO) số', ngayPO: 'Ngày ký PO', xungMua: 'Ông/Bà (bên mua)', xungBan: 'Ông/Bà (bên bán)', mauKinh: 'Màu kính', gioBatDau: 'Giờ bắt đầu', gioKetThuc: 'Giờ kết thúc', benMua: 'Bên mua', daiDienMua: 'Đại diện bên mua',
     chucVuMua: 'Chức vụ bên mua', ketLuan: 'Kết luận', coPhatSinh: 'Có chi phí phát sinh', donGia: 'Đơn giá', giaNhap: 'Giá nhập', ghiChuIn: 'Lưu ý trên bản in', noiDung: 'Nội dung thêm trên bản in', anCongNo: 'In kèm công nợ', ngay: 'Ngày', ngayHenGiao: 'Ngày hẹn giao', nhaCungCap: 'Nhà cung cấp', trangThai: 'Trạng thái đơn', lamTron: 'Làm tròn', 'chietKhau.giaTri': 'Chiết khấu', 'chietKhau.kieu': 'Kiểu chiết khấu', 'vat.phanTram': 'VAT' };
   const tenO = k => TEN_O[k] || (/^giaTang\./.test(k) ? 'Giá tầng' : /^giaTam\./.test(k) ? 'Giá tấm' : /^giaPhuKien\./.test(k) ? 'Giá phụ kiện' : /^giaNhapTang\./.test(k) ? 'Giá nhập tầng' : /^ps(Ten|DonVi|SL)\./.test(k) ? 'Chi phí phát sinh' : /^psGia\./.test(k) ? 'Giá phát sinh' : k);
   async function guiHet(id, loai) {
@@ -388,10 +388,23 @@
   // In bằng hộp in của trình duyệt (chọn "Lưu dưới dạng PDF" để có file). Chỉ in trang A4, ẩn phần còn lại.
   // kem: các bản in đi kèm sau bản chính, mỗi bản sang trang mới (16/12/2026: bản số đo gốc in vật tư chung một bản qua a._kem, không dùng kem nữa).
   async function inRa(a, meta, kem) {
+    const t0 = Date.now();
     try {
       a = await chuanBiIn(await V3.coTen(a, meta));
       kem = await Promise.all((kem || []).map(async x => chuanBiIn(await V3.coTen(x, null))));
     } catch (e) { V3.bao('Chưa in được: ' + e.message, { loi: true }); return; }
+    // Phải chờ máy chủ (hình vẽ của đơn đặt kính, tên khách đang ẩn): trình duyệt chỉ mở hộp in ngay sau cú bấm
+    // (Safari khoảng 1 giây, Chrome 5 giây), chờ lâu hơn thì window.print() bị bỏ qua không báo gì → hỏi bấm In lần nữa.
+    const ua = navigator.userActivation;
+    if (Date.now() - t0 > 800 || (ua && !ua.isActive)) {
+      const d = V3.hop({ tieuDe: 'Bản in đã sẵn sàng', than: h('p', { style: 'margin:0', text: a.tieuDe + ' đã chuẩn bị xong. Bấm In để mở hộp in (chọn "Lưu dưới dạng PDF" nếu cần tệp).' }),
+        chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Thôi'),
+          h('button', { type: 'button', class: 'btn pri', autofocus: true, onclick: () => { d.dong(); moIn(a, meta, kem); } }, ico('print'), 'In')) });
+      return;
+    }
+    moIn(a, meta, kem);
+  }
+  function moIn(a, meta, kem) {
     const vung = document.getElementById('vung-in') || document.body.appendChild(h('div', { id: 'vung-in' }));
     vung.replaceChildren(veThat(a, meta), ...kem.map(x => veThat(x, null)));
     const tieuDe = document.title;

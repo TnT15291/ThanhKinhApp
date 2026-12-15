@@ -75,15 +75,20 @@
     const tong = h('section', { class: 'card' }, h('h2', { text: 'Tóm tắt' }), h('div', { class: 'tien' },
       dongT('Theo đơn đặt hàng', so(kl.datTam) + ' tấm · ' + m2(kl.datM2) + ' m²'), dongT('Thực tế', so(kl.thucTam) + ' tấm · ' + m2(kl.thucM2) + ' m²'),
       dongT('Tấm có số thực tế', kl.soDaNhap + '/' + kl.dong.length), kl.phatSinh.length ? dongT('Chi phí phát sinh', kl.phatSinh.length + ' dòng') : null));
+    // Ô trống in "……" để ghi tay (chữ cố định của bản in như file mẫu, 16/12/2026).
+    const xung = duong => C.o(id, KL, duong, { placeholder: 'Ông', list: 'qt-xung', class: 'xung' });
     const form = h('section', { class: 'card' }, h('h2', { text: 'Thông tin trên bản in' }), h('div', { class: 'form' },
+      h('datalist', { id: 'qt-xung' }, h('option', { value: 'Ông' }), h('option', { value: 'Bà' })),
       fld('Ngày nghiệm thu', C.o(id, KL, 'ngay', { kieu: 'date' }), 'Trống = ngày chốt.'),
       fld('Giờ bắt đầu', C.o(id, KL, 'gioBatDau', { placeholder: '9:30' })), fld('Giờ kết thúc', C.o(id, KL, 'gioKetThuc', { placeholder: '10:30' })),
-      fld('Căn cứ hợp đồng số', C.o(id, KL, 'canCuHD', { placeholder: '0108/HĐNT/2026 ký ngày 01/08/2026' }), 'Trống = không in dòng này.', true),
-      fld('Đơn đặt hàng (PO) số', C.o(id, KL, 'canCuPO', { placeholder: '1510/2026 ký ngày 15/10/2026' }), 'Trống = không in dòng này.', true),
+      fld('Hợp đồng nguyên tắc số', C.o(id, KL, 'canCuHD', { placeholder: '0108/HĐNT/2026/TT-TM3D' })), fld('Ngày ký hợp đồng', C.o(id, KL, 'ngayHD', { kieu: 'date' })),
+      fld('Đơn đặt hàng (PO) số', C.o(id, KL, 'canCuPO', { placeholder: '1510/2026/TM3D-TT' })), fld('Ngày ký PO', C.o(id, KL, 'ngayPO', { kieu: 'date' })),
+      fld('Màu kính', C.o(id, KL, 'mauKinh', { placeholder: 'màu Ghi Việt Nhật' }), 'Chủng loại kính, loại sập lấy ở thông tin công trình.', true),
       fld('Bên mua (bên đặt hàng)', C.o(id, KL, 'benMua', { placeholder: 'Trống = tên khách' }), null, true),
-      fld('Đại diện bên mua', C.o(id, KL, 'daiDienMua')), fld('Chức vụ', C.o(id, KL, 'chucVuMua')),
-      h('p', { class: 'muted full', style: 'margin:0;font-size:12px', text: 'Bên bán: tên công ty, người đại diện, chức vụ lấy ở Cài đặt → Công ty. Thông tin này in ở cả Giá trị quyết toán.' }),
-      fld('Kết luận', C.o(id, KL, 'ketLuan', { kieu: 'area', placeholder: QT.KET_LUAN[KL] }), 'Trống = kết luận mặc định (chữ mờ).', true),
+      fld('Ông/Bà (bên mua)', xung('xungMua')), fld('Đại diện bên mua', C.o(id, KL, 'daiDienMua')), fld('Chức vụ', C.o(id, KL, 'chucVuMua')),
+      fld('Ông/Bà (bên bán)', xung('xungBan'), 'Tên công ty, người đại diện, chức vụ bên bán lấy ở Cài đặt → Công ty.'),
+      h('p', { class: 'muted full', style: 'margin:0;font-size:12px', text: 'Ô để trống in "……………" để ghi tay. Thông tin này in ở cả Giá trị quyết toán.' }),
+      fld('Kết luận', C.o(id, KL, 'ketLuan', { kieu: 'area', placeholder: QT.KET_LUAN[KL] }), 'Trống = kết luận như file mẫu (chữ mờ).', true),
       fld('Lưu ý', C.o(id, KL, 'ghiChuIn', { kieu: 'area' }), null, true)));
     return h('div', { class: 'ctu' }, thanh, nhacChot(id, KL, anh), h('div', { class: 'ctgrid' }, h('div', null, bang, ps), h('div', null, tong, form, C.dsBan(id, KL))), C.xemTruoc(anh));
   }
@@ -131,28 +136,29 @@
       h('p', { class: 'muted', style: 'margin:10px 0 0;font-size:12px', text: 'Đã thanh toán lấy theo phiếu thu ở tab Thu chi, tính lúc xem / in.' }));
     const form = h('section', { class: 'card' }, h('h2', { text: 'Thông tin trên bản in' }), h('div', { class: 'form' },
       fld('Ngày', C.o(id, QTT, 'ngay', { kieu: 'date' }), 'Trống = ngày chốt.'),
-      fld('Kết luận', C.o(id, QTT, 'ketLuan', { kieu: 'area', placeholder: QT.KET_LUAN[QTT] }), 'Dòng đầu (số tiền quyết toán) app tự ghi. Trống = kết luận mặc định (chữ mờ).', true),
+      fld('Kết luận', C.o(id, QTT, 'ketLuan', { kieu: 'area', placeholder: QT.KET_LUAN[QTT] }), 'Dòng đầu (PO, số tiền quyết toán) app tự ghi. Trống = kết luận như file mẫu (chữ mờ).', true),
       fld('Lưu ý', C.o(id, QTT, 'ghiChuIn', { kieu: 'area' }), null, true),
-      h('p', { class: 'muted full', style: 'margin:0;font-size:12px' }, 'Căn cứ hợp đồng, PO, bên mua: sửa ở phần ', h('button', { type: 'button', class: 'lk', onclick: () => x.chuyen(KL) }, 'NT khối lượng'), '.')));
+      h('p', { class: 'muted full', style: 'margin:0;font-size:12px' }, 'Căn cứ hợp đồng, PO, màu kính, bên mua: sửa ở phần ', h('button', { type: 'button', class: 'lk', onclick: () => x.chuyen(KL) }, 'NT khối lượng'), '.')));
     return h('div', { class: 'ctu' }, thanh, nguon, thieu, nhacChot(id, QTT, anh), h('div', { class: 'ctgrid' }, h('div', null, bang), h('div', null, tong, form, C.dsBan(id, QTT))), C.xemTruoc(anh));
   }
 
   V3.QTM = { noiDung: (id, p, x) => (p === KL ? manKL(id, x) : manQT(id, x)) };
 
   // ---------- Bản in A4 (như file mẫu: quốc hiệu, căn cứ, bảng, kết luận, chữ ký hai bên) ----------
-  const IN = V3.IN, td = IN.td;
-  // Đoạn chữ: dòng đề mục "I.", "II.", "III." in đậm như file mẫu.
-  const doan = ds => (ds.length ? h('div', { class: 'a4-chu' }, ds.map(x => h('p', { class: /^[IVX]+\. /.test(x) ? 'muc' : null, text: x }))) : null);
-  function dauTrang(a, c) {
-    return [h('div', { class: 'a4-qh' }, h('b', { text: 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM' }), h('b', { class: 'qh2', text: 'Độc lập - Tự do - Hạnh phúc' }), h('div', { text: '---------------o0o---------------' })),
-      h('div', { class: 'a4-td2' }, h('h1', { text: a.tieuDe }), c.phuDe ? h('b', { text: c.phuDe }) : null, h('i', { text: c.ngay })),
+  // 16/12/2026: chữ, cỡ chữ, màu theo đúng file mẫu (Times New Roman, tiêu đề xanh đậm, nền xanh 8DB3E2 / cam nhạt FBE2D5). Chữ ở DomQuyetToan.chuBan.
+  const IN = V3.IN, td = IN.td, COT = QT.COT;
+  const doan = ds => (ds.length ? h('div', { class: 'a4-chu' }, ds.map(x => h('p', { class: [x.b ? 'dam' : '', x.i ? 'ng' : ''].join(' ').trim() || null, text: x.t }))) : null);
+  function dauTrang(trang, a, c) {
+    trang.classList.add('hsct');
+    return [h('div', { class: 'a4-qh' }, h('b', { text: 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM' }), h('b', { text: 'Độc lập - Tự do - Hạnh phúc' }), h('div', { text: '---------------o0o---------------' })),
+      h('div', { class: 'a4-td2' }, h('h1', { text: c.tieuDe }), c.phuDe ? h('b', { text: c.phuDe }) : null), h('p', { class: 'a4-ngay', text: c.ngay }),
       doan(c.canCu), c.thoiGian ? doan([c.thoiGian]) : null];
   }
-  function chanTrang(a, meta, c, benMua, benBan) {
+  function chanTrang(a, meta, c) {
     return [doan([c.tieuKetLuan].concat(c.ketLuan)),
       a.ghiChuIn ? h('p', { class: 'a4-luuy', text: 'Lưu ý: ' + a.ghiChuIn }) : null,
-      h('div', { class: 'a4-ky' }, [['Đại diện bên mua', benMua], ['Đại diện bên bán', benBan]].map(x => h('div', null, h('b', { text: x[0] }), h('i', { text: '(Ký, ghi rõ họ tên và đóng dấu)' }),
-        x[1] ? h('div', { style: 'margin-top:22mm;font-weight:bold', text: x[1] }) : null))),
+      h('div', { class: 'a4-ky' }, [[COT.benMua, tenMua(a)], [COT.benBan, tenBan(a)]].map(x => h('div', null, h('b', { text: x[0] }), h('i', { text: COT.kyTen }),
+        x[1] ? h('div', { class: 'ten', text: x[1] }) : null))),
       h('div', { class: 'a4-ma', text: (a.thongTin.id || '') + ' · ' + DomChungTu.LOAI[a.loai] + (meta && meta.phienBan ? ' · bản chốt v' + meta.phienBan : (a.phienBan ? ' · bản chốt v' + a.phienBan : ' · bản nháp')) })];
   }
   const tenBan = a => String((a.congTy || {}).nguoiDaiDien || '');
@@ -160,48 +166,46 @@
 
   IN.them(KL, (trang, a, meta) => {
     const c = QT.chuBan(a, null), kl = a.kl, s3 = n => IN.so(n, 3);
-    const bang = h('table', { class: 'a4-bang nho kl' },
+    const bang = h('table', { class: 'a4-bang kl' },
       h('thead', null,
-        h('tr', null, h('th', { rowspan: 3, text: 'TT' }), h('th', { rowspan: 3, text: 'Ký hiệu' }), h('th', { colspan: 5, class: 'dat', text: 'THEO ĐƠN ĐẶT HÀNG' }), h('th', { colspan: 5, class: 'tt', text: 'THEO NGHIỆM THU THỰC TẾ' })),
-        h('tr', null, ['dat', 'tt'].map(k => [h('th', { colspan: 2, class: k, text: 'Kích thước khung' }), h('th', { rowspan: 2, class: k, text: 'Diện tích/ bộ (m²)' }),
-          h('th', { rowspan: 2, class: k, text: 'SL' }), h('th', { rowspan: 2, class: k, text: '∑ Diện tích thành phẩm (m²)' })])),
-        h('tr', null, ['dat', 'tt'].map(k => [h('th', { class: k, text: 'Rộng' }), h('th', { class: k, text: 'Cao' })]))),
+        h('tr', null, h('th', { rowspan: 3, class: 'dat', text: COT.tt }), h('th', { rowspan: 3, class: 'dat', text: COT.ky }), h('th', { colspan: 5, class: 'dat', text: COT.dat }), h('th', { colspan: 5, class: 'tt', text: COT.thuc })),
+        h('tr', null, ['dat', 'tt'].map(k => [h('th', { colspan: 2, class: k, text: COT.kt }), h('th', { rowspan: 2, class: k, text: COT.dt }),
+          h('th', { rowspan: 2, class: k, text: COT.sl }), h('th', { rowspan: 2, class: k, text: COT.tongKL })])),
+        h('tr', null, ['dat', 'tt'].map(k => [h('th', { class: k, text: COT.rong }), h('th', { class: k, text: COT.cao })]))),
       h('tbody', null, IN.thanTheoTang(a, kl.dong, 12, (d, k) => h('tr', null, td(d.stt), IN.tdKy(k),
-        td(d.dat.rong, { class: 's' }), td(d.dat.cao, { class: 's' }), td(s3(d.dat.m2Tam), { class: 's' }), td(d.dat.sl, { class: 's' }), td(s3(d.dat.m2), { class: 's' }),
-        td(d.thucTe.rong, { class: 's' }), td(d.thucTe.cao, { class: 's' }), td(s3(d.thucTe.m2Tam), { class: 's' }), td(d.thucTe.sl, { class: 's' }), td(s3(d.thucTe.m2), { class: 's' })))),
-      h('tfoot', null, h('tr', { class: 'tong' }, td('TỔNG KHỐI LƯỢNG', { colspan: 5 }), td(IN.so(kl.datTam), { class: 's' }), td(s3(kl.datM2), { class: 's' }),
-        td('', { colspan: 3 }), td(IN.so(kl.thucTam), { class: 's' }), td(s3(kl.thucM2), { class: 's' }))));
-    // Chi phí phát sinh: bảng nhỏ dưới phần thực tế (nửa phải), như góp ý 16/12/2026.
-    const ps = kl.phatSinh.length ? h('table', { class: 'a4-bang nho a4-ps' },
+        td(d.dat.rong), td(d.dat.cao), td(s3(d.dat.m2Tam)), td(d.dat.sl), td(s3(d.dat.m2)),
+        td(d.thucTe.rong), td(d.thucTe.cao), td(s3(d.thucTe.m2Tam)), td(d.thucTe.sl), td(s3(d.thucTe.m2))))),
+      h('tfoot', null, h('tr', { class: 'tong' }, td(COT.tongKhoiLuong, { colspan: 4 }), td(''), td(IN.so(kl.datTam)), td(s3(kl.datM2)),
+        td('', { colspan: 3 }), td(IN.so(kl.thucTam)), td(s3(kl.thucM2)))));
+    // Chi phí phát sinh: bảng nhỏ dưới phần thực tế (nửa phải), như góp ý 16/12/2026 (file mẫu không có phần này).
+    const ps = kl.phatSinh.length ? h('table', { class: 'a4-bang a4-ps' },
       h('thead', null, h('tr', null, h('th', { colspan: 4, class: 'tt', text: 'CHI PHÍ PHÁT SINH' })), h('tr', null, ['TT', 'Nội dung', 'Đơn vị', 'Khối lượng'].map(t => h('th', { class: 'tt', text: t })))),
-      h('tbody', null, kl.phatSinh.map((p, i) => h('tr', null, td(i + 1), td(p.noiDung), td(p.donVi), td(IN.so(p.sl), { class: 's' }))))) : null;
-    trang.append(...[...dauTrang(a, c), doan(c.thanhPhan), doan(c.noiDung), doan(c.kinh), bang, ps,
-      ...chanTrang(a, meta, c, tenMua(a), tenBan(a))].filter(Boolean));
+      h('tbody', null, kl.phatSinh.map((p, i) => h('tr', null, td(i + 1), td(p.noiDung, { class: 'trai' }), td(p.donVi), td(IN.so(p.sl)))))) : null;
+    trang.append(...[...dauTrang(trang, a, c), doan(c.thanhPhan), doan(c.noiDung), doan(c.kinh), bang, ps, ...chanTrang(a, meta, c)].filter(Boolean));
   });
 
   IN.them(QTT, (trang, a, meta) => {
     const cn = IN.congNo(a), c = QT.chuBan(a, cn), q = a.qt, nK = q.dong.length, nPK = q.phuKien.length, coDC = q.chietKhau || q.vat;
+    const th = (t, p) => h('th', Object.assign({ class: 'dat', text: t }, p));
     const bang = h('table', { class: 'a4-bang qt' },
       h('thead', null,
-        h('tr', null, h('th', { rowspan: 2, text: 'TT' }), h('th', { rowspan: 2, text: 'Ký hiệu' }), h('th', { colspan: 2, text: 'Kích thước khung' }), h('th', { rowspan: 2, text: 'Diện Tích/ bộ (m²)' }),
-          h('th', { rowspan: 2, text: 'SL' }), h('th', { rowspan: 2, text: '∑ diện tích thành phẩm (m²)' }), h('th', { rowspan: 2, text: 'Đơn giá (VNĐ)' }), h('th', { rowspan: 2, text: 'Thành tiền (VNĐ)' })),
-        h('tr', null, h('th', { text: 'Rộng' }), h('th', { text: 'Cao' }))),
+        h('tr', null, th(COT.tt, { rowspan: 2 }), th(COT.ky, { rowspan: 2 }), th(COT.kt, { colspan: 2 }), th(COT.dt, { rowspan: 2 }),
+          th(COT.sl, { rowspan: 2 }), th(COT.tongQT, { rowspan: 2 }), th(COT.donGia, { rowspan: 2 }), th(COT.thanhTien, { rowspan: 2 })),
+        h('tr', null, th(COT.rong), th(COT.cao))),
       h('tbody', null,
-        IN.thanTheoTang(a, q.dong, 9, (d, k) => h('tr', null, td(d.stt), IN.tdKy(k), td(d.rong, { class: 's' }), td(d.cao, { class: 's' }), td(IN.so(d.m2Tam, 6), { class: 's' }), td(d.sl, { class: 's' }),
-          td(IN.so(d.m2, 6), { class: 's' }), td(IN.tien(d.donGia), { class: 's' }), td(IN.tien(d.thanhTien), { class: 's' }))),
-        q.phuKien.map((p, i) => h('tr', null, td(nK + i + 1), td(''), td(p.ten + (p.donVi ? ' (' + p.donVi + ')' : ''), { colspan: 3 }), td(IN.so(p.sl), { class: 's' }), td(''),
-          td(IN.tien(p.donGia), { class: 's' }), td(IN.tien(p.thanhTien), { class: 's' }))),
+        IN.thanTheoTang(a, q.dong, 9, (d, k) => h('tr', null, td(d.stt), IN.tdKy(k), td(d.rong), td(d.cao), td(IN.so(d.m2Tam, 6)), td(d.sl),
+          td(IN.so(d.m2, 6)), td(IN.tien(d.donGia)), td(IN.tien(d.thanhTien)))),
+        q.phuKien.map((p, i) => h('tr', null, td(nK + i + 1), td(''), td(p.ten + (p.donVi ? ' (' + p.donVi + ')' : ''), { colspan: 3, class: 'trai' }), td(IN.so(p.sl)), td(''),
+          td(IN.tien(p.donGia)), td(IN.tien(p.thanhTien)))),
         q.phatSinh.length ? h('tr', { class: 'tang' }, td('Chi phí phát sinh', { colspan: 9 })) : null,
-        q.phatSinh.map((p, i) => h('tr', null, td(nK + nPK + i + 1), td(''), td(p.noiDung + (p.donVi ? ' (' + p.donVi + ')' : ''), { colspan: 3 }), td(IN.so(p.sl), { class: 's' }), td(''),
-          td(IN.tien(p.donGia), { class: 's' }), td(IN.tien(p.thanhTien), { class: 's' })))),
+        q.phatSinh.map((p, i) => h('tr', null, td(nK + nPK + i + 1), td(''), td(p.noiDung + (p.donVi ? ' (' + p.donVi + ')' : ''), { colspan: 3, class: 'trai' }), td(IN.so(p.sl)), td(''),
+          td(IN.tien(p.donGia)), td(IN.tien(p.thanhTien))))),
       h('tfoot', null,
-        h('tr', { class: 'tong' }, td('TỔNG THÀNH TIỀN', { colspan: 5 }), td(IN.so(q.tongTam), { class: 's' }), td(IN.so(q.tongM2, 6), { class: 's' }), td(''), td(IN.tien(coDC ? q.tamTinh : q.tong), { class: 's' })),
-        q.chietKhau ? h('tr', null, td('Chiết khấu', { colspan: 8 }), td('−' + IN.tien(q.chietKhau), { class: 's' })) : null,
-        q.vat ? h('tr', null, td('VAT ' + IN.so(q.vatPhanTram) + '%', { colspan: 8 }), td(IN.tien(q.vat), { class: 's' })) : null,
-        coDC ? h('tr', { class: 'tong' }, td('TỔNG GIÁ TRỊ QUYẾT TOÁN', { colspan: 8 }), td(IN.tien(q.tong), { class: 's' })) : null,
-        h('tr', { class: 'chu' }, td('Bằng chữ: ' + q.bangChu + '.', { colspan: 9 }))));
-    trang.append(...[...dauTrang(a, c), doan(c.noiDung), doan(c.kinh), bang, doan(c.thanhToan),
-      ...chanTrang(a, meta, c, tenMua(a), tenBan(a))].filter(Boolean));
+        h('tr', { class: 'tong' }, td(COT.tongThanhTien, { colspan: 5 }), td(IN.so(q.tongTam)), td(IN.so(q.tongM2, 6)), td(''), td(IN.tien(coDC ? q.tamTinh : q.tong))),
+        q.chietKhau ? h('tr', { class: 'dc' }, td('Chiết khấu', { colspan: 8 }), td('−' + IN.tien(q.chietKhau))) : null,
+        q.vat ? h('tr', { class: 'dc' }, td('VAT ' + IN.so(q.vatPhanTram) + '%', { colspan: 8 }), td(IN.tien(q.vat))) : null,
+        coDC ? h('tr', { class: 'tong' }, td('TỔNG GIÁ TRỊ QUYẾT TOÁN', { colspan: 8 }), td(IN.tien(q.tong))) : null));
+    trang.append(...[...dauTrang(trang, a, c), doan(c.noiDung), doan(c.kinh), bang, doan(c.thanhToan), ...chanTrang(a, meta, c)].filter(Boolean));
   });
 })();
 </script>

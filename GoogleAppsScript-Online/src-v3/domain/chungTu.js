@@ -52,7 +52,7 @@ const DomChungTu = (function () {
     if (duong === 'chietKhau.kieu') return v === 'tien' ? 'tien' : 'phan_tram';
     if (duong === 'lamTron') return v === 'dong' ? 'dong' : 'tong';
     if (duong === 'trangThai') return TRANG_THAI_DON.some(t => t[0] === v) ? v : 'nhap';
-    if (duong === 'ngay' || duong === 'ngayHenGiao') return C().isoNgay(v);
+    if (duong === 'ngay' || duong === 'ngayHenGiao' || duong === 'ngayHD' || duong === 'ngayPO') return C().isoNgay(v);
     if (duong === 'anCongNo' || duong === 'coPhatSinh') return v === true || v === '1' || v === 'true' ? '1' : '';
     return String(v).replace(/\r/g, '').slice(0, DAI[duong] || 200);
   }

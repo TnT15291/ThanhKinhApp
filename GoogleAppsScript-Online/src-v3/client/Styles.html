@@ -589,12 +589,22 @@ table.ds tr.tang td { font-weight: 600; background: var(--surface-2); text-align
 table.ds.kl th.kl-dat { background: var(--info-soft); } table.ds.kl th.kl-tt { background: var(--amber-soft); }
 table.ds.ps input.c { width: 100%; min-width: 120px; } table.ds.ps input.c.dv { min-width: 70px; width: 90px; } table.ds.ps input.c.sl { width: 80px; min-width: 0; text-align: right; }
 table.ds.ps td:last-child { width: 1%; }
-.a4-qh { text-align: center; line-height: 1.5; } .a4-qh b { display: block; font-size: 13px; } .a4-qh .qh2 { font-size: 13px; }
-.a4-td2 { text-align: center; margin: 10px 0 8px; } .a4-td2 h1 { font-size: 16px; } .a4-td2 b, .a4-td2 i { display: block; margin-top: 2px; }
-.a4-chu { margin: 4px 0; } .a4-chu p { margin: 1px 0; white-space: pre-line; } .a4-chu p.muc { font-weight: 700; margin-top: 6px; }
-.a4-bang th.dat { background: #8DB3E2; } .a4-bang th.tt { background: #FBE4D5; }
+.a4-qh { text-align: center; line-height: 1.45; } .a4-qh b { display: block; }
+.a4-td2 { text-align: center; margin: 12px 0 4px; } .a4-td2 b { display: block; margin-top: 2px; }
+.a4-ngay { text-align: right; font-style: italic; margin: 2px 0 6px; }
+.a4-chu { margin: 4px 0; } .a4-chu p { margin: 1px 0; white-space: pre-wrap; } .a4-chu p.dam { font-weight: 700; } .a4-chu p.ng { font-style: italic; }
+/* 16/12/2026: theo file mẫu HSCT — Times New Roman 13 (quốc hiệu, tiêu đề, chữ ký 16), tiêu đề xanh đậm 1B365D, ô số căn giữa */
+.a4.hsct { font: 13px/1.4 "Times New Roman", Times, serif; }
+.a4.hsct .a4-qh, .a4.hsct .a4-td2 h1, .a4.hsct .a4-td2 b, .a4.hsct .a4-ky b, .a4.hsct .a4-ky i { font-size: 16px; }
+.a4.hsct .a4-td2 h1 { font-family: inherit; color: #1B365D; white-space: pre-line; } .a4.hsct .a4-td2 b { color: #1B365D; }
+.a4.hsct .a4-bang th { font-size: 12px; color: #000; } .a4.hsct .a4-bang td { text-align: center; vertical-align: middle; }
+.a4.hsct .a4-bang.kl th, .a4.hsct .a4-bang.kl td { font-size: 11.5px; padding: 2px 3px; }
+.a4.hsct .a4-bang td.trai { text-align: left; } .a4.hsct .a4-bang tr.dc td:first-child { text-align: right; font-weight: 700; }
+.a4.hsct .a4-bang tr.tong td { font-weight: 700; }
+.a4.hsct .a4-ky .ten { margin-top: 22mm; font-weight: 700; }
+.a4-bang th.dat { background: #8DB3E2; } .a4-bang th.tt { background: #FBE2D5; }
 .a4-bang th.dat, .a4-bang th.tt, .a4-bang tr.tong td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.a4-bang.kl tr.tong td, .a4-bang.qt tr.tong td { background: #FBE4D5; }
+.a4-bang.kl tr.tong td, .a4-bang.qt tr.tong td { background: #FBE2D5; }
 table.a4-bang.a4-ps { width: 52%; margin: 8px 0 0 auto; }
 #vung-in { display: none; }
 @media (max-width: 899px) {

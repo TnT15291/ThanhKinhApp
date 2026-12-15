@@ -137,8 +137,9 @@
     bang_ke: { cot: [5, 12, 9, 9, 11, 7, 14, 13, 16], taiKhoan: true, thongTin: a => [['Ngày lắp đặt:', ngayLap(a)]], bang: bangGia, ky: KY_BK },
     dat_kinh: { cot: [5, 12, 9, 9, 12, 7, 14, 30], thongTin: a => [['Nhà cung cấp:', a.nhaCungCap], ['Ngày hẹn giao:', a.ngayHenGiao ? K.ngayVN(a.ngayHenGiao) : '']], bang: bangDatKinh },
     bien_ban: { cot: [5, 10, 8, 8, 6, 10, 8, 8, 6, 10, 8, 11], thongTin: a => [['Ngày lắp đặt:', ngayLap(a)]], bang: bangBienBan, ky: KY_BB },
-    nt_khoi_luong: { cot: [5, 8, 8, 8, 9, 6, 11, 8, 8, 9, 6, 11], font: { name: 'Times New Roman', size: 11 }, toanBo: (X, a) => trangKL(X, a) },
-    quyet_toan: { cot: [5, 8, 9, 9, 10, 6, 12, 13, 16], font: { name: 'Times New Roman', size: 11 }, toanBo: (X, a) => trangQT(X, a) },
+    // NT khối lượng, Quyết toán: độ rộng cột, chữ Times New Roman 13 như sheet NT KLUONG / gt quyết toán của file mẫu.
+    nt_khoi_luong: { cot: [9.14, 8, 9.14, 9.14, 12.57, 9.14, 14.14, 12.71, 9.14, 12.43, 9.14, 12.43], font: { name: 'Times New Roman', size: 13 }, toanBo: (X, a) => trangKL(X, a) },
+    quyet_toan: { cot: [9.14, 8, 12.43, 9.14, 12.57, 11.43, 14.43, 14.57, 18.29], font: { name: 'Times New Roman', size: 13 }, toanBo: (X, a) => trangQT(X, a) },
     // Bản số đo gốc (16/12/2026): như bản in — dòng thợ đo, bảng số đo (kiểu lắp, mài xiết), phần vật tư, chữ ký thợ đo.
     so_do: { cot: [5, 9, 12, 8, 8, 10, 6, 12, 12, 12, 7], thongTin: a => [['Ngày lắp đặt:', ngayLap(a)]], sauTieuDe: dongThoDo, bang: bangSoDoGoc,
       ky: (ct, a) => [['Thợ đo', '(Ký, ghi rõ họ tên)', a.thoDo || '']] }
@@ -323,106 +324,123 @@
   }
 
   // ---------- NT khối lượng, Quyết toán (16/12/2026): như sheet NT KLUONG / gt quyết toán của file mẫu ----------
-  // Chữ lấy từ DomQuyetToan.chuBan (cùng chữ với bản in A4). Nửa theo đơn nền xanh 8DB3E2, nửa thực tế và dòng tổng nền cam nhạt như file mẫu.
-  const XANH = 'FF8DB3E2', CAM = 'FFFBE4D5';
-  const TD_X = Object.assign({}, TD, { nen: XANH, font: { bold: true, size: 10 } }), TD_C = Object.assign({}, TD, { nen: CAM, font: { bold: true, size: 10 } });
-  const dongChu = (X, s, k) => { X.o(X.r, 1, X.r, X.N, s, Object.assign({ al: { vertical: 'top', wrapText: true } }, k)); X.cao(s, X.rong); X.r++; };
-  const doanChu = (X, ds) => ds.forEach(s => dongChu(X, s, /^[IVX]+\. /.test(s) ? { font: { bold: true } } : null));
-  function dauQH(X, a, c) {
-    const N = X.N, giua = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    X.o(X.r, 1, X.r, N, 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', { font: { bold: true, size: 12 }, al: giua }); X.r++;
-    X.o(X.r, 1, X.r, N, 'Độc lập - Tự do - Hạnh phúc', { font: { bold: true, size: 12 }, al: giua }); X.r++;
-    X.o(X.r, 1, X.r, N, '---------------o0o---------------', { al: giua }); X.r += 2;
-    X.o(X.r, 1, X.r, N, String(a.tieuDe || '').toLocaleUpperCase('vi-VN'), { font: { bold: true, size: 14 }, al: giua });
-    X.ws.getRow(X.r).height = String(a.tieuDe || '').length > 60 ? 38 : 22; X.r++;
-    if (c.phuDe) { X.o(X.r, 1, X.r, N, c.phuDe, { font: { bold: true }, al: giua }); X.r++; }
-    X.o(X.r, 1, X.r, N, c.ngay, { font: { italic: true }, al: giua }); X.r++;
-    doanChu(X, c.canCu);
-    if (c.thoiGian) dongChu(X, c.thoiGian);
+  // Chữ lấy từ DomQuyetToan.chuBan (cùng chữ với bản in A4). Định dạng ô chép file mẫu: Times New Roman 13 (quốc hiệu, tiêu đề, chữ ký 16),
+  // tiêu đề chữ xanh đậm 1B365D, tiêu đề bảng nền xanh 8DB3E2 (nửa thực tế của NT khối lượng nền cam nhạt FBE2D5), dòng tổng cỡ 12 nền cam nhạt,
+  // ô số căn giữa, chiều cao hàng như file mẫu.
+  const XANH = 'FF8DB3E2', CAM = 'FFFBE2D5', NAVY = 'FF1B365D';
+  const TD_X = { vien: true, nen: XANH, font: { bold: true }, al: { horizontal: 'center', vertical: 'middle', wrapText: true } }, TD_C = Object.assign({}, TD_X, { nen: CAM });
+  // Chiều cao dòng chữ: một dòng `mot` pt, xuống dòng thì mỗi dòng ~19 pt (chữ 13 ≈ 0,9 ký tự mỗi đơn vị độ rộng cột).
+  const caoChu = (X, s, mot, c1, c2) => {
+    const rong = X.ws.columns.slice((c1 || 1) - 1, c2 || X.N).reduce((t, c) => t + c.width, 0) * 0.9;
+    X.ws.getRow(X.r).height = Math.max(mot, soDongChu(s, rong) * 19);
+  };
+  const dongChu = (X, x, mot) => {
+    X.o(X.r, 1, X.r, X.N, x.t, { font: { bold: x.b, italic: x.i }, al: { horizontal: 'left', vertical: 'middle', wrapText: true } });
+    caoChu(X, x.t, mot || 24); X.r++;
+  };
+  const doanChu = (X, ds, mot) => ds.forEach(x => dongChu(X, x, mot));
+  function dauQH(X, a, c, qt) {
+    const N = X.N, giua = { horizontal: 'center', vertical: 'middle', wrapText: true }, cao = h1 => { X.ws.getRow(X.r).height = h1; };
+    X.o(X.r, 1, X.r, N, 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', { font: { bold: true, size: 16 }, al: giua }); cao(20.25); X.r++;
+    X.o(X.r, 1, X.r, N, 'Độc lập - Tự do - Hạnh phúc', { font: { bold: true, size: 16 }, al: giua }); cao(20.25); X.r++;
+    X.o(X.r, 1, X.r, N, '---------------o0o---------------', { font: { size: 16 }, al: giua }); cao(20.25); X.r++;
+    cao(qt ? 1.5 : 18.75); X.r++;
+    const TIEU = { font: { bold: true, size: 16, color: { argb: NAVY } }, al: giua };
+    if (qt) { X.o(X.r, 1, X.r, N, c.tieuDe + '\n' + c.phuDe, TIEU); cao(45); X.r++; } // file mẫu: một ô hai dòng
+    else {
+      X.o(X.r, 1, X.r, N, c.tieuDe, TIEU); cao(30); X.r++;
+      X.o(X.r, 1, X.r, N, c.phuDe, TIEU); cao(20.25); X.r++;
+    }
+    X.o(X.r, 1, X.r, N, c.ngay, { font: { italic: true }, al: { horizontal: 'right', vertical: 'middle' } }); cao(qt ? 24.75 : 16.5); X.r++;
+    doanChu(X, c.canCu, 21);
+    if (c.thoiGian) dongChu(X, c.thoiGian, 36);
   }
-  function chanQH(X, a, c) {
-    X.r++;
-    doanChu(X, [c.tieuKetLuan].concat(c.ketLuan));
-    if (a.ghiChuIn) dongChu(X, 'Lưu ý: ' + a.ghiChuIn, { font: { italic: true } });
-    X.r++;
-    const N = X.N, giua = Math.floor(N / 2), khoi = [[1, giua - 1], [giua + 2, N]];
-    [['ĐẠI DIỆN BÊN MUA', String((a.hd || {}).daiDienMua || '')], ['ĐẠI DIỆN BÊN BÁN', String((a.congTy || {}).nguoiDaiDien || '')]].forEach((k, i) => {
-      const [c1, c2] = khoi[i];
-      X.o(X.r, c1, X.r, c2, k[0], { font: { bold: true }, al: GIUA });
-      X.o(X.r + 1, c1, X.r + 1, c2, '(Ký, ghi rõ họ tên và đóng dấu)', { font: { italic: true, size: 10 }, al: GIUA });
-      if (k[1]) X.o(X.r + 6, c1, X.r + 6, c2, k[1], { font: { bold: true }, al: GIUA });
+  function chanQH(X, a, c, kyCot) {
+    doanChu(X, [c.tieuKetLuan], 31.5); doanChu(X, c.ketLuan, 31.5);
+    if (a.ghiChuIn) dongChu(X, { t: 'Lưu ý: ' + a.ghiChuIn, i: true });
+    X.ws.getRow(X.r).height = 9.75; X.r++;
+    const COT = DomQuyetToan.COT, giua = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    [[COT.benMua, String((a.hd || {}).daiDienMua || '')], [COT.benBan, String((a.congTy || {}).nguoiDaiDien || '')]].forEach((k, i) => {
+      const [c1, c2] = kyCot[i];
+      X.o(X.r, c1, X.r, c2, k[0], { font: { bold: true, size: 16 }, al: giua });
+      X.o(X.r + 1, c1, X.r + 1, c2, COT.kyTen, { font: { italic: true, size: 16 }, al: giua });
+      if (k[1]) X.o(X.r + 6, c1, X.r + 6, c2, k[1], { font: { bold: true }, al: giua });
     });
+    X.ws.getRow(X.r).height = 29.25; X.ws.getRow(X.r + 1).height = 29.25;
     X.r += 7;
   }
+  // Ô số / chữ trong bảng: căn giữa, viền, dòng cao 21,75 như file mẫu.
+  const oG = (X, c, v, fmt, k) => X.o(X.r, c, X.r, c, soHoa(v), Object.assign({ vien: true, fmt, al: GIUA }, k));
   function trangKL(X, a) {
-    const c = DomQuyetToan.chuBan(a, null), kl = a.kl;
-    dauQH(X, a, c);
-    doanChu(X, c.thanhPhan); doanChu(X, c.noiDung); doanChu(X, c.kinh);
+    const c = DomQuyetToan.chuBan(a, null), kl = a.kl, COT = DomQuyetToan.COT;
+    dauQH(X, a, c, false);
+    doanChu(X, c.thanhPhan, 25.5); doanChu(X, c.noiDung); doanChu(X, c.kinh);
     const r = X.r;
-    X.o(r, 1, r + 2, 1, 'TT', TD_X); X.o(r, 2, r + 2, 2, 'Ký hiệu', TD_X);
-    X.o(r, 3, r, 7, 'THEO ĐƠN ĐẶT HÀNG', TD_X); X.o(r, 8, r, 12, 'THEO NGHIỆM THU THỰC TẾ', TD_C);
+    X.o(r, 1, r + 2, 1, COT.tt, TD_X); X.o(r, 2, r + 2, 2, COT.ky, TD_X);
+    X.o(r, 3, r, 7, COT.dat, TD_X); X.o(r, 8, r, 12, COT.thuc, TD_C);
     [[3, TD_X], [8, TD_C]].forEach(([b, S]) => {
-      X.o(r + 1, b, r + 1, b + 1, 'Kích thước khung', S); X.o(r + 1, b + 2, r + 2, b + 2, 'Diện tích/ bộ (m²)', S); X.o(r + 1, b + 3, r + 2, b + 3, 'SL', S);
-      X.o(r + 1, b + 4, r + 2, b + 4, '∑ Diện tích thành phẩm (m²)', S); X.o(r + 2, b, r + 2, b, 'Rộng', S); X.o(r + 2, b + 1, r + 2, b + 1, 'Cao', S);
+      X.o(r + 1, b, r + 1, b + 1, COT.kt, S); X.o(r + 1, b + 2, r + 2, b + 2, COT.dt, S); X.o(r + 1, b + 3, r + 2, b + 3, COT.sl, S);
+      X.o(r + 1, b + 4, r + 2, b + 4, COT.tongKL, S); X.o(r + 2, b, r + 2, b, COT.rong, S); X.o(r + 2, b + 1, r + 2, b + 1, COT.cao, S);
     });
-    X.tieuDeBang(3, 30);
+    X.tieuDeBang(3); [42.75, 34.5, 50.25].forEach((h1, i) => { X.ws.getRow(r + i).height = h1; });
     theoTang(X, a, kl.dong, 12, (d, k) => {
-      X.o(X.r, 1, X.r, 1, soHoa(d.stt), { vien: true, al: GIUA }); kyO(X, k);
-      [[3, d.dat], [8, d.thucTe]].forEach(([b, x]) => { X.so(b, x.rong, FMT.kt); X.so(b + 1, x.cao, FMT.kt); X.so(b + 2, x.m2Tam, FMT.m2); X.so(b + 3, x.sl, FMT.so); X.so(b + 4, x.m2, FMT.m2); });
-      X.r++;
+      oG(X, 1, d.stt); kyO(X, k, 13);
+      [[3, d.dat], [8, d.thucTe]].forEach(([b, x]) => { oG(X, b, x.rong, FMT.kt); oG(X, b + 1, x.cao, FMT.kt); oG(X, b + 2, x.m2Tam, FMT.m2); oG(X, b + 3, x.sl, FMT.so); oG(X, b + 4, x.m2, FMT.m2); });
+      X.ws.getRow(X.r).height = 21.75; X.r++;
     });
-    const D = { font: { bold: true }, nen: CAM };
-    X.o(X.r, 1, X.r, 5, 'TỔNG KHỐI LƯỢNG', Object.assign({ vien: true, al: GIUA }, D)); X.so(6, kl.datTam, FMT.so, D); X.so(7, kl.datM2, FMT.m2, D);
-    X.o(X.r, 8, X.r, 10, '', Object.assign({ vien: true }, D)); X.so(11, kl.thucTam, FMT.so, D); X.so(12, kl.thucM2, FMT.m2, D); X.r++;
-    // Chi phí phát sinh: dưới nửa thực tế (cột H–L).
+    const D = { font: { bold: true, size: 12 }, nen: CAM };
+    X.o(X.r, 1, X.r, 4, COT.tongKhoiLuong, Object.assign({ vien: true, al: { horizontal: 'center', vertical: 'middle', wrapText: true } }, D)); oG(X, 5, '', null, D);
+    oG(X, 6, kl.datTam, FMT.so, D); oG(X, 7, kl.datM2, FMT.m2, D);
+    [8, 9, 10].forEach(j => oG(X, j, '', null, D)); oG(X, 11, kl.thucTam, FMT.so, D); oG(X, 12, kl.thucM2, FMT.m2, D);
+    X.ws.getRow(X.r).height = 31.5; X.r++;
+    // Chi phí phát sinh (không có trong file mẫu, góp ý 16/12/2026): dưới nửa thực tế (cột H–L).
     if (kl.phatSinh.length) {
       X.r++;
       X.o(X.r, 8, X.r, 12, 'CHI PHÍ PHÁT SINH', TD_C); X.r++;
       X.o(X.r, 8, X.r, 8, 'TT', TD_C); X.o(X.r, 9, X.r, 10, 'Nội dung', TD_C); X.o(X.r, 11, X.r, 11, 'Đơn vị', TD_C); X.o(X.r, 12, X.r, 12, 'Khối lượng', TD_C); X.r++;
       kl.phatSinh.forEach((p, i) => {
-        X.o(X.r, 8, X.r, 8, i + 1, { vien: true, al: GIUA }); X.o(X.r, 9, X.r, 10, p.noiDung, { vien: true, al: { vertical: 'middle', wrapText: true } });
-        X.o(X.r, 11, X.r, 11, p.donVi, { vien: true, al: GIUA }); X.so(12, p.sl, FMT.so); X.cao(p.noiDung, 15); X.r++;
+        oG(X, 8, i + 1); X.o(X.r, 9, X.r, 10, p.noiDung, { vien: true, al: { vertical: 'middle', wrapText: true } });
+        oG(X, 11, p.donVi); oG(X, 12, p.sl, FMT.so); caoChu(X, p.noiDung, 21.75, 9, 10); X.r++;
       });
     }
-    chanQH(X, a, c);
+    chanQH(X, a, c, [[1, 5], [9, 12]]);
   }
   function trangQT(X, a) {
-    const cn = V3.IN.congNo(a), c = DomQuyetToan.chuBan(a, cn), q = a.qt;
-    dauQH(X, a, c);
+    const cn = V3.IN.congNo(a), c = DomQuyetToan.chuBan(a, cn), q = a.qt, COT = DomQuyetToan.COT;
+    dauQH(X, a, c, true);
     doanChu(X, c.noiDung); doanChu(X, c.kinh);
     const r0 = X.r;
-    X.o(r0, 1, r0 + 1, 1, 'TT', TD_X); X.o(r0, 2, r0 + 1, 2, 'Ký hiệu', TD_X); X.o(r0, 3, r0, 4, 'Kích thước khung', TD_X); X.o(r0 + 1, 3, r0 + 1, 3, 'Rộng', TD_X); X.o(r0 + 1, 4, r0 + 1, 4, 'Cao', TD_X);
-    X.o(r0, 5, r0 + 1, 5, 'Diện Tích/ bộ (m²)', TD_X); X.o(r0, 6, r0 + 1, 6, 'SL', TD_X); X.o(r0, 7, r0 + 1, 7, '∑ diện tích thành phẩm (m²)', TD_X);
-    X.o(r0, 8, r0 + 1, 8, 'Đơn giá (VNĐ)', TD_X); X.o(r0, 9, r0 + 1, 9, 'Thành tiền (VNĐ)', TD_X);
-    X.tieuDeBang(2, 30);
+    X.o(r0, 1, r0 + 1, 1, COT.tt, TD_X); X.o(r0, 2, r0 + 1, 2, COT.ky, TD_X); X.o(r0, 3, r0, 4, COT.kt, TD_X); X.o(r0 + 1, 3, r0 + 1, 3, COT.rong, TD_X); X.o(r0 + 1, 4, r0 + 1, 4, COT.cao, TD_X);
+    X.o(r0, 5, r0 + 1, 5, COT.dt, TD_X); X.o(r0, 6, r0 + 1, 6, COT.sl, TD_X); X.o(r0, 7, r0 + 1, 7, COT.tongQT, TD_X);
+    X.o(r0, 8, r0 + 1, 8, COT.donGia, TD_X); X.o(r0, 9, r0 + 1, 9, COT.thanhTien, TD_X);
+    X.tieuDeBang(2); X.ws.getRow(r0).height = 37.5; X.ws.getRow(r0 + 1).height = 37.5;
     theoTang(X, a, q.dong, 9, (d, k) => {
-      X.o(X.r, 1, X.r, 1, soHoa(d.stt), { vien: true, al: GIUA }); kyO(X, k);
-      X.so(3, d.rong, FMT.kt); X.so(4, d.cao, FMT.kt); X.so(5, d.m2Tam, FMT.m2); X.so(6, d.sl, FMT.so); X.so(7, d.m2, FMT.m2); X.so(8, d.donGia, FMT.tien); X.so(9, d.thanhTien, FMT.tien);
-      X.r++;
+      oG(X, 1, d.stt); kyO(X, k, 13);
+      oG(X, 3, d.rong, FMT.kt); oG(X, 4, d.cao, FMT.kt); oG(X, 5, d.m2Tam, FMT.m2); oG(X, 6, d.sl, FMT.so); oG(X, 7, d.m2, FMT.m2); oG(X, 8, d.donGia, FMT.tien); oG(X, 9, d.thanhTien, FMT.tien);
+      X.ws.getRow(X.r).height = 21.75; X.r++;
     });
     const dongPK = (stt, ten, p) => {
-      X.o(X.r, 1, X.r, 1, stt, { vien: true, al: GIUA }); X.o(X.r, 2, X.r, 2, '', { vien: true });
+      oG(X, 1, stt); oG(X, 2, '');
       X.o(X.r, 3, X.r, 5, ten, { vien: true, al: { vertical: 'middle', wrapText: true } });
-      X.so(6, p.sl, FMT.so); X.o(X.r, 7, X.r, 7, '', { vien: true }); X.so(8, p.donGia, FMT.tien); X.so(9, p.thanhTien, FMT.tien);
-      X.cao(ten, 26); X.r++;
+      oG(X, 6, p.sl, FMT.so); oG(X, 7, ''); oG(X, 8, p.donGia, FMT.tien); oG(X, 9, p.thanhTien, FMT.tien);
+      caoChu(X, ten, 21.75, 3, 5); X.r++;
     };
     q.phuKien.forEach((p, i) => dongPK(q.dong.length + i + 1, (p.ten || '') + (p.donVi ? ' (' + p.donVi + ')' : ''), p));
     if (q.phatSinh.length) {
-      X.o(X.r, 1, X.r, 9, 'Chi phí phát sinh', { vien: true, font: { bold: true }, nen: CAM, al: TRAI }); X.r++;
+      X.o(X.r, 1, X.r, 9, 'Chi phí phát sinh', { vien: true, font: { bold: true }, nen: CAM, al: TRAI }); X.ws.getRow(X.r).height = 21.75; X.r++;
       q.phatSinh.forEach((p, i) => dongPK(q.dong.length + q.phuKien.length + i + 1, (p.noiDung || '') + (p.donVi ? ' (' + p.donVi + ')' : ''), p));
     }
-    const D = { font: { bold: true }, nen: CAM }, coDC = q.chietKhau || q.vat;
-    X.o(X.r, 1, X.r, 5, 'TỔNG THÀNH TIỀN', Object.assign({ vien: true, al: GIUA }, D)); X.so(6, q.tongTam, FMT.so, D); X.so(7, q.tongM2, FMT.m2, D);
-    X.o(X.r, 8, X.r, 8, '', Object.assign({ vien: true }, D)); X.so(9, coDC ? q.tamTinh : q.tong, FMT.tien, D); X.r++;
-    const dongTong = (nhan, v, fmt, k) => { X.o(X.r, 1, X.r, 8, nhan, Object.assign({ vien: true, al: PHAI }, DAM, k)); X.so(9, v, fmt || FMT.tien, Object.assign({}, DAM, k)); X.r++; };
+    const D = { font: { bold: true, size: 12 }, nen: CAM }, coDC = q.chietKhau || q.vat;
+    X.o(X.r, 1, X.r, 5, COT.tongThanhTien, Object.assign({ vien: true, al: { horizontal: 'center', vertical: 'middle', wrapText: true } }, D));
+    oG(X, 6, q.tongTam, FMT.so, D); oG(X, 7, q.tongM2, FMT.m2, D); oG(X, 8, '', null, D); oG(X, 9, coDC ? q.tamTinh : q.tong, FMT.tien, D);
+    X.ws.getRow(X.r).height = 31.5; X.r++;
+    // Chiết khấu, VAT theo báo giá (file mẫu không có): thêm dòng dưới tổng.
+    const dongTong = (nhan, v, fmt, k) => { X.o(X.r, 1, X.r, 8, nhan, Object.assign({ vien: true, al: PHAI }, DAM, k)); oG(X, 9, v, fmt || FMT.tien, Object.assign({}, DAM, k)); X.ws.getRow(X.r).height = 21.75; X.r++; };
     if (q.chietKhau) dongTong('Chiết khấu', -q.chietKhau, FMT.tienAm);
     if (q.vat) dongTong('VAT ' + V3.IN.so(q.vatPhanTram) + '%', q.vat);
-    if (coDC) dongTong('TỔNG GIÁ TRỊ QUYẾT TOÁN', q.tong, null, { nen: CAM });
-    X.o(X.r, 1, X.r, 9, 'Bằng chữ: ' + q.bangChu + '.', { vien: true, font: { italic: true }, al: { vertical: 'middle', wrapText: true } });
-    X.cao('Bằng chữ: ' + q.bangChu, X.rong); X.r++;
-    X.r++;
-    doanChu(X, c.thanhToan);
-    chanQH(X, a, c);
+    if (coDC) dongTong('TỔNG GIÁ TRỊ QUYẾT TOÁN', q.tong, null, { nen: CAM, font: { bold: true, size: 12 } });
+    doanChu(X, c.thanhToan.slice(0, 1)); doanChu(X, c.thanhToan.slice(1, 3), 21.75); doanChu(X, c.thanhToan.slice(3), 36.75);
+    chanQH(X, a, c, [[1, 5], [7, 9]]);
   }
 
   async function taoExcel(a, meta) {

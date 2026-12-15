@@ -54,6 +54,8 @@
     const kq = DomSoDo.tinh(sd.local, { truMacDinh: sd.truMD });
     const chotBG = C.chotMoi(id, 'bao_gia'), xemBG = C.xem(id, 'bao_gia');
     const hinh = V3.ANH ? V3.ANH.hinhTang(id) : {}, anhSan = !!V3.ANH && !!V3.ANH.st(id).ds;
+    // Tải sẵn hình vẽ để in: bấm In mở hộp in ngay (chờ máy chủ lâu thì trình duyệt chặn hộp in).
+    if (anhSan) { const tg = DomChungTu.tangHinhVe(anh.dk.dong).map(t => t.tangId).filter(t => hinh[t]); if (tg.length) V3.ANH.hinhIn(id, tg).catch(() => {}); }
     const chotSD = C.chotMoi(id, 'so_do');
     const canhBao = DomChungTu.canhBaoDatKinh({ kq, soDo: sd.local, dk, chotBaoGia: chotBG, khacBaoGia: chotBG ? DomChungTu.soSanh(chotBG, xemBG) : null,
       coHinh: anhSan ? t => !!hinh[t] : null, kiemSoDo: true, chotSoDo: chotSD, khacSoDo: chotSD ? DomChungTu.soSanh(chotSD, C.xem(id, 'so_do')) : null });

@@ -63,11 +63,25 @@ phan('Ảnh chụp, chữ trên bản in, công nợ sau quyết toán, khác bi
   const a = J(CTU.anhChup({ loai: 'nt_khoi_luong', congTrinh: CT, congTy: CTY, soDo: sd, dieuChinh: dcKL, homNay: '2026-12-16' }));
   ok(a.tieuDe === 'Biên bản nghiệm thu khối lượng hoàn thành và bàn giao đưa vào sử dụng' && a.tong === null && a.kl.dong.length === 3 && a.kl.phatSinh.length === 1 && a.ngay === '2026-10-31', 'ảnh chụp NT khối lượng', a.tieuDe);
   ok(/^- Về số lượng & chất lượng/.test(a.ketLuan) && a.hd.daiDienMua === 'Trần Văn Mua', 'kết luận mặc định khi để trống');
-  const c = J(QT.chuBan(a, null));
-  ok(c.canCu.length === 3 && c.canCu[0] === '• Căn cứ vào Hợp đồng số: 0108/HĐNT/2026/TK-ABC ký ngày 01/08/2026' && /Lô 12, Khu đô thị mới/.test(c.canCu[2]), 'các dòng căn cứ', c.canCu);
-  ok(c.thoiGian === '- Thời gian tiến hành nghiệm thu: Bắt đầu: 9 giờ 30 phút ngày 31/10/2026; Kết thúc: 10 giờ 30 phút ngày 31/10/2026.', 'thời gian nghiệm thu', c.thoiGian);
-  ok(c.thanhPhan[1] === '1. ĐẠI DIỆN BÊN MUA (BÊN ĐẶT HÀNG): CÔNG TY THANG MÁY ABC' && /KÍNH THÀNH TÍN PV/.test(c.thanhPhan[3]) && /Nguyễn Văn Bán.*Giám đốc/.test(c.thanhPhan[4]), 'thành phần: bên mua mặc định tên khách, bên bán theo Cài đặt', c.thanhPhan);
-  ok(c.ngay === 'Ngày 31 tháng 10 năm 2026' && c.phuDe === '(Theo từng đơn đặt hàng - PO)' && c.ketLuan.length === 3, 'dòng ngày, phụ đề PO, 3 dòng kết luận', [c.ngay, c.phuDe]);
+  // Chữ như file mẫu (16/12/2026): dòng cố định chép đúng, ô cũ đã ghi "ký ngày" thì không thêm ngày ký
+  const c = J(QT.chuBan(a, null)), t = ds => ds.map(x => x.t);
+  ok(c.canCu.length === 3 && c.canCu[0].t === '• Căn cứ vào Hợp đồng nguyên tắc số: 0108/HĐNT/2026/TK-ABC ký ngày 01/08/2026.' && c.canCu[1].t === '• Căn cứ Đơn đặt hàng (PO) số: 1510/2026/ABC-TK ký ngày 15/10/2026'
+    && /^• Địa điểm công trình \(Nơi lắp đặt\): Lô 12, Khu đô thị mới/.test(c.canCu[2].t), 'các dòng căn cứ', t(c.canCu));
+  ok(c.thoiGian.t === '- Thời gian tiến hành nghiệm thu: Bắt đầu: 9 giờ 30 phút ngày 31/10/2026\n' + ' '.repeat(57) + 'Kết thúc: 10 giờ 30 phút ngày 31/10/2026', 'thời gian nghiệm thu: Kết thúc xuống dòng như mẫu', c.thoiGian);
+  ok(c.thanhPhan[0].t === 'I. THÀNH PHẦN THAM GIA NGHIỆM THU:' && c.thanhPhan[1].t === '1. ĐẠI DIỆN BÊN MUA (BÊN ĐẶT HÀNG): CÔNG TY THANG MÁY ABC' && c.thanhPhan[1].b && /^\+ Ông: TRẦN VĂN MUA +Chức vụ: Giám đốc$/.test(c.thanhPhan[2].t) && !c.thanhPhan[2].b
+    && c.thanhPhan[3].t === '2. ĐẠI DIỆN BÊN BÁN (BÊN CUNG CẤP & LẮP ĐẶT): CÔNG TY TNHH KÍNH THÀNH TÍN PV' && /^\+ Ông: NGUYỄN VĂN BÁN +Chức vụ: Giám đốc$/.test(c.thanhPhan[4].t), 'thành phần: bên mua mặc định tên khách, bên bán theo Cài đặt, tên in hoa', t(c.thanhPhan));
+  ok(c.tieuDe === 'BIÊN BẢN NGHIỆM THU KHỐI LƯỢNG HOÀN THÀNH VÀ BÀN GIAO ĐƯA VÀO SỬ DỤNG' && c.ngay === 'Ngày 31 tháng 10 năm 2026' && c.phuDe === '(Theo từng đơn đặt hàng - PO)', 'tiêu đề, dòng ngày, phụ đề', [c.tieuDe, c.ngay, c.phuDe]);
+  ok(JSON.stringify(t(c.noiDung)) === JSON.stringify(['II. NỘI DUNG NGHIỆM THU KHỐI LƯỢNG:', 'Các bên tiến hành kiểm tra, đo đạc khối lượng kính đã cung ứng và lắp đặt thực tế tại công trình như sau:',
+    '(Lưu ý: Kích thước kính tính theo đơn vị milimet (mm) để đảm bảo độ chính xác khi gia công tại nhà máy).']), 'mục II như mẫu', t(c.noiDung));
+  ok(c.kinh[0].t === 'Chủng loại kính: An toàn 8,38mm' && c.kinh[1].t === 'Màu kính: ……………' && c.kinh[2].t === 'Chủng loại sập và mầu sập: Đế sập 25 màu cà phê', 'chủng loại kính, màu kính trống in chấm, sập', t(c.kinh));
+  ok(c.tieuKetLuan.t === 'III. KẾT LUẬN NGHIỆM THU:' && c.ketLuan.length === 3 && c.ketLuan[0].b && c.ketLuan[1].b && !c.ketLuan[2].b && /yêu cầu tại PO\./.test(c.ketLuan[0].t) && /Hợp đồng nguyên tắc\.$/.test(c.ketLuan[1].t),
+    'kết luận như mẫu: hai dòng đầu đậm', c.ketLuan);
+  // Ô mới: số + ngày ký riêng, Bà, màu kính; ô trống in chấm
+  const c3 = J(QT.chuBan(Object.assign({}, a, { hd: J(QT.dauBan({ canCuHD: '01/HĐNT', ngayHD: '01/08/2026', canCuPO: '', xungMua: 'Bà', daiDienMua: 'Lê Thị A', mauKinh: 'màu Ghi Việt Nhật' })) }), null));
+  ok(c3.canCu[0].t === '• Căn cứ vào Hợp đồng nguyên tắc số: 01/HĐNT ký ngày 01/08/2026.' && c3.canCu[1].t === '• Căn cứ Đơn đặt hàng (PO) số: …………… ký ngày ……………'
+    && /^\+ Bà: LÊ THỊ A +Chức vụ: ……………$/.test(c3.thanhPhan[2].t) && c3.kinh[1].t === 'Màu kính: màu Ghi Việt Nhật', 'ô mới: ngày ký, Bà, màu kính; trống in chấm', [t(c3.canCu), c3.thanhPhan[2].t]);
+  const ap2 = J(CTU.apDieuChinh({}, { ngayHD: '01/08/2026', ngayPO: 'abc' }));
+  ok(ap2.dieuChinh.ngayHD === '2026-08-01' && !ap2.dieuChinh.ngayPO, 'nháp: ngày ký là ngày ISO', ap2.dieuChinh);
   ok(QT.gioChu('14h') === '14 giờ' && QT.gioChu('8 giờ 05') === '8 giờ 5 phút' && QT.gioChu('sáng') === 'sáng' && QT.gioChu('') === '', 'đọc giờ');
   // Quyết toán: giá theo báo giá đã chốt (dcGiaChot) chứ không theo nháp báo giá đã sửa sau đó
   const q = J(CTU.anhChup({ loai: 'quyet_toan', congTrinh: CT, congTy: CTY, soDo: sd, dieuChinh: { psGia: { p1: 100000 } }, dcKL, dcBaoGia: { donGia: 1 },
@@ -79,8 +93,11 @@ phan('Ảnh chụp, chữ trên bản in, công nợ sau quyết toán, khác bi
   const cn = J(CTU.congNoIn(q, { id: 'TK-26-050', giaTri: 999 }, tt, '2026-12-16'));
   ok(cn.giaTri === q.tong && cn.daThu === 3000000 && cn.conNo === q.tong - 3000000, 'còn lại = giá trị quyết toán − đã thu (không theo giá trị công trình)', cn);
   const c2 = J(QT.chuBan(q, cn));
-  ok(c2.thanhToan.length === 5 && /^1\. Tổng giá trị quyết toán thực tế: [\d.]+ VNĐ$/.test(c2.thanhToan[1]) && /3\.000\.000 VNĐ \(lần 1 ngày 20\/10\/2026: 3\.000\.000 VNĐ\)/.test(c2.thanhToan[3]) && /^3\. Số tiền còn lại/.test(c2.thanhToan[4]), 'mục II thanh toán', c2.thanhToan);
-  ok(/của Đơn đặt hàng \(PO\) số 1510\/2026/.test(c2.ketLuan[0]) && c2.ketLuan.length === 3 && /Căn cứ Biên bản nghiệm thu khối lượng .* 31\/10\/2026/.test(c2.canCu[2]), 'kết luận dòng 1 có số tiền; căn cứ biên bản NT', c2.ketLuan[0]);
+  ok(c2.thanhToan.length === 5 && c2.thanhToan[0].t === 'II. TÌNH HÌNH THANH TOÁN VÀ CÔNG NỢ SAU QUYẾT TOÁN' && /^1\. Tổng giá trị quyết toán thực tế: [\d.]+ VNĐ$/.test(c2.thanhToan[1].t) && c2.thanhToan[2].i
+    && c2.thanhToan[3].t === '2. Số tiền Bên Mua đã tạm ứng/thanh toán đợt 1: 3.000.000 VNĐ (Ba triệu đồng).' && /^3\. Số tiền còn lại Bên Mua phải thanh toán cho Bên Bán đợt này: [\d.]+ VNĐ \(Bằng chữ: .*\)\.$/.test(c2.thanhToan[4].t), 'mục II thanh toán như mẫu', c2.thanhToan);
+  ok(/^- Hai bên thống nhất nghiệm thu giá trị quyết toán của Đơn đặt hàng \(PO\) số 1510\/2026\/ABC-TK ký ngày 15\/10\/2026 với số tiền là: [\d.]+ VNĐ\.$/.test(c2.ketLuan[0].t) && c2.ketLuan.length === 3
+    && /và nhận đủ hóa đơn\.$/.test(c2.ketLuan[2].t) && c2.tieuKetLuan.t === 'III. KẾT LUẬN' && /Căn cứ Biên bản nghiệm thu khối lượng .* 31\/10\/2026$/.test(c2.canCu[2].t)
+    && c2.tieuDe === 'BẢNG GIÁ TRỊ QUYẾT TOÁN ĐƠN HÀNG' && c2.phuDe === '(GIÁ TRỊ HOÀN THÀNH THỰC TẾ)' && c2.noiDung[0].t === 'I. BẢNG ĐỐI CHIẾU GIÁ TRỊ ĐẶT HÀNG VÀ QUYẾT TOÁN THỰC TẾ', 'kết luận dòng 1 có PO + số tiền; căn cứ biên bản NT; tiêu đề', c2.ketLuan[0]);
   ok(CTU.congNoIn(a, { id: 'TK-26-050', giaTri: 1 }, tt, '2026-12-16') === null, 'NT khối lượng không có công nợ');
   // Khác biệt sau chốt
   const sd2 = SD(); sd2.nghiemThu.a1 = { rong: 1400 };
