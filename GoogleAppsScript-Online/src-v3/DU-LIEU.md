@@ -84,7 +84,7 @@ Khi `tuDong = TRUE`, dòng này do đơn Đặt kính hoặc Vật tư sinh ra v
 | Cột | Ghi chú |
 |---|---|
 | `id` | `TK-26-031:bao_gia:v2` |
-| `congTrinh`, `loai`, `phienBan` | |
+| `congTrinh`, `loai`, `phienBan` | `loai`: `bao_gia`, `dat_kinh`, `bang_ke`, `bien_ban`, `so_do`, `nt_khoi_luong` (nghiệm thu khối lượng), `quyet_toan` (giá trị quyết toán) – hai loại cuối từ 16/12/2026, xem `domain/quyetToan.js` |
 | `dieuChinh` (JSON) | Đơn giá, ghi đè theo tầng/tấm, giá phụ kiện, chiết khấu, VAT, chữ thêm trên bản in (YC-050). Bản nháp cũng lưu ở đây với `phienBan = 0` |
 | `anhChup` (JSON) | Toàn bộ số liệu lúc chốt, để in lại y nguyên (YC-056) và so khác biệt |
 | `tong`, `pdfId`, `chotLuc`, `chotBoi`, `daGui` | |

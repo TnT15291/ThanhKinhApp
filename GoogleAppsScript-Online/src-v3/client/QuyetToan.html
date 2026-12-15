@@ -1,0 +1,207 @@
+<script>
+/**
+ * Tab Nghiệm thu → hai phần phụ "NT khối lượng" và "Quyết toán" (16/12/2026), theo file mẫu HSCT trong mau-excel/ (sheet NT KLUONG, gt quyết toán).
+ * Tính toán ở domain/quyetToan.js. ManNghiemThu.html chọn phần và gọi V3.QTM.noiDung(); bản in A4 đăng ký vào V3.IN (dưới cùng file này);
+ * Excel ở XuatFile.html (MAU.nt_khoi_luong, MAU.quyet_toan). Thợ không có hai phần này (quyết toán có giá).
+ * - NT khối lượng: bảng theo đơn (số đo) | theo nghiệm thu thực tế (ô nhập dùng chung với Biên bản, lưu vào số đo); chi phí phát sinh
+ *   khi bật "Có chi phí phát sinh"; phần đầu kiểu hợp đồng (căn cứ, thời gian, đại diện hai bên); kết luận.
+ * - Quyết toán: số thực tế × đơn giá báo giá (đã chốt, chưa chốt thì nháp) + phụ kiện + phát sinh (đơn giá nhập ở đây);
+ *   mục thanh toán theo phiếu thu lúc xem / in.
+ */
+(function () {
+  'use strict';
+  const { h, ico, K } = V3, C = V3.CTU, QT = DomQuyetToan;
+  const KL = 'nt_khoi_luong', QTT = 'quyet_toan';
+  const m2 = n => V3.IN.so(n, 3), so = n => V3.IN.so(n);
+  const maMoi = () => 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36).padStart(2, '0');
+  const fld = (nhan, o, goiY, full) => h('label', { class: 'fld' + (full ? ' full' : '') }, h('span', { text: nhan }), o, goiY ? h('small', { class: 'muted', text: goiY }) : null);
+  const dongT = (nhan, gt, cls) => h('div', { class: cls || null }, h('span', { text: nhan }), h('b', { text: gt }));
+
+  // Số trên màn hình khác bản chốt mới nhất → nhắc chốt lại (bản chốt in lại số cũ).
+  function nhacChot(id, p, anh) {
+    const chot = C.chotMoi(id, p), k = chot ? DomChungTu.soSanh(chot, anh) : null;
+    return k && k.coKhac ? h('div', { class: 'bao' }, 'Số liệu đã đổi so với bản chốt v' + chot.phienBan + ' (' + DomChungTu.tomTatKhac(k) + '). Chốt lại nếu muốn in số mới.') : null;
+  }
+
+  // ---------- NT khối lượng ----------
+  function manKL(id, x) {
+    const anh = C.xem(id, KL), kl = anh.kl, sua = V3.coQuyen('nhan_vien'), dc = C.dc(id, KL), coPS = QT.batPhatSinh(dc);
+    const thanh = x.thanh(anh, { ten: 'NT khối lượng', coSoDo: true, coXuat: kl.dong.length > 0, coTheChot: kl.dong.length > 0,
+      cau: a => 'Theo đơn ' + so(a.kl.datTam) + ' tấm · ' + m2(a.kl.datM2) + ' m²; thực tế ' + so(a.kl.thucTam) + ' tấm · ' + m2(a.kl.thucM2) + ' m²'
+        + (a.kl.phatSinh.length ? '; ' + a.kl.phatSinh.length + ' dòng chi phí phát sinh' : '') + '.' });
+    const thH = (t, cls, p) => h('th', Object.assign({ class: cls, text: t }, p || {}));
+    const bang = h('section', { class: 'card' }, h('div', { class: 'hang', style: 'margin-bottom:10px;flex-wrap:wrap;gap:6px' }, h('h2', { style: 'margin:0', text: 'Khối lượng nghiệm thu' }),
+      h('span', { class: 'muted', style: 'font-size:12px', text: 'Bên phải để trống = đúng như theo đơn (dùng chung với Biên bản). Enter / ↑ ↓ để sang tấm khác.' })),
+      kl.dong.length ? h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon nt kl' },
+        h('thead', null,
+          h('tr', null, thH('#', null, { rowspan: 2 }), thH('Ký hiệu', null, { rowspan: 2 }), thH('Theo đơn đặt hàng', 'kl-dat', { colspan: 3 }), thH('Theo nghiệm thu thực tế', 'kl-tt', { colspan: 4 })),
+          h('tr', null, thH('Rộng × Cao', 'so kl-dat'), thH('SL', 'so kl-dat'), thH('∑ m²', 'so kl-dat'), thH('Rộng', 'so kl-tt'), thH('Cao', 'so kl-tt'), thH('SL', 'so kl-tt'), thH('∑ m²', 'so kl-tt'))),
+        h('tbody', null, kl.dong.map((d, i) => [V3.IN.hangTang(anh, kl.dong, i, 9), h('tr', { class: d.daNhap ? 'danhap' : null },
+          h('td', { text: d.stt }), h('td', { text: d.kyHieu }), h('td', { class: 'so mono muted', text: d.dat.rong + '×' + d.dat.cao }), h('td', { class: 'so muted', text: d.dat.sl }),
+          h('td', { class: 'so mono muted', text: m2(d.dat.m2) }),
+          h('td', { class: 'so' }, x.oThuc(id, d, 'rong')), h('td', { class: 'so' }, x.oThuc(id, d, 'cao')), h('td', { class: 'so' }, x.oThuc(id, d, 'sl')),
+          h('td', { class: 'so mono', text: m2(d.thucTe.m2) }))])),
+        h('tfoot', null, h('tr', null, h('td', { colspan: 3, text: 'Tổng' }), h('td', { class: 'so', text: so(kl.datTam) }), h('td', { class: 'so mono', text: m2(kl.datM2) }),
+          h('td', { colspan: 2 }), h('td', { class: 'so', text: so(kl.thucTam) }), h('td', { class: 'so mono', text: m2(kl.thucM2) })))))
+        : h('p', { class: 'muted', style: 'margin:0' }, 'Chưa có số đo. ', V3.aDi({ man: 'ct', ct: id, tab: 'so-do' }, { text: 'Nhập số đo' }), '.'));
+
+    // Chi phí phát sinh: bật / tắt, thêm, xóa dòng. Đơn giá nhập ở phần Quyết toán (bản nghiệm thu khối lượng không có giá).
+    const ds = QT.phatSinh(dc);
+    const xoa = p => {
+      C.sua(id, KL, { ['psTen.' + p.id]: '', ['psDonVi.' + p.id]: '', ['psSL.' + p.id]: '' });
+      C.sua(id, QTT, { ['psGia.' + p.id]: '' });
+    };
+    const them = () => {
+      const ma = maMoi();
+      C.sua(id, KL, { ['psSL.' + ma]: 1 });
+      setTimeout(() => { const o = document.querySelector('[data-duong="psTen.' + ma + '"]'); if (o) o.focus(); }, 60);
+    };
+    const ps = h('section', { class: 'card' }, h('h2', { text: 'Chi phí phát sinh' }),
+      h('label', { class: 'chip chon', style: 'margin-bottom:10px' }, h('input', { type: 'checkbox', checked: coPS, disabled: !sua, onchange: e => C.sua(id, KL, { coPhatSinh: e.target.checked ? '1' : '' }) }),
+        'Có chi phí phát sinh (in dưới phần thực tế và tính vào quyết toán)'),
+      coPS ? h('div', null,
+        ds.length ? h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon ps' },
+          h('thead', null, h('tr', null, ['#', 'Nội dung', 'Đơn vị', 'Khối lượng', ''].map((t, i) => h('th', { class: i === 3 ? 'so' : null, text: t })))),
+          h('tbody', null, ds.map((p, i) => h('tr', null, h('td', { text: i + 1 }),
+            h('td', null, C.o(id, KL, 'psTen.' + p.id, { placeholder: 'Ví dụ: Keo bổ sung, nhân công tháo lắp…', nhan: 'Nội dung phát sinh ' + (i + 1) })),
+            h('td', null, C.o(id, KL, 'psDonVi.' + p.id, { placeholder: 'bộ, m², công…', class: 'dv', nhan: 'Đơn vị phát sinh ' + (i + 1) })),
+            h('td', { class: 'so' }, C.o(id, KL, 'psSL.' + p.id, { kieu: 'so', class: 'sl', nhan: 'Khối lượng phát sinh ' + (i + 1) })),
+            h('td', null, sua ? h('button', { type: 'button', class: 'x', title: 'Xóa dòng', 'aria-label': 'Xóa dòng phát sinh ' + (i + 1), onclick: () => xoa(p) }, ico('trash')) : null))))))
+          : h('p', { class: 'muted', style: 'margin:0 0 8px;font-size:13px', text: 'Chưa có dòng nào.' }),
+        sua ? h('button', { type: 'button', class: 'btn nho', style: 'margin-top:8px', onclick: them }, ico('plus'), 'Thêm dòng phát sinh') : null,
+        h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:12px', text: 'Đơn giá phát sinh nhập ở phần Quyết toán.' }))
+        : ds.length ? h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Đang tắt: ' + ds.length + ' dòng đã nhập được giữ lại, không in và không tính tiền.' }) : null);
+
+    const tong = h('section', { class: 'card' }, h('h2', { text: 'Tóm tắt' }), h('div', { class: 'tien' },
+      dongT('Theo đơn đặt hàng', so(kl.datTam) + ' tấm · ' + m2(kl.datM2) + ' m²'), dongT('Thực tế', so(kl.thucTam) + ' tấm · ' + m2(kl.thucM2) + ' m²'),
+      dongT('Tấm có số thực tế', kl.soDaNhap + '/' + kl.dong.length), kl.phatSinh.length ? dongT('Chi phí phát sinh', kl.phatSinh.length + ' dòng') : null));
+    const form = h('section', { class: 'card' }, h('h2', { text: 'Thông tin trên bản in' }), h('div', { class: 'form' },
+      fld('Ngày nghiệm thu', C.o(id, KL, 'ngay', { kieu: 'date' }), 'Trống = ngày chốt.'),
+      fld('Giờ bắt đầu', C.o(id, KL, 'gioBatDau', { placeholder: '9:30' })), fld('Giờ kết thúc', C.o(id, KL, 'gioKetThuc', { placeholder: '10:30' })),
+      fld('Căn cứ hợp đồng số', C.o(id, KL, 'canCuHD', { placeholder: '0108/HĐNT/2026 ký ngày 01/08/2026' }), 'Trống = không in dòng này.', true),
+      fld('Đơn đặt hàng (PO) số', C.o(id, KL, 'canCuPO', { placeholder: '1510/2026 ký ngày 15/10/2026' }), 'Trống = không in dòng này.', true),
+      fld('Bên mua (bên đặt hàng)', C.o(id, KL, 'benMua', { placeholder: 'Trống = tên khách' }), null, true),
+      fld('Đại diện bên mua', C.o(id, KL, 'daiDienMua')), fld('Chức vụ', C.o(id, KL, 'chucVuMua')),
+      h('p', { class: 'muted full', style: 'margin:0;font-size:12px', text: 'Bên bán: tên công ty, người đại diện, chức vụ lấy ở Cài đặt → Công ty. Thông tin này in ở cả Giá trị quyết toán.' }),
+      fld('Kết luận', C.o(id, KL, 'ketLuan', { kieu: 'area', placeholder: QT.KET_LUAN[KL] }), 'Trống = kết luận mặc định (chữ mờ).', true),
+      fld('Lưu ý', C.o(id, KL, 'ghiChuIn', { kieu: 'area' }), null, true)));
+    return h('div', { class: 'ctu' }, thanh, nhacChot(id, KL, anh), h('div', { class: 'ctgrid' }, h('div', null, bang, ps), h('div', null, tong, form, C.dsBan(id, KL))), C.xemTruoc(anh));
+  }
+
+  // ---------- Giá trị quyết toán ----------
+  function manQT(id, x) {
+    const anh = C.xem(id, QTT), q = anh.qt, chotBG = C.chotMoi(id, 'bao_gia'), cn = V3.IN.congNo(anh);
+    const thanh = x.thanh(anh, { ten: 'quyết toán', coSoDo: false, coXuat: q.dong.length > 0, coTheChot: q.dong.length > 0 && q.duGia,
+      lyDo: !q.duGia ? 'Còn dòng chưa có đơn giá' : null,
+      cau: a => 'Giá trị quyết toán ' + V3.tien(a.tong) + ' (' + so(a.qt.tongTam) + ' tấm · ' + m2(a.qt.tongM2) + ' m² thực tế' + (a.qt.phatSinh.length ? ', ' + a.qt.phatSinh.length + ' dòng phát sinh' : '')
+        + '). Đơn giá theo ' + (a.nguonGia === 'chot' ? 'báo giá đã chốt' : 'báo giá nháp') + '.' });
+    const nguon = chotBG ? h('p', { class: 'khop' }, ico('check'), 'Đơn giá lấy từ báo giá đã chốt v' + chotBG.phienBan + '; kích thước, số lượng theo nghiệm thu thực tế (phần NT khối lượng).')
+      : h('div', { class: 'bao' }, 'Báo giá chưa chốt: đơn giá đang theo bản nháp. ', V3.aDi({ man: 'ct', ct: id, tab: 'bao-gia' }, { text: 'Chốt báo giá' }), ' để giá cố định.');
+    const thieu = !q.duGia && q.dong.length ? h('div', { class: 'bao' }, 'Còn ' + q.thieuGia + ' dòng chưa có đơn giá: kính, phụ kiện nhập ở ', V3.aDi({ man: 'ct', ct: id, tab: 'bao-gia' }, { text: 'Báo giá' }),
+      '; chi phí phát sinh nhập ở cột Đơn giá dưới đây.') : null;
+    const coDC = q.chietKhau || q.vat, nK = q.dong.length, nPK = q.phuKien.length;
+    const bang = h('section', { class: 'card' }, h('h2', { text: 'Bảng giá trị quyết toán' }),
+      q.dong.length ? h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon qt' },
+        h('thead', null, h('tr', null, ['#', 'Ký hiệu', 'Rộng', 'Cao', 'm²/bộ', 'SL', '∑ m²', 'Đơn giá', 'Thành tiền'].map((t, i) => h('th', { class: i > 1 ? 'so' : null, text: t })))),
+        h('tbody', null,
+          q.dong.map((d, i) => [V3.IN.hangTang(anh, q.dong, i, 9), h('tr', { class: d.donGia === null ? 'thieu' : null }, h('td', { text: d.stt }), h('td', { text: d.kyHieu }),
+            h('td', { class: 'so mono', text: d.rong }), h('td', { class: 'so mono', text: d.cao }), h('td', { class: 'so mono', text: m2(d.m2Tam) }), h('td', { class: 'so', text: d.sl }),
+            h('td', { class: 'so mono', text: m2(d.m2) }), h('td', { class: 'so mono', text: V3.IN.tien(d.donGia) }), h('td', { class: 'so mono', text: V3.IN.tien(d.thanhTien) }))]),
+          q.phuKien.map((p, i) => h('tr', { class: p.donGia === null ? 'thieu' : null }, h('td', { text: nK + i + 1 }), h('td', { colspan: 4, text: p.ten + (p.donVi ? ' (' + p.donVi + ')' : '') }),
+            h('td', { class: 'so', text: so(p.sl) }), h('td'), h('td', { class: 'so mono', text: V3.IN.tien(p.donGia) }), h('td', { class: 'so mono', text: V3.IN.tien(p.thanhTien) }))),
+          q.phatSinh.length ? h('tr', { class: 'tang' }, h('td', { colspan: 9, text: 'Chi phí phát sinh' })) : null,
+          q.phatSinh.map((p, i) => h('tr', { class: p.donGia === null ? 'thieu' : null }, h('td', { text: nK + nPK + i + 1 }), h('td', { colspan: 4, text: (p.noiDung || '(chưa ghi nội dung)') + (p.donVi ? ' (' + p.donVi + ')' : '') }),
+            h('td', { class: 'so', text: so(p.sl) }), h('td'), h('td', { class: 'so' }, C.o(id, QTT, 'psGia.' + p.id, { kieu: 'tien', class: 'gia', nhan: 'Đơn giá phát sinh ' + (i + 1) })),
+            h('td', { class: 'so mono', text: V3.IN.tien(p.thanhTien) })))),
+        h('tfoot', null,
+          h('tr', null, h('td', { colspan: 5, text: 'Tổng' }), h('td', { class: 'so', text: so(q.tongTam) }), h('td', { class: 'so mono', text: m2(q.tongM2) }), h('td'),
+            h('td', { class: 'so mono', text: V3.IN.tien(coDC ? q.tamTinh : q.tong) })),
+          q.chietKhau ? h('tr', null, h('td', { colspan: 8, text: 'Chiết khấu (theo báo giá)' }), h('td', { class: 'so mono', text: '−' + V3.IN.tien(q.chietKhau) })) : null,
+          q.vat ? h('tr', null, h('td', { colspan: 8, text: 'VAT ' + so(q.vatPhanTram) + '%' }), h('td', { class: 'so mono', text: V3.IN.tien(q.vat) })) : null,
+          coDC ? h('tr', null, h('td', { colspan: 8, text: 'Giá trị quyết toán' }), h('td', { class: 'so mono', text: V3.IN.tien(q.tong) })) : null)))
+        : h('p', { class: 'muted', style: 'margin:0' }, 'Chưa có số đo. ', V3.aDi({ man: 'ct', ct: id, tab: 'so-do' }, { text: 'Nhập số đo' }), '.'),
+      QT.batPhatSinh(C.dc(id, KL)) ? null : h('p', { class: 'muted', style: 'margin:10px 0 0;font-size:13px' }, 'Có chi phí phát sinh? Bật và nhập ở phần ',
+        h('button', { type: 'button', class: 'lk', onclick: () => x.chuyen(KL) }, 'NT khối lượng'), '.'));
+    const tong = h('section', { class: 'card' }, h('h2', { text: 'Tóm tắt' }), h('div', { class: 'tien' },
+      dongT('Tiền kính', V3.tien(q.tienKinh)), q.phuKien.length ? dongT('Phụ kiện', V3.tien(q.tienPhuKien)) : null, q.phatSinh.length ? dongT('Chi phí phát sinh', V3.tien(q.tienPhatSinh)) : null,
+      q.chietKhau ? dongT('Chiết khấu', '−' + V3.tien(q.chietKhau)) : null, q.vat ? dongT('VAT ' + so(q.vatPhanTram) + '%', V3.tien(q.vat)) : null,
+      dongT('Giá trị quyết toán', V3.tien(q.tong), 'tong'),
+      cn ? dongT('Đã thanh toán', V3.tien(cn.daThu)) : null,
+      cn ? dongT(cn.traThua ? 'Trả thừa' : 'Còn lại phải thanh toán', cn.tatToan && !cn.traThua ? 'Đã đủ' : V3.tien(cn.traThua || cn.conNo), cn.conNo > 0 ? 'conno' : null) : null),
+      h('p', { class: 'muted', style: 'margin:10px 0 0;font-size:12px', text: 'Đã thanh toán lấy theo phiếu thu ở tab Thu chi, tính lúc xem / in.' }));
+    const form = h('section', { class: 'card' }, h('h2', { text: 'Thông tin trên bản in' }), h('div', { class: 'form' },
+      fld('Ngày', C.o(id, QTT, 'ngay', { kieu: 'date' }), 'Trống = ngày chốt.'),
+      fld('Kết luận', C.o(id, QTT, 'ketLuan', { kieu: 'area', placeholder: QT.KET_LUAN[QTT] }), 'Dòng đầu (số tiền quyết toán) app tự ghi. Trống = kết luận mặc định (chữ mờ).', true),
+      fld('Lưu ý', C.o(id, QTT, 'ghiChuIn', { kieu: 'area' }), null, true),
+      h('p', { class: 'muted full', style: 'margin:0;font-size:12px' }, 'Căn cứ hợp đồng, PO, bên mua: sửa ở phần ', h('button', { type: 'button', class: 'lk', onclick: () => x.chuyen(KL) }, 'NT khối lượng'), '.')));
+    return h('div', { class: 'ctu' }, thanh, nguon, thieu, nhacChot(id, QTT, anh), h('div', { class: 'ctgrid' }, h('div', null, bang), h('div', null, tong, form, C.dsBan(id, QTT))), C.xemTruoc(anh));
+  }
+
+  V3.QTM = { noiDung: (id, p, x) => (p === KL ? manKL(id, x) : manQT(id, x)) };
+
+  // ---------- Bản in A4 (như file mẫu: quốc hiệu, căn cứ, bảng, kết luận, chữ ký hai bên) ----------
+  const IN = V3.IN, td = IN.td;
+  // Đoạn chữ: dòng đề mục "I.", "II.", "III." in đậm như file mẫu.
+  const doan = ds => (ds.length ? h('div', { class: 'a4-chu' }, ds.map(x => h('p', { class: /^[IVX]+\. /.test(x) ? 'muc' : null, text: x }))) : null);
+  function dauTrang(a, c) {
+    return [h('div', { class: 'a4-qh' }, h('b', { text: 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM' }), h('b', { class: 'qh2', text: 'Độc lập - Tự do - Hạnh phúc' }), h('div', { text: '---------------o0o---------------' })),
+      h('div', { class: 'a4-td2' }, h('h1', { text: a.tieuDe }), c.phuDe ? h('b', { text: c.phuDe }) : null, h('i', { text: c.ngay })),
+      doan(c.canCu), c.thoiGian ? doan([c.thoiGian]) : null];
+  }
+  function chanTrang(a, meta, c, benMua, benBan) {
+    return [doan([c.tieuKetLuan].concat(c.ketLuan)),
+      a.ghiChuIn ? h('p', { class: 'a4-luuy', text: 'Lưu ý: ' + a.ghiChuIn }) : null,
+      h('div', { class: 'a4-ky' }, [['Đại diện bên mua', benMua], ['Đại diện bên bán', benBan]].map(x => h('div', null, h('b', { text: x[0] }), h('i', { text: '(Ký, ghi rõ họ tên và đóng dấu)' }),
+        x[1] ? h('div', { style: 'margin-top:22mm;font-weight:bold', text: x[1] }) : null))),
+      h('div', { class: 'a4-ma', text: (a.thongTin.id || '') + ' · ' + DomChungTu.LOAI[a.loai] + (meta && meta.phienBan ? ' · bản chốt v' + meta.phienBan : (a.phienBan ? ' · bản chốt v' + a.phienBan : ' · bản nháp')) })];
+  }
+  const tenBan = a => String((a.congTy || {}).nguoiDaiDien || '');
+  const tenMua = a => String((a.hd || {}).daiDienMua || '');
+
+  IN.them(KL, (trang, a, meta) => {
+    const c = QT.chuBan(a, null), kl = a.kl, s3 = n => IN.so(n, 3);
+    const bang = h('table', { class: 'a4-bang nho kl' },
+      h('thead', null,
+        h('tr', null, h('th', { rowspan: 3, text: 'TT' }), h('th', { rowspan: 3, text: 'Ký hiệu' }), h('th', { colspan: 5, class: 'dat', text: 'THEO ĐƠN ĐẶT HÀNG' }), h('th', { colspan: 5, class: 'tt', text: 'THEO NGHIỆM THU THỰC TẾ' })),
+        h('tr', null, ['dat', 'tt'].map(k => [h('th', { colspan: 2, class: k, text: 'Kích thước khung' }), h('th', { rowspan: 2, class: k, text: 'Diện tích/ bộ (m²)' }),
+          h('th', { rowspan: 2, class: k, text: 'SL' }), h('th', { rowspan: 2, class: k, text: '∑ Diện tích thành phẩm (m²)' })])),
+        h('tr', null, ['dat', 'tt'].map(k => [h('th', { class: k, text: 'Rộng' }), h('th', { class: k, text: 'Cao' })]))),
+      h('tbody', null, IN.thanTheoTang(a, kl.dong, 12, (d, k) => h('tr', null, td(d.stt), IN.tdKy(k),
+        td(d.dat.rong, { class: 's' }), td(d.dat.cao, { class: 's' }), td(s3(d.dat.m2Tam), { class: 's' }), td(d.dat.sl, { class: 's' }), td(s3(d.dat.m2), { class: 's' }),
+        td(d.thucTe.rong, { class: 's' }), td(d.thucTe.cao, { class: 's' }), td(s3(d.thucTe.m2Tam), { class: 's' }), td(d.thucTe.sl, { class: 's' }), td(s3(d.thucTe.m2), { class: 's' })))),
+      h('tfoot', null, h('tr', { class: 'tong' }, td('TỔNG KHỐI LƯỢNG', { colspan: 5 }), td(IN.so(kl.datTam), { class: 's' }), td(s3(kl.datM2), { class: 's' }),
+        td('', { colspan: 3 }), td(IN.so(kl.thucTam), { class: 's' }), td(s3(kl.thucM2), { class: 's' }))));
+    // Chi phí phát sinh: bảng nhỏ dưới phần thực tế (nửa phải), như góp ý 16/12/2026.
+    const ps = kl.phatSinh.length ? h('table', { class: 'a4-bang nho a4-ps' },
+      h('thead', null, h('tr', null, h('th', { colspan: 4, class: 'tt', text: 'CHI PHÍ PHÁT SINH' })), h('tr', null, ['TT', 'Nội dung', 'Đơn vị', 'Khối lượng'].map(t => h('th', { class: 'tt', text: t })))),
+      h('tbody', null, kl.phatSinh.map((p, i) => h('tr', null, td(i + 1), td(p.noiDung), td(p.donVi), td(IN.so(p.sl), { class: 's' }))))) : null;
+    trang.append(...[...dauTrang(a, c), doan(c.thanhPhan), doan(c.noiDung), doan(c.kinh), bang, ps,
+      ...chanTrang(a, meta, c, tenMua(a), tenBan(a))].filter(Boolean));
+  });
+
+  IN.them(QTT, (trang, a, meta) => {
+    const cn = IN.congNo(a), c = QT.chuBan(a, cn), q = a.qt, nK = q.dong.length, nPK = q.phuKien.length, coDC = q.chietKhau || q.vat;
+    const bang = h('table', { class: 'a4-bang qt' },
+      h('thead', null,
+        h('tr', null, h('th', { rowspan: 2, text: 'TT' }), h('th', { rowspan: 2, text: 'Ký hiệu' }), h('th', { colspan: 2, text: 'Kích thước khung' }), h('th', { rowspan: 2, text: 'Diện Tích/ bộ (m²)' }),
+          h('th', { rowspan: 2, text: 'SL' }), h('th', { rowspan: 2, text: '∑ diện tích thành phẩm (m²)' }), h('th', { rowspan: 2, text: 'Đơn giá (VNĐ)' }), h('th', { rowspan: 2, text: 'Thành tiền (VNĐ)' })),
+        h('tr', null, h('th', { text: 'Rộng' }), h('th', { text: 'Cao' }))),
+      h('tbody', null,
+        IN.thanTheoTang(a, q.dong, 9, (d, k) => h('tr', null, td(d.stt), IN.tdKy(k), td(d.rong, { class: 's' }), td(d.cao, { class: 's' }), td(IN.so(d.m2Tam, 6), { class: 's' }), td(d.sl, { class: 's' }),
+          td(IN.so(d.m2, 6), { class: 's' }), td(IN.tien(d.donGia), { class: 's' }), td(IN.tien(d.thanhTien), { class: 's' }))),
+        q.phuKien.map((p, i) => h('tr', null, td(nK + i + 1), td(''), td(p.ten + (p.donVi ? ' (' + p.donVi + ')' : ''), { colspan: 3 }), td(IN.so(p.sl), { class: 's' }), td(''),
+          td(IN.tien(p.donGia), { class: 's' }), td(IN.tien(p.thanhTien), { class: 's' }))),
+        q.phatSinh.length ? h('tr', { class: 'tang' }, td('Chi phí phát sinh', { colspan: 9 })) : null,
+        q.phatSinh.map((p, i) => h('tr', null, td(nK + nPK + i + 1), td(''), td(p.noiDung + (p.donVi ? ' (' + p.donVi + ')' : ''), { colspan: 3 }), td(IN.so(p.sl), { class: 's' }), td(''),
+          td(IN.tien(p.donGia), { class: 's' }), td(IN.tien(p.thanhTien), { class: 's' })))),
+      h('tfoot', null,
+        h('tr', { class: 'tong' }, td('TỔNG THÀNH TIỀN', { colspan: 5 }), td(IN.so(q.tongTam), { class: 's' }), td(IN.so(q.tongM2, 6), { class: 's' }), td(''), td(IN.tien(coDC ? q.tamTinh : q.tong), { class: 's' })),
+        q.chietKhau ? h('tr', null, td('Chiết khấu', { colspan: 8 }), td('−' + IN.tien(q.chietKhau), { class: 's' })) : null,
+        q.vat ? h('tr', null, td('VAT ' + IN.so(q.vatPhanTram) + '%', { colspan: 8 }), td(IN.tien(q.vat), { class: 's' })) : null,
+        coDC ? h('tr', { class: 'tong' }, td('TỔNG GIÁ TRỊ QUYẾT TOÁN', { colspan: 8 }), td(IN.tien(q.tong), { class: 's' })) : null,
+        h('tr', { class: 'chu' }, td('Bằng chữ: ' + q.bangChu + '.', { colspan: 9 }))));
+    trang.append(...[...dauTrang(a, c), doan(c.noiDung), doan(c.kinh), bang, doan(c.thanhToan),
+      ...chanTrang(a, meta, c, tenMua(a), tenBan(a))].filter(Boolean));
+  });
+})();
+</script>

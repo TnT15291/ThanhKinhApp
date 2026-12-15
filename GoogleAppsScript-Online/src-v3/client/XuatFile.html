@@ -1,6 +1,6 @@
 <script>
 /**
- * Xuất chứng từ (Báo giá, Bảng kê, Đặt kính nhà máy, Biên bản nghiệm thu): Tải PDF, Tải Excel, Gửi Telegram.
+ * Xuất chứng từ (Báo giá, Bảng kê, Đặt kính nhà máy, Biên bản nghiệm thu, NT khối lượng, Giá trị quyết toán): Tải PDF, Tải Excel, Gửi Telegram.
  * Mọi tệp tạo ngay trên trình duyệt từ "ảnh chụp" của chứng từ (cùng dữ liệu V3.IN.ve vẽ bản in), nên khớp từng số với bản in
  * và không cần Mẫu in / Google Sheets (không chờ phép thử d).
  *  - PDF + ảnh các trang: html2canvas chụp bản in A4, cắt trang ở ranh giới dòng (trang sau lặp lại hàng tiêu đề bảng), jsPDF ghép.
@@ -135,7 +135,9 @@
     bao_gia: { cot: [5, 12, 9, 9, 11, 7, 14, 13, 16], taiKhoan: true, thongTin: a => [['Ngày lắp đặt:', ngayLap(a), ['Tổng tiền =', a.bg.tong]]], bang: bangGia },
     bang_ke: { cot: [5, 12, 9, 9, 11, 7, 14, 13, 16], taiKhoan: true, thongTin: a => [['Ngày lắp đặt:', ngayLap(a)]], bang: bangGia, ky: KY_BK },
     dat_kinh: { cot: [5, 12, 9, 9, 12, 7, 14, 30], thongTin: a => [['Nhà cung cấp:', a.nhaCungCap], ['Ngày hẹn giao:', a.ngayHenGiao ? K.ngayVN(a.ngayHenGiao) : '']], bang: bangDatKinh },
-    bien_ban: { cot: [5, 10, 8, 8, 6, 10, 8, 8, 6, 10, 8, 11], thongTin: a => [['Ngày lắp đặt:', ngayLap(a)]], bang: bangBienBan, ky: KY_BB }
+    bien_ban: { cot: [5, 10, 8, 8, 6, 10, 8, 8, 6, 10, 8, 11], thongTin: a => [['Ngày lắp đặt:', ngayLap(a)]], bang: bangBienBan, ky: KY_BB },
+    nt_khoi_luong: { cot: [5, 8, 8, 8, 9, 6, 11, 8, 8, 9, 6, 11], font: { name: 'Times New Roman', size: 11 }, toanBo: (X, a) => trangKL(X, a) },
+    quyet_toan: { cot: [5, 8, 9, 9, 10, 6, 12, 13, 16], font: { name: 'Times New Roman', size: 11 }, toanBo: (X, a) => trangQT(X, a) }
   };
 
   // Các dòng của bảng theo tầng như bản in: không có dòng tiêu đề tầng (góp ý khách 13/12/2026), chỉ cột Ký hiệu.
@@ -220,6 +222,109 @@
     X.r++;
   }
 
+  // ---------- NT khối lượng, Quyết toán (16/12/2026): như sheet NT KLUONG / gt quyết toán của file mẫu ----------
+  // Chữ lấy từ DomQuyetToan.chuBan (cùng chữ với bản in A4). Nửa theo đơn nền xanh 8DB3E2, nửa thực tế và dòng tổng nền cam nhạt như file mẫu.
+  const XANH = 'FF8DB3E2', CAM = 'FFFBE4D5';
+  const TD_X = Object.assign({}, TD, { nen: XANH, font: { bold: true, size: 10 } }), TD_C = Object.assign({}, TD, { nen: CAM, font: { bold: true, size: 10 } });
+  const dongChu = (X, s, k) => { X.o(X.r, 1, X.r, X.N, s, Object.assign({ al: { vertical: 'top', wrapText: true } }, k)); X.cao(s, X.rong); X.r++; };
+  const doanChu = (X, ds) => ds.forEach(s => dongChu(X, s, /^[IVX]+\. /.test(s) ? { font: { bold: true } } : null));
+  function dauQH(X, a, c) {
+    const N = X.N, giua = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    X.o(X.r, 1, X.r, N, 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', { font: { bold: true, size: 12 }, al: giua }); X.r++;
+    X.o(X.r, 1, X.r, N, 'Độc lập - Tự do - Hạnh phúc', { font: { bold: true, size: 12 }, al: giua }); X.r++;
+    X.o(X.r, 1, X.r, N, '---------------o0o---------------', { al: giua }); X.r += 2;
+    X.o(X.r, 1, X.r, N, String(a.tieuDe || '').toLocaleUpperCase('vi-VN'), { font: { bold: true, size: 14 }, al: giua });
+    X.ws.getRow(X.r).height = String(a.tieuDe || '').length > 60 ? 38 : 22; X.r++;
+    if (c.phuDe) { X.o(X.r, 1, X.r, N, c.phuDe, { font: { bold: true }, al: giua }); X.r++; }
+    X.o(X.r, 1, X.r, N, c.ngay, { font: { italic: true }, al: giua }); X.r++;
+    doanChu(X, c.canCu);
+    if (c.thoiGian) dongChu(X, c.thoiGian);
+  }
+  function chanQH(X, a, c) {
+    X.r++;
+    doanChu(X, [c.tieuKetLuan].concat(c.ketLuan));
+    if (a.ghiChuIn) dongChu(X, 'Lưu ý: ' + a.ghiChuIn, { font: { italic: true } });
+    X.r++;
+    const N = X.N, giua = Math.floor(N / 2), khoi = [[1, giua - 1], [giua + 2, N]];
+    [['ĐẠI DIỆN BÊN MUA', String((a.hd || {}).daiDienMua || '')], ['ĐẠI DIỆN BÊN BÁN', String((a.congTy || {}).nguoiDaiDien || '')]].forEach((k, i) => {
+      const [c1, c2] = khoi[i];
+      X.o(X.r, c1, X.r, c2, k[0], { font: { bold: true }, al: GIUA });
+      X.o(X.r + 1, c1, X.r + 1, c2, '(Ký, ghi rõ họ tên và đóng dấu)', { font: { italic: true, size: 10 }, al: GIUA });
+      if (k[1]) X.o(X.r + 6, c1, X.r + 6, c2, k[1], { font: { bold: true }, al: GIUA });
+    });
+    X.r += 7;
+  }
+  function trangKL(X, a) {
+    const c = DomQuyetToan.chuBan(a, null), kl = a.kl;
+    dauQH(X, a, c);
+    doanChu(X, c.thanhPhan); doanChu(X, c.noiDung); doanChu(X, c.kinh);
+    const r = X.r;
+    X.o(r, 1, r + 2, 1, 'TT', TD_X); X.o(r, 2, r + 2, 2, 'Ký hiệu', TD_X);
+    X.o(r, 3, r, 7, 'THEO ĐƠN ĐẶT HÀNG', TD_X); X.o(r, 8, r, 12, 'THEO NGHIỆM THU THỰC TẾ', TD_C);
+    [[3, TD_X], [8, TD_C]].forEach(([b, S]) => {
+      X.o(r + 1, b, r + 1, b + 1, 'Kích thước khung', S); X.o(r + 1, b + 2, r + 2, b + 2, 'Diện tích/ bộ (m²)', S); X.o(r + 1, b + 3, r + 2, b + 3, 'SL', S);
+      X.o(r + 1, b + 4, r + 2, b + 4, '∑ Diện tích thành phẩm (m²)', S); X.o(r + 2, b, r + 2, b, 'Rộng', S); X.o(r + 2, b + 1, r + 2, b + 1, 'Cao', S);
+    });
+    X.tieuDeBang(3, 30);
+    theoTang(X, a, kl.dong, 12, (d, k) => {
+      X.o(X.r, 1, X.r, 1, soHoa(d.stt), { vien: true, al: GIUA }); kyO(X, k);
+      [[3, d.dat], [8, d.thucTe]].forEach(([b, x]) => { X.so(b, x.rong, FMT.kt); X.so(b + 1, x.cao, FMT.kt); X.so(b + 2, x.m2Tam, FMT.m2); X.so(b + 3, x.sl, FMT.so); X.so(b + 4, x.m2, FMT.m2); });
+      X.r++;
+    });
+    const D = { font: { bold: true }, nen: CAM };
+    X.o(X.r, 1, X.r, 5, 'TỔNG KHỐI LƯỢNG', Object.assign({ vien: true, al: GIUA }, D)); X.so(6, kl.datTam, FMT.so, D); X.so(7, kl.datM2, FMT.m2, D);
+    X.o(X.r, 8, X.r, 10, '', Object.assign({ vien: true }, D)); X.so(11, kl.thucTam, FMT.so, D); X.so(12, kl.thucM2, FMT.m2, D); X.r++;
+    // Chi phí phát sinh: dưới nửa thực tế (cột H–L).
+    if (kl.phatSinh.length) {
+      X.r++;
+      X.o(X.r, 8, X.r, 12, 'CHI PHÍ PHÁT SINH', TD_C); X.r++;
+      X.o(X.r, 8, X.r, 8, 'TT', TD_C); X.o(X.r, 9, X.r, 10, 'Nội dung', TD_C); X.o(X.r, 11, X.r, 11, 'Đơn vị', TD_C); X.o(X.r, 12, X.r, 12, 'Khối lượng', TD_C); X.r++;
+      kl.phatSinh.forEach((p, i) => {
+        X.o(X.r, 8, X.r, 8, i + 1, { vien: true, al: GIUA }); X.o(X.r, 9, X.r, 10, p.noiDung, { vien: true, al: { vertical: 'middle', wrapText: true } });
+        X.o(X.r, 11, X.r, 11, p.donVi, { vien: true, al: GIUA }); X.so(12, p.sl, FMT.so); X.cao(p.noiDung, 15); X.r++;
+      });
+    }
+    chanQH(X, a, c);
+  }
+  function trangQT(X, a) {
+    const cn = V3.IN.congNo(a), c = DomQuyetToan.chuBan(a, cn), q = a.qt;
+    dauQH(X, a, c);
+    doanChu(X, c.noiDung); doanChu(X, c.kinh);
+    const r0 = X.r;
+    X.o(r0, 1, r0 + 1, 1, 'TT', TD_X); X.o(r0, 2, r0 + 1, 2, 'Ký hiệu', TD_X); X.o(r0, 3, r0, 4, 'Kích thước khung', TD_X); X.o(r0 + 1, 3, r0 + 1, 3, 'Rộng', TD_X); X.o(r0 + 1, 4, r0 + 1, 4, 'Cao', TD_X);
+    X.o(r0, 5, r0 + 1, 5, 'Diện Tích/ bộ (m²)', TD_X); X.o(r0, 6, r0 + 1, 6, 'SL', TD_X); X.o(r0, 7, r0 + 1, 7, '∑ diện tích thành phẩm (m²)', TD_X);
+    X.o(r0, 8, r0 + 1, 8, 'Đơn giá (VNĐ)', TD_X); X.o(r0, 9, r0 + 1, 9, 'Thành tiền (VNĐ)', TD_X);
+    X.tieuDeBang(2, 30);
+    theoTang(X, a, q.dong, 9, (d, k) => {
+      X.o(X.r, 1, X.r, 1, soHoa(d.stt), { vien: true, al: GIUA }); kyO(X, k);
+      X.so(3, d.rong, FMT.kt); X.so(4, d.cao, FMT.kt); X.so(5, d.m2Tam, FMT.m2); X.so(6, d.sl, FMT.so); X.so(7, d.m2, FMT.m2); X.so(8, d.donGia, FMT.tien); X.so(9, d.thanhTien, FMT.tien);
+      X.r++;
+    });
+    const dongPK = (stt, ten, p) => {
+      X.o(X.r, 1, X.r, 1, stt, { vien: true, al: GIUA }); X.o(X.r, 2, X.r, 2, '', { vien: true });
+      X.o(X.r, 3, X.r, 5, ten, { vien: true, al: { vertical: 'middle', wrapText: true } });
+      X.so(6, p.sl, FMT.so); X.o(X.r, 7, X.r, 7, '', { vien: true }); X.so(8, p.donGia, FMT.tien); X.so(9, p.thanhTien, FMT.tien);
+      X.cao(ten, 26); X.r++;
+    };
+    q.phuKien.forEach((p, i) => dongPK(q.dong.length + i + 1, (p.ten || '') + (p.donVi ? ' (' + p.donVi + ')' : ''), p));
+    if (q.phatSinh.length) {
+      X.o(X.r, 1, X.r, 9, 'Chi phí phát sinh', { vien: true, font: { bold: true }, nen: CAM, al: TRAI }); X.r++;
+      q.phatSinh.forEach((p, i) => dongPK(q.dong.length + q.phuKien.length + i + 1, (p.noiDung || '') + (p.donVi ? ' (' + p.donVi + ')' : ''), p));
+    }
+    const D = { font: { bold: true }, nen: CAM }, coDC = q.chietKhau || q.vat;
+    X.o(X.r, 1, X.r, 5, 'TỔNG THÀNH TIỀN', Object.assign({ vien: true, al: GIUA }, D)); X.so(6, q.tongTam, FMT.so, D); X.so(7, q.tongM2, FMT.m2, D);
+    X.o(X.r, 8, X.r, 8, '', Object.assign({ vien: true }, D)); X.so(9, coDC ? q.tamTinh : q.tong, FMT.tien, D); X.r++;
+    const dongTong = (nhan, v, fmt, k) => { X.o(X.r, 1, X.r, 8, nhan, Object.assign({ vien: true, al: PHAI }, DAM, k)); X.so(9, v, fmt || FMT.tien, Object.assign({}, DAM, k)); X.r++; };
+    if (q.chietKhau) dongTong('Chiết khấu', -q.chietKhau, FMT.tienAm);
+    if (q.vat) dongTong('VAT ' + V3.IN.so(q.vatPhanTram) + '%', q.vat);
+    if (coDC) dongTong('TỔNG GIÁ TRỊ QUYẾT TOÁN', q.tong, null, { nen: CAM });
+    X.o(X.r, 1, X.r, 9, 'Bằng chữ: ' + q.bangChu + '.', { vien: true, font: { italic: true }, al: { vertical: 'middle', wrapText: true } });
+    X.cao('Bằng chữ: ' + q.bangChu, X.rong); X.r++;
+    X.r++;
+    doanChu(X, c.thanhToan);
+    chanQH(X, a, c);
+  }
+
   async function taoExcel(a, meta) {
     const mau = MAU[a.loai];
     if (!mau) throw Error('Chưa xuất Excel được ' + (DomChungTu.LOAI[a.loai] || a.loai).toLowerCase() + '.');
@@ -233,10 +338,10 @@
         margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } }
     });
     ws.columns = mau.cot.map(width => ({ width }));
-    const FONT = { name: 'Arial', size: 10 }, MANH = { style: 'thin', color: { argb: 'FF000000' } };
+    const FONT = Object.assign({ name: 'Arial', size: 10 }, mau.font), MANH = { style: 'thin', color: { argb: 'FF000000' } };
     const VIEN = { top: MANH, left: MANH, bottom: MANH, right: MANH };
     // X: con trỏ dòng + hàm ghi ô dùng chung cho các bảng.
-    const X = { r: 1, r0: 0, FONT };
+    const X = { r: 1, r0: 0, FONT, ws, N: mau.cot.length, rong: mau.cot.reduce((t, w) => t + w, 0) };
     X.o = (r1, c1, r2, c2, v, k) => {
       if (r1 !== r2 || c1 !== c2) ws.mergeCells(r1, c1, r2, c2);
       const c = ws.getCell(r1, c1);
@@ -256,88 +361,92 @@
     X.cao = (chu, rong) => { const n = soDongChu(chu, rong); if (n > 1) ws.getRow(X.r).height = 13.5 * n; };
     X.tieuDeBang = (soDong, cao) => { X.r0 = X.r; for (let i = 0; i < soDong; i++) ws.getRow(X.r + i).height = cao && i === soDong - 1 ? cao : 20; X.r += soDong; X.soDongTD = soDong; };
 
-    // Đầu trang: logo + công ty
-    const ct = DomCaiDat.dongCongTy(a2.congTy);
-    const anh = /^data:image\/(png|jpe?g|gif);base64,/.exec(ct.logo || '');
-    const dongCty = [String(ct.ten || 'Thành Kính').toUpperCase()].concat(ct.dong, mau.taiKhoan && ct.taiKhoan ? [ct.taiKhoan] : []);
-    const cotChu = anh ? 3 : 1;
-    let dongLogo = 0;
-    if (anh) {
-      const kt = await kichThuocAnh(ct.logo);
-      if (kt && kt[0] && kt[1]) {
-        const tl = Math.min(118 / kt[0], 64 / kt[1]); // vừa cột A–B, cao tối đa ~3 dòng
-        const id = wb.addImage({ base64: ct.logo.split(',')[1], extension: anh[1] === 'jpg' ? 'jpeg' : anh[1] });
-        ws.addImage(id, { tl: { col: 0.15, row: 0.15 }, ext: { width: Math.round(kt[0] * tl), height: Math.round(kt[1] * tl) } });
-        dongLogo = Math.ceil(kt[1] * tl / 20);
+    // NT khối lượng, Quyết toán (16/12/2026): mẫu tự dựng cả trang như file mẫu (quốc hiệu, căn cứ, bảng, kết luận, chữ ký).
+    if (mau.toanBo) mau.toanBo(X, a2);
+    else {
+      // Đầu trang: logo + công ty
+      const ct = DomCaiDat.dongCongTy(a2.congTy);
+      const anh = /^data:image\/(png|jpe?g|gif);base64,/.exec(ct.logo || '');
+      const dongCty = [String(ct.ten || 'Thành Kính').toUpperCase()].concat(ct.dong, mau.taiKhoan && ct.taiKhoan ? [ct.taiKhoan] : []);
+      const cotChu = anh ? 3 : 1;
+      let dongLogo = 0;
+      if (anh) {
+        const kt = await kichThuocAnh(ct.logo);
+        if (kt && kt[0] && kt[1]) {
+          const tl = Math.min(118 / kt[0], 64 / kt[1]); // vừa cột A–B, cao tối đa ~3 dòng
+          const id = wb.addImage({ base64: ct.logo.split(',')[1], extension: anh[1] === 'jpg' ? 'jpeg' : anh[1] });
+          ws.addImage(id, { tl: { col: 0.15, row: 0.15 }, ext: { width: Math.round(kt[0] * tl), height: Math.round(kt[1] * tl) } });
+          dongLogo = Math.ceil(kt[1] * tl / 20);
+        }
       }
-    }
-    dongCty.forEach((x, i) => { X.o(X.r, cotChu, X.r, N, x, { font: i ? {} : { bold: true, size: 12 } }); X.r++; });
-    while (X.r <= dongLogo) X.r++;
+      dongCty.forEach((x, i) => { X.o(X.r, cotChu, X.r, N, x, { font: i ? {} : { bold: true, size: 12 } }); X.r++; });
+      while (X.r <= dongLogo) X.r++;
 
-    // Tiêu đề + ngày
-    X.o(X.r, 1, X.r, N, String(a2.tieuDe || '').toUpperCase(), { font: { bold: true, size: 16 }, al: { horizontal: 'center', vertical: 'middle' } });
-    ws.getRow(X.r).height = 26; X.r++;
-    X.o(X.r, 1, X.r, N, 'Ngày: ' + (a2.ngay ? K.ngayVN(a2.ngay) : '…'), { font: { italic: true }, al: { horizontal: 'right' } }); X.r++;
+      // Tiêu đề + ngày
+      X.o(X.r, 1, X.r, N, String(a2.tieuDe || '').toUpperCase(), { font: { bold: true, size: 16 }, al: { horizontal: 'center', vertical: 'middle' } });
+      ws.getRow(X.r).height = 26; X.r++;
+      X.o(X.r, 1, X.r, N, 'Ngày: ' + (a2.ngay ? K.ngayVN(a2.ngay) : '…'), { font: { italic: true }, al: { horizontal: 'right' } }); X.r++;
 
-    // Thông tin khách (cùng thứ tự bản in)
-    const rongChu = mau.cot.slice(2).reduce((s, w) => s + w, 0);
-    function tt(nhan, gt, phai) {
-      X.o(X.r, 1, X.r, 2, nhan, { font: { bold: true }, al: { vertical: 'top' } });
-      X.o(X.r, 3, X.r, phai ? N - 3 : N, gt || '', { al: { vertical: 'top', wrapText: true } });
-      if (phai) {
-        X.o(X.r, N - 2, X.r, N - 1, phai[0], { font: { bold: true }, al: { horizontal: 'right', vertical: 'top' } });
-        X.o(X.r, N, X.r, N, phai[1], { font: { bold: true, size: 11 }, fmt: FMT.tien, al: { vertical: 'top' } });
-      }
-      X.cao(gt, phai ? rongChu - 45 : rongChu);
-      X.r++;
-    }
-    tt('Khách hàng:', t.tenKhach); tt('Địa chỉ thi công:', t.diaChi); tt('Chủng loại kính:', t.loaiKinh); tt('Loại sập:', t.loaiSap);
-    mau.thongTin(a2).forEach(x => tt(x[0], x[1], x[2]));
-    tt('Lưu ý:', t.luuY);
-    X.r++;
-
-    mau.bang(X, a2);
-
-    // Câu 1 (chốt 11/12/2026): phần chữ tự do + công nợ tính theo phiếu thu lúc xuất (Bảng kê, Biên bản), như bản in.
-    if (a2.noiDung) {
-      X.r++;
-      X.o(X.r, 1, X.r, N, a2.noiDung, { al: { vertical: 'top', wrapText: true } });
-      ws.getRow(X.r).height = 13.5 * soDongChu(a2.noiDung, 85); X.r++;
-    }
-    const cn = V3.IN.congNo(a2);
-    if (cn) {
-      X.r++;
-      const c1 = Math.max(1, N - 5), HT = DomCongNo.TEN_HINH_THUC;
-      X.o(X.r, c1, X.r, N, 'Công nợ (tính đến ngày ' + K.ngayVN(cn.tinhDen) + ')', { font: { bold: true } }); X.r++;
-      const dong = (nhan, v, dam) => {
-        X.o(X.r, c1, X.r, N - 2, nhan, { vien: true, font: dam ? { bold: true } : {} });
-        X.o(X.r, N - 1, X.r, N, typeof v === 'number' ? v : v, { vien: true, fmt: typeof v === 'number' ? FMT.tien : undefined, al: PHAI, font: dam ? { bold: true } : {} });
+      // Thông tin khách (cùng thứ tự bản in)
+      const rongChu = mau.cot.slice(2).reduce((s, w) => s + w, 0);
+      function tt(nhan, gt, phai) {
+        X.o(X.r, 1, X.r, 2, nhan, { font: { bold: true }, al: { vertical: 'top' } });
+        X.o(X.r, 3, X.r, phai ? N - 3 : N, gt || '', { al: { vertical: 'top', wrapText: true } });
+        if (phai) {
+          X.o(X.r, N - 2, X.r, N - 1, phai[0], { font: { bold: true }, al: { horizontal: 'right', vertical: 'top' } });
+          X.o(X.r, N, X.r, N, phai[1], { font: { bold: true, size: 11 }, fmt: FMT.tien, al: { vertical: 'top' } });
+        }
+        X.cao(gt, phai ? rongChu - 45 : rongChu);
         X.r++;
-      };
-      dong('Giá trị công trình', cn.giaTri === null ? 'chưa xác định' : cn.giaTri);
-      if (cn.phieu.length) cn.phieu.forEach((p, i) => dong('Thanh toán lần ' + (i + 1) + (p.ngay ? ' – ngày ' + K.ngayVN(p.ngay) : '') + (p.hinhThuc ? ' (' + (HT[p.hinhThuc] || p.hinhThuc).toLowerCase() + ')' : ''), p.soTien));
-      else dong('Đã thanh toán', 'chưa có');
-      if (cn.phieu.length > 1) dong('Tổng đã thanh toán', cn.daThu);
-      dong(cn.traThua ? 'Trả thừa' : 'Còn nợ', cn.conNo === null ? 'chưa xác định' : cn.tatToan && !cn.traThua ? 'Đã thanh toán đủ' : (cn.traThua || cn.conNo), true);
-      if (cn.bangChuConNo) { X.o(X.r, c1, X.r, N, 'Bằng chữ (còn nợ): ' + cn.bangChuConNo + '.', { font: { italic: true }, al: { wrapText: true } }); X.r++; }
-    }
+      }
+      tt('Khách hàng:', t.tenKhach); tt('Địa chỉ thi công:', t.diaChi); tt('Chủng loại kính:', t.loaiKinh); tt('Loại sập:', t.loaiSap);
+      mau.thongTin(a2).forEach(x => tt(x[0], x[1], x[2]));
+      tt('Lưu ý:', t.luuY);
+      X.r++;
 
-    // Chân trang: lưu ý, chữ ký, mã chứng từ
-    if (a2.ghiChuIn) {
-      X.r++;
-      X.o(X.r, 1, X.r, N, 'Lưu ý: ' + a2.ghiChuIn, { font: { italic: true }, al: { vertical: 'top', wrapText: true } });
-      ws.getRow(X.r).height = 13.5 * soDongChu('Lưu ý: ' + a2.ghiChuIn, 85); X.r++;
-    }
-    if (mau.ky) {
-      X.r++;
-      const ky = mau.ky(ct), giua = Math.floor(N / 2), khoi = [[1, giua], [giua + 1, N]];
-      ky.forEach((k, i) => {
-        const [c1, c2] = khoi[i];
-        X.o(X.r, c1, X.r, c2, String(k[0]).toUpperCase(), { font: { bold: true }, al: GIUA });
-        X.o(X.r + 1, c1, X.r + 1, c2, k[1], { font: { italic: true, size: 9 }, al: GIUA });
-        if (k[2]) X.o(X.r + 6, c1, X.r + 6, c2, k[2], { font: { bold: true }, al: GIUA });
-      });
-      X.r += 7;
+      mau.bang(X, a2);
+
+      // Câu 1 (chốt 11/12/2026): phần chữ tự do + công nợ tính theo phiếu thu lúc xuất (Bảng kê, Biên bản), như bản in.
+      if (a2.noiDung) {
+        X.r++;
+        X.o(X.r, 1, X.r, N, a2.noiDung, { al: { vertical: 'top', wrapText: true } });
+        ws.getRow(X.r).height = 13.5 * soDongChu(a2.noiDung, 85); X.r++;
+      }
+      const cn = V3.IN.congNo(a2);
+      if (cn) {
+        X.r++;
+        const c1 = Math.max(1, N - 5), HT = DomCongNo.TEN_HINH_THUC;
+        X.o(X.r, c1, X.r, N, 'Công nợ (tính đến ngày ' + K.ngayVN(cn.tinhDen) + ')', { font: { bold: true } }); X.r++;
+        const dong = (nhan, v, dam) => {
+          X.o(X.r, c1, X.r, N - 2, nhan, { vien: true, font: dam ? { bold: true } : {} });
+          X.o(X.r, N - 1, X.r, N, typeof v === 'number' ? v : v, { vien: true, fmt: typeof v === 'number' ? FMT.tien : undefined, al: PHAI, font: dam ? { bold: true } : {} });
+          X.r++;
+        };
+        dong('Giá trị công trình', cn.giaTri === null ? 'chưa xác định' : cn.giaTri);
+        if (cn.phieu.length) cn.phieu.forEach((p, i) => dong('Thanh toán lần ' + (i + 1) + (p.ngay ? ' – ngày ' + K.ngayVN(p.ngay) : '') + (p.hinhThuc ? ' (' + (HT[p.hinhThuc] || p.hinhThuc).toLowerCase() + ')' : ''), p.soTien));
+        else dong('Đã thanh toán', 'chưa có');
+        if (cn.phieu.length > 1) dong('Tổng đã thanh toán', cn.daThu);
+        dong(cn.traThua ? 'Trả thừa' : 'Còn nợ', cn.conNo === null ? 'chưa xác định' : cn.tatToan && !cn.traThua ? 'Đã thanh toán đủ' : (cn.traThua || cn.conNo), true);
+        if (cn.bangChuConNo) { X.o(X.r, c1, X.r, N, 'Bằng chữ (còn nợ): ' + cn.bangChuConNo + '.', { font: { italic: true }, al: { wrapText: true } }); X.r++; }
+      }
+
+      // Chân trang: lưu ý, chữ ký, mã chứng từ
+      if (a2.ghiChuIn) {
+        X.r++;
+        X.o(X.r, 1, X.r, N, 'Lưu ý: ' + a2.ghiChuIn, { font: { italic: true }, al: { vertical: 'top', wrapText: true } });
+        ws.getRow(X.r).height = 13.5 * soDongChu('Lưu ý: ' + a2.ghiChuIn, 85); X.r++;
+      }
+      if (mau.ky) {
+        X.r++;
+        const ky = mau.ky(ct), giua = Math.floor(N / 2), khoi = [[1, giua], [giua + 1, N]];
+        ky.forEach((k, i) => {
+          const [c1, c2] = khoi[i];
+          X.o(X.r, c1, X.r, c2, String(k[0]).toUpperCase(), { font: { bold: true }, al: GIUA });
+          X.o(X.r + 1, c1, X.r + 1, c2, k[1], { font: { italic: true, size: 9 }, al: GIUA });
+          if (k[2]) X.o(X.r + 6, c1, X.r + 6, c2, k[2], { font: { bold: true }, al: GIUA });
+        });
+        X.r += 7;
+      }
     }
     X.r++;
     const v = phienBan(a2, meta);
@@ -473,6 +582,10 @@
       a.nt ? 'Thực tế: ' + a.nt.thucTam + ' tấm · ' + V3.IN.so(a.nt.thucM2, 3) + ' m²' + (a.nt.chenhM2 ? ' (chênh ' + (a.nt.chenhM2 > 0 ? '+' : '') + V3.IN.so(a.nt.chenhM2, 3) + ' m²)' : '') : null,
       // Đặt kính: không ghi tiền hàng nhập vào chú thích (bản in đặt kính không có giá).
       a.bg && a.tong !== null && a.tong !== undefined ? 'Tổng: ' + V3.tien(a.tong) : null,
+      a.kl ? 'Theo đơn: ' + a.kl.datTam + ' tấm · ' + V3.IN.so(a.kl.datM2, 3) + ' m²' : null,
+      a.kl ? 'Thực tế: ' + a.kl.thucTam + ' tấm · ' + V3.IN.so(a.kl.thucM2, 3) + ' m²' + (a.kl.phatSinh.length ? ' · ' + a.kl.phatSinh.length + ' dòng phát sinh' : '') : null,
+      a.qt ? 'Thực tế: ' + a.qt.tongTam + ' tấm · ' + V3.IN.so(a.qt.tongM2, 3) + ' m²' : null,
+      a.qt ? 'Giá trị quyết toán: ' + V3.tien(a.tong) : null,
       v ? 'Bản chốt v' + v : 'Bản nháp (chưa chốt)',
       'Người gửi: ' + String((window.BOOT && window.BOOT.email) || '').split('@')[0]
     ].filter(Boolean).join('\n');

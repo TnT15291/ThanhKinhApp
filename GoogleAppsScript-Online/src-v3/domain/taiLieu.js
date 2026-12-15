@@ -159,10 +159,10 @@ const DomTaiLieu = (function () {
   }
 
   /**
-   * Tệp chứng từ có tiền do app lưu vào Drive (XuatFile.luuDrive): Báo giá, Bảng kê, và Biên bản (in kèm công nợ). Không gửi cho Thợ.
+   * Tệp chứng từ có tiền do app lưu vào Drive (XuatFile.luuDrive): Báo giá, Bảng kê, Biên bản (in kèm công nợ), Giá trị quyết toán. Không gửi cho Thợ.
    * Nhận theo ghi chú ("Báo giá – bản chốt v2 · …") hoặc tên tệp ("… · Báo giá - <khách> - TK-26-031 - v2.pdf"). Tệp người dùng tự chụp, tự đặt tên thì không nhận ra được.
    */
-  const CO_GIA = '(?:' + ['bao_gia', 'bang_ke', 'bien_ban'].map(k => DomChungTu.LOAI[k]).join('|') + ')';
+  const CO_GIA = '(?:' + ['bao_gia', 'bang_ke', 'bien_ban', 'quyet_toan'].map(k => DomChungTu.LOAI[k]).join('|') + ')';
   const GHI_CO_GIA = new RegExp('^' + CO_GIA + ' – bản (?:chốt|nháp)'), TEN_CO_GIA = new RegExp('(?:^|· )' + CO_GIA + ' - .*(?:TK-\\d{2}-\\d+|\\.(?:pdf|xlsx)$)', 'i');
   const coGia = row => GHI_CO_GIA.test(String((row && row.ghiChu) || '')) || TEN_CO_GIA.test(String((row && row.ten) || ''));
 

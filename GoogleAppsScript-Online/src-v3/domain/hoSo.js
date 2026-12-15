@@ -19,7 +19,7 @@ var DomHoSo = (function () {
     ChungTu: ['dieuChinh']
   };
   const BANG = { CongTrinh: 'Thông tin', SoDo: 'Số đo', VatTu: 'Vật tư', ChungTu: 'Chứng từ', Buoc: 'Tiến độ', ThanhToan: 'Phiếu thu', ChiPhi: 'Chi phí', PhienBan: 'Phiên bản', TaiLieu: 'Ảnh & tệp' };
-  const LOAI_CT = { bao_gia: 'Báo giá', dat_kinh: 'Đặt kính', bien_ban: 'Biên bản', bang_ke: 'Bảng kê' };
+  const LOAI_CT = { bao_gia: 'Báo giá', dat_kinh: 'Đặt kính', bien_ban: 'Biên bản', bang_ke: 'Bảng kê', nt_khoi_luong: 'NT khối lượng', quyet_toan: 'Quyết toán' };
   const NHAN = {
     tenKhach: 'Tên khách', sdt: 'Điện thoại', diaChi: 'Địa chỉ', loaiKinh: 'Loại kính', loaiSap: 'Loại sập', mauSonNgoai: 'Màu sơn ngoài',
     ngayDat: 'Ngày đặt', ngayLap: 'Ngày lập', luuY: 'Lưu ý', linkDrive: 'Link Drive', thuMucHoSo: 'Thư mục hồ sơ', trangThai: 'Trạng thái',

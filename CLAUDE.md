@@ -38,6 +38,7 @@ client/*.html ── V3.goi('lệnh', {...}) ──► server/Api.gs: api() → 
 | Danh sách, tạo, trang một công trình | `ManCongTrinh`, `ManTaoMoi`, `ManChiTiet` | `congTrinh.js` | `CongTrinh.gs` |
 | Số đo | `ManSoDo` | `soDo.js` | `SoDo.gs` |
 | Báo giá, đặt kính, bảng kê, biên bản | `ChungTu` (chung), `ManBaoGia`, `ManDatKinh`, `ManNghiemThu` | `baoGia.js`, `chungTu.js` | `ChungTu.gs` |
+| NT khối lượng, giá trị quyết toán (tab Nghiệm thu) | `QuyetToan` (màn + bản in), Excel ở `XuatFile` | `quyetToan.js` | `ChungTu.gs` |
 | Xuất PDF/Excel, lưu Drive, gửi Telegram | `XuatFile` | | `Telegram.gs` |
 | Vật tư, cắt sập | `ManVatTu` | `vatTu.js` | `VatTu.gs` |
 | Phiếu thu, chi phí, công nợ | `ThuChi` | `congNo.js` | `ThuChi.gs` |

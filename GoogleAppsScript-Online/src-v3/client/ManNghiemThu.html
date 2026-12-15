@@ -4,6 +4,7 @@
  * - Biên bản: nhập kích thước / SL thực tế từng tấm (để trống = như theo đơn), chênh lệch tự tính, ô chữ ký trên bản in.
  *   Số thực tế lưu trong số đo (soDo.nghiemThu), dùng chung hàng đợi tự lưu của tab Số đo; thợ được giao nhập được.
  * - Bảng kê (thợ không có, vì có giá): lấy số từ báo giá đã chốt mới nhất (chưa chốt thì theo số nháp, có ghi rõ).
+ * - NT khối lượng, Quyết toán (16/12/2026, thợ không có): màn hình và bản in ở QuyetToan.html (V3.QTM), dùng chung thanh công cụ và ô số thực tế ở đây.
  */
 (function () {
   'use strict';
@@ -21,7 +22,9 @@
   const m2 = n => V3.IN.so(n, 3);
   const LS = 'v3:nt:xem';
   const laTho = () => !!V3.toi && V3.toi.vaiTro === 'tho';
-  const phan = () => { if (laTho()) return 'bien_ban'; try { return localStorage.getItem(LS) === 'bang_ke' ? 'bang_ke' : 'bien_ban'; } catch (e) { return 'bien_ban'; } };
+  const PHAN = [['bien_ban', 'Biên bản', 'Biên bản nghiệm thu'], ['bang_ke', 'Bảng kê', 'Bảng kê'], ['nt_khoi_luong', 'NT khối lượng', 'Nghiệm thu khối lượng'], ['quyet_toan', 'Quyết toán', 'Giá trị quyết toán']];
+  const phan = () => { if (laTho()) return 'bien_ban'; try { const v = localStorage.getItem(LS); return PHAN.some(x => x[0] === v) && (V3.QTM || /^b/.test(v)) ? v : 'bien_ban'; } catch (e) { return 'bien_ban'; } };
+  const chuyen = k => { try { localStorage.setItem(LS, k); } catch (e) { /* bỏ qua */ } ve(); window.scrollTo(0, 0); };
   const fld = (nhan, o, goiY) => h('label', { class: 'fld' }, h('span', { text: nhan }), o, goiY ? h('small', { class: 'muted', text: goiY }) : null);
   const ch = n => (n === null || n === undefined || n === 0 ? '' : (n > 0 ? '+' : '−') + V3.IN.so(Math.abs(n), 3));
 
@@ -48,20 +51,34 @@
     return o;
   }
 
-  function noiDung() {
-    const id = cur, p = phan(), sua = V3.coQuyen('nhan_vien'), anh = C.xem(id, p);
+  /**
+   * Thanh công cụ của một phần: chọn phần, trạng thái lưu, In, PDF / Excel / Drive / Telegram, Chốt.
+   * o = { ten (chữ trên nút Chốt), coSoDo (phần này sửa số đo: trạng thái lưu gồm số đo), coXuat, coTheChot, lyDo (vì sao chưa chốt được), cau: (ảnh, v) → câu hỏi chốt }
+   */
+  function thanhCong(id, p, anh, o) {
+    const sua = V3.coQuyen('nhan_vien');
     const n = C.st(id).du.ban.filter(b => b.loai === p).reduce((m, b) => Math.max(m, b.phienBan), 0) + 1;
-    const chon = laTho() ? null : h('div', { class: 'seg', role: 'group', 'aria-label': 'Phần nghiệm thu' }, [['bien_ban', 'Biên bản nghiệm thu'], ['bang_ke', 'Bảng kê']].map(([k, t]) =>
-      h('button', { type: 'button', 'aria-pressed': p === k ? 'true' : 'false', onclick: () => { try { localStorage.setItem(LS, k); } catch (e) { /* bỏ qua */ } ve(); } }, t)));
-    const chotBG = C.chotMoi(id, 'bao_gia');
-    const coTheChot = p === 'bang_ke' ? !!chotBG : anh.nt.dong.length > 0;
-    const nutChot = sua ? h('button', { type: 'button', class: 'btn pri', disabled: !coTheChot, title: p === 'bang_ke' && !chotBG ? 'Chốt báo giá trước' : null,
-      onclick: () => C.chot(id, p, (a, v) => p === 'bang_ke'
-        ? 'Bảng kê v' + v + ' lấy từ báo giá đã chốt ' + a.nguon + ': tổng ' + V3.tien(a.tong) + '.'
-        : 'Biên bản v' + v + ': ' + a.nt.soDaNhap + ' tấm có số thực tế, chênh ' + ch(a.nt.chenhSL) + ' tấm, ' + (ch(a.nt.chenhM2) || '0') + ' m².') }, ico('lock'), 'Chốt ' + (p === 'bang_ke' ? 'bảng kê' : 'biên bản') + ' v' + n) : null;
-    const thanh = h('div', { class: 'sd-thanh' }, chon, (ttFn = () => C.trangThai(id, p, p === 'bien_ban'))(), h('span', { class: 'gian' }),
+    const ds = PHAN.filter(x => V3.QTM || /^b/.test(x[0]));
+    const chon = laTho() ? null : h('div', { class: 'seg nt4', role: 'group', 'aria-label': 'Phần nghiệm thu' }, ds.map(([k, t, dai]) =>
+      h('button', { type: 'button', title: dai, 'aria-pressed': p === k ? 'true' : 'false', onclick: () => chuyen(k) }, t)));
+    const nutChot = sua ? h('button', { type: 'button', class: 'btn pri', disabled: !o.coTheChot, title: o.lyDo || null,
+      onclick: () => C.chot(id, p, o.cau) }, ico('lock'), 'Chốt ' + o.ten + ' v' + n) : null;
+    return h('div', { class: 'sd-thanh' }, chon, (ttFn = () => C.trangThai(id, p, o.coSoDo))(), h('span', { class: 'gian' }),
       h('button', { type: 'button', class: 'btn', onclick: () => V3.IN.inRa(anh) }, ico('print'), 'In'),
-      (p === 'bang_ke' ? anh.bg.dong.length || anh.bg.phuKien.length : anh.nt.dong.length) ? V3.XUAT.nut(() => C.banXuat(id, p)) : null, nutChot);
+      o.coXuat ? V3.XUAT.nut(() => C.banXuat(id, p)) : null, nutChot);
+  }
+
+  function noiDung() {
+    const id = cur, p = phan();
+    if ((p === 'nt_khoi_luong' || p === 'quyet_toan') && V3.QTM) return V3.QTM.noiDung(id, p, { thanh: (a, o) => thanhCong(id, p, a, o), oThuc, chuyen });
+    const sua = V3.coQuyen('nhan_vien'), anh = C.xem(id, p);
+    const chotBG = C.chotMoi(id, 'bao_gia');
+    const thanh = thanhCong(id, p, anh, { ten: p === 'bang_ke' ? 'bảng kê' : 'biên bản', coSoDo: p === 'bien_ban',
+      coXuat: !!(p === 'bang_ke' ? anh.bg.dong.length || anh.bg.phuKien.length : anh.nt.dong.length),
+      coTheChot: p === 'bang_ke' ? !!chotBG : anh.nt.dong.length > 0, lyDo: p === 'bang_ke' && !chotBG ? 'Chốt báo giá trước' : null,
+      cau: (a, v) => p === 'bang_ke'
+        ? 'Bảng kê v' + v + ' lấy từ báo giá đã chốt ' + a.nguon + ': tổng ' + V3.tien(a.tong) + '.'
+        : 'Biên bản v' + v + ': ' + a.nt.soDaNhap + ' tấm có số thực tế, chênh ' + ch(a.nt.chenhSL) + ' tấm, ' + (ch(a.nt.chenhM2) || '0') + ' m².' });
     const form = h('section', { class: 'card' }, h('h2', { text: 'Thông tin trên bản in' }), h('div', { class: 'form' },
       fld('Ngày', C.o(id, p, 'ngay', { kieu: 'date' }), 'Trống = ngày chốt.'),
       h('label', { class: 'fld full' }, h('span', { text: 'Nội dung thêm trên bản in' }), C.o(id, p, 'noiDung', { kieu: 'area', placeholder: 'Gõ chữ tự do: điều khoản, hạn thanh toán, ghi nhận khi bàn giao… (in dưới bảng)' })),

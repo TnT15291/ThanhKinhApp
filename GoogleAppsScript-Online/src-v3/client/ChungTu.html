@@ -79,8 +79,9 @@
       baoDoi(id);
     });
   }
-  const TEN_O = { donGia: 'Đơn giá', giaNhap: 'Giá nhập', ghiChuIn: 'Lưu ý trên bản in', noiDung: 'Nội dung thêm trên bản in', anCongNo: 'In kèm công nợ', ngay: 'Ngày', ngayHenGiao: 'Ngày hẹn giao', nhaCungCap: 'Nhà cung cấp', trangThai: 'Trạng thái đơn', lamTron: 'Làm tròn', 'chietKhau.giaTri': 'Chiết khấu', 'chietKhau.kieu': 'Kiểu chiết khấu', 'vat.phanTram': 'VAT' };
-  const tenO = k => TEN_O[k] || (/^giaTang\./.test(k) ? 'Giá tầng' : /^giaTam\./.test(k) ? 'Giá tấm' : /^giaPhuKien\./.test(k) ? 'Giá phụ kiện' : /^giaNhapTang\./.test(k) ? 'Giá nhập tầng' : k);
+  const TEN_O = { canCuHD: 'Căn cứ hợp đồng', canCuPO: 'Đơn đặt hàng (PO)', gioBatDau: 'Giờ bắt đầu', gioKetThuc: 'Giờ kết thúc', benMua: 'Bên mua', daiDienMua: 'Đại diện bên mua',
+    chucVuMua: 'Chức vụ bên mua', ketLuan: 'Kết luận', coPhatSinh: 'Có chi phí phát sinh', donGia: 'Đơn giá', giaNhap: 'Giá nhập', ghiChuIn: 'Lưu ý trên bản in', noiDung: 'Nội dung thêm trên bản in', anCongNo: 'In kèm công nợ', ngay: 'Ngày', ngayHenGiao: 'Ngày hẹn giao', nhaCungCap: 'Nhà cung cấp', trangThai: 'Trạng thái đơn', lamTron: 'Làm tròn', 'chietKhau.giaTri': 'Chiết khấu', 'chietKhau.kieu': 'Kiểu chiết khấu', 'vat.phanTram': 'VAT' };
+  const tenO = k => TEN_O[k] || (/^giaTang\./.test(k) ? 'Giá tầng' : /^giaTam\./.test(k) ? 'Giá tấm' : /^giaPhuKien\./.test(k) ? 'Giá phụ kiện' : /^giaNhapTang\./.test(k) ? 'Giá nhập tầng' : /^ps(Ten|DonVi|SL)\./.test(k) ? 'Chi phí phát sinh' : /^psGia\./.test(k) ? 'Giá phát sinh' : k);
   async function guiHet(id, loai) {
     const s = st(id);
     for (let i = 0; i < 60 && (s.cho[loai] || s.dangGui[loai]); i++) {
@@ -102,7 +103,13 @@
   function xem(id, loai) {
     const s = st(id), sd = V3.SODO.st(id);
     return DomChungTu.anhChup({ loai, congTrinh: congTrinh(id), congTy: s.du.congTy, soDo: sd.local, truMacDinh: sd.truMD,
-      dieuChinh: dc(id, loai), dcBaoGia: dc(id, 'bao_gia'), chotBaoGia: chotMoi(id, 'bao_gia'), homNay: V3.homNay(), thoDo: loai === 'so_do' ? thoDo(id) : '' });
+      dieuChinh: dc(id, loai), dcBaoGia: dc(id, 'bao_gia'), chotBaoGia: chotMoi(id, 'bao_gia'), homNay: V3.homNay(), thoDo: loai === 'so_do' ? thoDo(id) : '',
+      dcKL: dc(id, 'nt_khoi_luong'), dcGiaChot: dcGiaChot(id), chotKL: chotMoi(id, 'nt_khoi_luong') });
+  }
+  // Phần điều chỉnh (giá) của báo giá đã chốt mới nhất: Giá trị quyết toán tính theo giá này như máy chủ lúc chốt.
+  function dcGiaChot(id) {
+    const m = st(id).du && st(id).du.moiNhat.bao_gia;
+    return m ? m.dieuChinh || {} : null;
   }
   // Thợ đo (người phụ trách bước đi đo) của công trình, như máy chủ ghi lúc xác nhận (DomTienDo.buocDo). '' = chưa giao.
   function thoDo(id) {
@@ -119,7 +126,7 @@
     try {
       const r = await V3.goi('chotChungTu', { congTrinh: id, loai, tong: anh.tong, soDoVersion: V3.SODO.st(id).version, nhapVersion: (s.nhap[loai] || {}).version || 0 });
       s.du.ban = [r.ban].concat(s.du.ban);
-      s.du.moiNhat[loai] = Object.assign({}, r.ban, { anhChup: r.anhChup });
+      s.du.moiNhat[loai] = Object.assign({}, r.ban, { anhChup: r.anhChup }, r.dieuChinh ? { dieuChinh: r.dieuChinh } : null);
       DEM[r.ban.id] = Object.assign({}, r.ban, { anhChup: r.anhChup });
       if (r.congTrinh) { V3.apCongTrinh(r.congTrinh); s.du.congTrinh = r.congTrinh; }
       V3.bao('Đã chốt ' + ten.toLowerCase() + ' v' + r.ban.phienBan + (r.anhChup.tong !== null ? ': ' + V3.tien(r.anhChup.tong) : '') + '.');
@@ -135,12 +142,13 @@
   // ---------- Bản đã chốt ----------
   const DEM = {};
   // Loại chứng từ có nút Tải PDF / Excel / Gửi Telegram.
-  const XUAT_LOAI = { bao_gia: true, bang_ke: true, dat_kinh: true, bien_ban: true };
+  const XUAT_LOAI = { bao_gia: true, bang_ke: true, dat_kinh: true, bien_ban: true, nt_khoi_luong: true, quyet_toan: true };
   /**
    * Bản để tải / gửi lúc bấm: bản đang xem khớp bản chốt mới nhất (cùng các dòng và cùng phần đầu/chân bản in)
    * → dùng chính bản chốt (tệp ghi "vN", gửi xong đánh dấu đã gửi); khác → bản nháp đang xem.
    */
-  const DAU_IN = a => JSON.stringify([a.thongTin, a.ghiChuIn, a.nhaCungCap || '', a.ngayHenGiao || '', a.tong === undefined ? null : a.tong, a.noiDung || '', !!a.anCongNo]);
+  const DAU_IN = a => JSON.stringify([a.thongTin, a.ghiChuIn, a.nhaCungCap || '', a.ngayHenGiao || '', a.tong === undefined ? null : a.tong, a.noiDung || '', !!a.anCongNo,
+    a.hd || null, a.ketLuan || '']);
   function banXuat(id, loai) {
     const anh = xem(id, loai), chot = chotMoi(id, loai), khac = chot ? DomChungTu.soSanh(chot, anh) : null;
     if (chot && khac && !khac.coKhac && !khac.doiTang && DAU_IN(chot) === DAU_IN(anh)) return { a: chot, meta: st(id).du.moiNhat[loai] };

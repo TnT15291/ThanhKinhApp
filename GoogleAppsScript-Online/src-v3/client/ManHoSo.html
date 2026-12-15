@@ -13,7 +13,7 @@
   const st = id => DS[id] || (DS[id] = { du: null, tt: 'tai', loi: '', loc: '', soHien: 60, luc: null });
   let root = null, cur = '';
   const LOC = [['', 'Tất cả'], ['CongTrinh', 'Thông tin'], ['SoDo', 'Số đo'], ['Buoc', 'Tiến độ'], ['tien', 'Tiền'], ['ChungTu', 'Chứng từ'], ['VatTu', 'Vật tư'], ['TaiLieu', 'Ảnh & tệp']];
-  const TAB_CT = { bao_gia: 'bao-gia', dat_kinh: 'dat-kinh', bien_ban: 'nghiem-thu', bang_ke: 'nghiem-thu' };
+  const TAB_CT = { bao_gia: 'bao-gia', dat_kinh: 'dat-kinh', bien_ban: 'nghiem-thu', bang_ke: 'nghiem-thu', nt_khoi_luong: 'nghiem-thu', quyet_toan: 'nghiem-thu' };
   const sua = () => V3.coQuyen('nhan_vien');
   const laTho = () => !!V3.toi && V3.toi.vaiTro === 'tho';
   const nguoi = e => String(e || '').split('@')[0] || '?';

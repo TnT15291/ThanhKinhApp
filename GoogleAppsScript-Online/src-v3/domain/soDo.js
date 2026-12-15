@@ -366,7 +366,7 @@ const DomSoDo = (function () {
       const c = K.soDuong(t.cao) !== null ? K.soDuong(t.cao) : d.cao;
       const sl = K.so(t.sl) !== null ? K.so(t.sl) : d.sl;
       const m2Tam = r !== null && c !== null ? K.gon(r * c / 1e6) : null, m2 = m2Tam === null ? null : K.gon(m2Tam * sl);
-      return { stt: d.stt, tangId: d.tangId, tangTen: d.tangTen, tamId: d.tamId, kyHieu: d.kyHieu, dat: { rong: d.rong, cao: d.cao, sl: d.sl, m2: d.m2 },
+      return { stt: d.stt, tangId: d.tangId, tangTen: d.tangTen, tamId: d.tamId, kyHieu: d.kyHieu, kieuLap: d.kieuLap, dat: { rong: d.rong, cao: d.cao, m2Tam: d.m2Tam, sl: d.sl, m2: d.m2 },
         thucTe: { rong: r, cao: c, sl, m2Tam, m2 }, daNhap: !!nt[d.tamId] && Object.keys(nt[d.tamId]).length > 0,
         chenhSL: K.gon((sl || 0) - (d.sl || 0)), chenhM2: m2 === null || d.m2 === null ? null : K.gon(m2 - d.m2) };
     });

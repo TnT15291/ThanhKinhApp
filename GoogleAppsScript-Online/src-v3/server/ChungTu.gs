@@ -5,8 +5,10 @@
  *   Chốt báo giá → CongTrinh.giaTri. Chốt đặt kính → ChiPhi "kính nhập" tự động (tuDong) theo tiền hàng nhập.
  *   Bản số đo gốc (so_do, 15/12/2026): "Xác nhận" = chốt, lưu tên người xác nhận trong ảnh chụp (xacNhan). Thợ được giao xác nhận được
  *   (lệnh xacNhanSoDo), tên thợ đo (người phụ trách bước đi đo) in ở đầu bản.
+ *   Nghiệm thu khối lượng, Giá trị quyết toán (16/12/2026, domain/quyetToan.js): quyết toán tính giá theo phần điều chỉnh lưu cùng
+ *   báo giá đã chốt mới nhất (docChungTu gửi kèm moiNhat.bao_gia.dieuChinh), phát sinh và phần đầu lấy từ nháp NT khối lượng.
  */
-const V3_LOAI_CHUNG_TU = ['bao_gia', 'dat_kinh', 'bang_ke', 'bien_ban', 'so_do'];
+const V3_LOAI_CHUNG_TU = ['bao_gia', 'dat_kinh', 'bang_ke', 'bien_ban', 'so_do', 'nt_khoi_luong', 'quyet_toan'];
 
 function v3LoaiCT_(loai) {
   const l = String(loai || '');
@@ -54,6 +56,8 @@ function v3DocChungTu_(p, nd) {
   const meta = r => (tho ? Object.assign(v3MetaBan_(r), { tong: null }) : v3MetaBan_(r));
   rows.forEach(r => { if (!Number(r.phienBan)) nhap[r.loai] = { dieuChinh: tho ? DomChungTu.nhapChoTho(r.dieuChinh) : r.dieuChinh || {}, version: r.version, capNhatLuc: r.capNhatLuc, capNhatBoi: r.capNhatBoi }; });
   Object.keys(moi).forEach(l => { anh[l] = Object.assign(meta(moi[l]), { anhChup: tho ? DomChungTu.anhChoTho(moi[l].anhChup) : moi[l].anhChup }); });
+  // Giá trị quyết toán tính giá theo đúng phần điều chỉnh của báo giá đã chốt (thợ không có báo giá).
+  if (anh.bao_gia && !tho) anh.bao_gia.dieuChinh = moi.bao_gia.dieuChinh || {};
   return {
     id, congTrinh: v3CtGui_(ct, nd), congTy: v3CongTy_(ss), truMacDinh: v3TruMacDinh_(ss), nhap, moiNhat: anh,
     ban: rows.filter(r => Number(r.phienBan) > 0).map(meta).sort((a, b) => (a.loai === b.loai ? b.phienBan - a.phienBan : V3_LOAI_CHUNG_TU.indexOf(a.loai) - V3_LOAI_CHUNG_TU.indexOf(b.loai)))
@@ -95,6 +99,7 @@ function v3ChotChungTu_(p, nd) {
     const sdRow = dbTim_(ss, 'SoDo', id), rows = v3CTCuaCongTrinh_(ss, id), moi = v3BanMoiNhat_(rows);
     const nhap = rows.find(r => r.id === DomChungTu.idNhap(id, loai)) || null;
     const nhapBG = rows.find(r => r.id === DomChungTu.idNhap(id, 'bao_gia')) || null;
+    const nhapKL = rows.find(r => r.id === DomChungTu.idNhap(id, 'nt_khoi_luong')) || null;
     const daDoi = (ten, a, b) => { const e = Error(ten + ' vừa được người khác sửa. Xem lại số mới rồi chốt lại.'); e.ma = 'DA_DOI'; e.chiTiet = { a, b }; return e; };
     if (p.soDoVersion !== undefined && p.soDoVersion !== null && Number(p.soDoVersion) !== Number(sdRow ? sdRow.version : 0)) throw daDoi('Số đo', p.soDoVersion, sdRow ? sdRow.version : 0);
     if (p.nhapVersion !== undefined && p.nhapVersion !== null && Number(p.nhapVersion) !== Number(nhap ? nhap.version : 0)) throw daDoi('Bản nháp ' + DomChungTu.LOAI[loai].toLowerCase(), p.nhapVersion, nhap ? nhap.version : 0);
@@ -104,7 +109,8 @@ function v3ChotChungTu_(p, nd) {
     const homNay = DomChung.isoTuNgay(new Date());
     if (!DomChung.isoNgay(dc.ngay)) dc.ngay = homNay;
     const anh = DomChungTu.anhChup({ loai, congTrinh: ct, congTy: v3CongTy_(ss), soDo: sdRow ? sdRow.json : null, truMacDinh: v3TruMacDinh_(ss),
-      dieuChinh: dc, dcBaoGia: nhapBG ? nhapBG.dieuChinh : {}, chotBaoGia: chotBG, homNay, thoDo: loai === 'so_do' ? v3ThoDo_(ss, ct) : '' });
+      dieuChinh: dc, dcBaoGia: nhapBG ? nhapBG.dieuChinh : {}, chotBaoGia: chotBG, homNay, thoDo: loai === 'so_do' ? v3ThoDo_(ss, ct) : '',
+      dcKL: nhapKL ? nhapKL.dieuChinh || {} : {}, dcGiaChot: moi.bao_gia ? moi.bao_gia.dieuChinh || {} : null, chotKL: moi.nt_khoi_luong ? moi.nt_khoi_luong.anhChup : null });
     if (loai === 'so_do') {
       if (!anh.sd.dong.length && !anh.sd.phuKien.length) throw Error('Chưa có số đo để xác nhận.');
       anh.xacNhan = { ten: (nd && nd.tenTho) || v3Email_(), email: v3Email_(), vaiTro: (nd && nd.vaiTro) || '' };
@@ -122,6 +128,8 @@ function v3ChotChungTu_(p, nd) {
     if (loai === 'bao_gia' && !anh.bg.dong.length && !anh.bg.phuKien.length) throw Error('Chưa có số đo để báo giá.');
     if (loai === 'bao_gia' && !anh.duGia) throw Error('Còn ' + anh.thieuGia + ' dòng chưa có đơn giá. Nhập giá rồi chốt.');
     if (loai === 'dat_kinh' && !anh.dk.dong.length) throw Error('Chưa có số đo để đặt kính.');
+    if ((loai === 'nt_khoi_luong' && !anh.kl.dong.length) || (loai === 'quyet_toan' && !anh.qt.dong.length)) throw Error('Chưa có số đo để nghiệm thu.');
+    if (loai === 'quyet_toan' && !anh.qt.duGia) throw Error('Còn ' + anh.qt.thieuGia + ' dòng chưa có đơn giá (giá lấy từ báo giá; phát sinh nhập giá ở Giá trị quyết toán). Nhập giá rồi chốt.');
     if (p.tong !== undefined && p.tong !== null && (anh.tong === null ? null : Number(anh.tong)) !== Number(p.tong)) throw daDoi('Số liệu', p.tong, anh.tong);
     const n = rows.filter(r => r.loai === loai).reduce((m, r) => Math.max(m, Number(r.phienBan) || 0), 0) + 1;
     anh.phienBan = n;
@@ -130,7 +138,7 @@ function v3ChotChungTu_(p, nd) {
     let ctMoi = null;
     if (loai === 'bao_gia' && Number(ct.giaTri) !== Number(anh.tong)) ctMoi = dbSach_(dbGhiK_(ss, 'CongTrinh', id, { giaTri: anh.tong }, {}, 'chốt báo giá v' + n).banGhi);
     if (loai === 'dat_kinh') v3ChiPhiKinhNhapK_(ss, id, anh, n);
-    return { ban: v3MetaBan_(luu), anhChup: anh, congTrinh: ctMoi };
+    return { ban: v3MetaBan_(luu), anhChup: anh, congTrinh: ctMoi, dieuChinh: loai === 'bao_gia' ? dc : undefined };
   });
 }
 /**

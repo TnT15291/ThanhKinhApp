@@ -11,6 +11,7 @@
  *   bao_gia  : xem DomBaoGia (donGia, giaTang, giaTam, giaPhuKien, chietKhau, vat, lamTron) + ngay, ghiChuIn
  *   dat_kinh : giaNhap (đ/m² nhà máy), giaNhapTang {id tầng: đ/m²}, nhaCungCap, ngay, ngayHenGiao, trangThai, ghiChuIn
  *   bang_ke, bien_ban : ngay, ghiChuIn, noiDung (phần chữ tự do trên bản in), anCongNo ('1' = không in khối công nợ)
+ *   nt_khoi_luong, quyet_toan (16/12/2026): xem domain/quyetToan.js (phần đầu kiểu hợp đồng, chi phí phát sinh, kết luận).
  *   so_do    : ngay, ghiChuIn. Bản số đo gốc (15/12/2026): nháp tính từ số đo, có tên thợ đo ở đầu trang; "Xác nhận" = chốt,
  *              lưu người xác nhận (anhChup.xacNhan) để chịu trách nhiệm số liệu. Không có giá.
  * Câu 1 (chốt 11/12/2026): bản in giữ y bố cục 5 sheet cũ; Bảng kê và Biên bản thêm phần đánh chữ (noiDung, lưu trong bản chốt)
@@ -19,10 +20,12 @@
 const DomChungTu = (function () {
   'use strict';
   const C = () => DomChung;
-  const LOAI = { bao_gia: 'Báo giá', dat_kinh: 'Đặt kính nhà máy', bang_ke: 'Bảng kê', bien_ban: 'Biên bản nghiệm thu', so_do: 'Số đo gốc' };
-  const TIEU_DE = { bao_gia: 'Bảng Chốt Báo Giá Khách Hàng', dat_kinh: 'Bảng Đặt Hàng Nhà Máy', bang_ke: 'Bảng Kê Khối Lượng', bien_ban: 'Biên Bản Nghiệm Thu – Bàn Giao', so_do: 'Bảng Số Liệu Gốc' };
+  const LOAI = { bao_gia: 'Báo giá', dat_kinh: 'Đặt kính nhà máy', bang_ke: 'Bảng kê', bien_ban: 'Biên bản nghiệm thu', so_do: 'Số đo gốc',
+    nt_khoi_luong: 'Nghiệm thu khối lượng', quyet_toan: 'Giá trị quyết toán' };
+  const TIEU_DE = { bao_gia: 'Bảng Chốt Báo Giá Khách Hàng', dat_kinh: 'Bảng Đặt Hàng Nhà Máy', bang_ke: 'Bảng Kê Khối Lượng', bien_ban: 'Biên Bản Nghiệm Thu – Bàn Giao', so_do: 'Bảng Số Liệu Gốc',
+    nt_khoi_luong: 'Biên bản nghiệm thu khối lượng hoàn thành và bàn giao đưa vào sử dụng', quyet_toan: 'Bảng giá trị quyết toán đơn hàng' };
   const TRANG_THAI_DON = [['nhap', 'Nháp'], ['da_gui', 'Đã gửi nhà máy'], ['da_nhan', 'Đã nhận kính']];
-  const GHI_CHU_MAC_DINH = { bao_gia: 'Giá trên chưa bao gồm VAT', dat_kinh: '', bang_ke: '', bien_ban: '', so_do: '' };
+  const GHI_CHU_MAC_DINH = { bao_gia: 'Giá trên chưa bao gồm VAT', dat_kinh: '', bang_ke: '', bien_ban: '', so_do: '', nt_khoi_luong: '', quyet_toan: '' };
 
   const idNhap = (ct, loai) => ct + ':' + loai + ':nhap';
   const idBan = (ct, loai, n) => ct + ':' + loai + ':v' + n;
@@ -34,8 +37,8 @@ const DomChungTu = (function () {
    * thì không ghi, trả về trong xungDot. Đường dẫn tối đa 2 cấp; khóa chỉ gồm chữ, số, _ và -.
    */
   const KHOA = /^[\w\-]{1,40}$/;
-  const SO_DON = ['donGia', 'giaNhap', 'chietKhau.giaTri', 'vat.phanTram'], SO_NHOM = ['giaTang', 'giaTam', 'giaPhuKien', 'giaNhapTang'];
-  const DAI = { ghiChuIn: 500, nhaCungCap: 80, noiDung: 3000 };
+  const SO_DON = ['donGia', 'giaNhap', 'chietKhau.giaTri', 'vat.phanTram'], SO_NHOM = ['giaTang', 'giaTam', 'giaPhuKien', 'giaNhapTang', 'psSL', 'psGia'];
+  const DAI = { ghiChuIn: 500, nhaCungCap: 80, noiDung: 3000, ketLuan: 2000 };
   const laSo = duong => SO_DON.indexOf(duong) >= 0 || (duong.indexOf('.') > 0 && SO_NHOM.indexOf(duong.split('.')[0]) >= 0);
   function giaTri(duong, v) {
     if (v === null || v === undefined || (typeof v === 'string' && !v.trim())) return ''; // trống luôn là trống (kể cả ô chọn)
@@ -50,7 +53,7 @@ const DomChungTu = (function () {
     if (duong === 'lamTron') return v === 'dong' ? 'dong' : 'tong';
     if (duong === 'trangThai') return TRANG_THAI_DON.some(t => t[0] === v) ? v : 'nhap';
     if (duong === 'ngay' || duong === 'ngayHenGiao') return C().isoNgay(v);
-    if (duong === 'anCongNo') return v === true || v === '1' || v === 'true' ? '1' : '';
+    if (duong === 'anCongNo' || duong === 'coPhatSinh') return v === true || v === '1' || v === 'true' ? '1' : '';
     return String(v).replace(/\r/g, '').slice(0, DAI[duong] || 200);
   }
   const gion = (a, b) => String(a === null || a === undefined ? '' : a) === String(b === null || b === undefined ? '' : b);
@@ -273,7 +276,8 @@ const DomChungTu = (function () {
 
   /**
    * o = { loai, congTrinh, congTy, soDo, truMacDinh, dieuChinh (của loại này), dcBaoGia (bảng kê nháp dùng),
-   *       chotBaoGia: anhChup báo giá đã chốt mới nhất (bảng kê lấy từ đây), homNay }
+   *       chotBaoGia: anhChup báo giá đã chốt mới nhất (bảng kê lấy từ đây), homNay,
+   *       dcKL: nháp nghiệm thu khối lượng, dcGiaChot: điều chỉnh lưu cùng báo giá đã chốt mới nhất, chotKL: ảnh chụp NT khối lượng đã chốt (quyết toán dùng) }
    * Trả ảnh chụp: { loai, tieuDe, ngay, thongTin, congTy, ghiChuIn, tong, … riêng từng loại }.
    */
   function anhChup(o) {
@@ -300,6 +304,8 @@ const DomChungTu = (function () {
         datTam: nt.datTam, thucTam: nt.thucTam, datM2: nt.datM2, thucM2: nt.thucM2, chenhM2: nt.chenhM2, chenhSL: nt.chenhSL, soDaNhap: nt.soDaNhap };
       s.tong = null;
       s.noiDung = String(dc.noiDung || ''); s.anCongNo = dc.anCongNo === '1';
+    } else if (o.loai === 'nt_khoi_luong' || o.loai === 'quyet_toan') {
+      DomQuyetToan.ganAnh(s, o, kq);
     } else if (o.loai === 'so_do') {
       s.sd = soDoGoc(kq); s.tong = null; s.thoDo = String(o.thoDo || '').trim();
     } else throw Error('Không có loại chứng từ ' + o.loai);
@@ -326,15 +332,16 @@ const DomChungTu = (function () {
   }
 
   /**
-   * Khối công nợ in kèm Bảng kê / Biên bản (câu 1), tính từ phiếu thu ĐANG CÓ lúc xem / in.
+   * Khối công nợ in kèm Bảng kê / Biên bản (câu 1), mục II "Tình hình thanh toán" của Giá trị quyết toán, tính từ phiếu thu ĐANG CÓ lúc xem / in.
    * ct = { id, giaTri } (giá trị công trình, = báo giá đã chốt); thanhToan: phiếu thu (lọc theo công trình ở đây);
    * duPhong: giá trị dùng khi công trình chưa có giá trị (bảng kê: tổng bảng kê). Trả null nếu ẩn / không áp dụng.
    * → { tinhDen, giaTri, daThu, conNo, tatToan, traThua, phieu: [{ ngay, soTien, hinhThuc }] (theo ngày), bangChuConNo }.
    */
   function congNoIn(a, ct, thanhToan, homNay) {
-    if (!a || (a.loai !== 'bang_ke' && a.loai !== 'bien_ban') || a.anCongNo) return null;
+    if (!a || (a.loai !== 'bang_ke' && a.loai !== 'bien_ban' && a.loai !== 'quyet_toan') || a.anCongNo) return null;
     const K = C(), id = (ct && ct.id) || (a.thongTin && a.thongTin.id) || '';
-    const giaTriCT = K.so(ct && ct.giaTri), giaTri = giaTriCT !== null ? giaTriCT : a.loai === 'bang_ke' ? K.so(a.tong) : null;
+    // Quyết toán (16/12/2026): còn lại = giá trị quyết toán − đã thu, không theo giá trị công trình (báo giá).
+    const giaTriCT = a.loai === 'quyet_toan' ? null : K.so(ct && ct.giaTri), giaTri = giaTriCT !== null ? giaTriCT : a.loai !== 'bien_ban' ? K.so(a.tong) : null;
     const tt = (thanhToan || []).filter(r => r && r.congTrinh === id && r.trangThai !== 'da_xoa' && K.so(r.soTien) !== null);
     const tinh = DomCongNo.tinh({ id, giaTri }, tt, []);
     const phieu = tt.map(r => ({ ngay: K.isoNgay(r.ngay) || '', soTien: K.lamTron(K.so(r.soTien)), hinhThuc: r.hinhThuc || '' }))
@@ -358,6 +365,15 @@ const DomChungTu = (function () {
       return DomBaoGia.soSanh({ dong: ma(cu.dk), phuKien: [], tong: cu.dk.tienNhap }, { dong: ma(moi.dk), phuKien: [], tong: moi.dk.tienNhap });
     }
     if (cu.sd && moi.sd) return soSanhSoDoGoc(cu.sd, moi.sd);
+    if (cu.kl && moi.kl) {
+      const ma = x => x.dong.map(d => ({ tamId: d.tamId, stt: d.stt, kyHieu: d.kyHieu, rong: d.thucTe.rong, cao: d.thucTe.cao, sl: d.thucTe.sl, donGia: null, thanhTien: null }));
+      const pk = x => x.phatSinh.map(p => ({ id: p.id, ten: p.noiDung + '|' + p.donVi, sl: p.sl, donGia: null, thanhTien: null }));
+      return DomBaoGia.soSanh({ dong: ma(cu.kl), phuKien: pk(cu.kl), tong: 0 }, { dong: ma(moi.kl), phuKien: pk(moi.kl), tong: 0 });
+    }
+    if (cu.qt && moi.qt) {
+      const pk = x => x.phuKien.concat(x.phatSinh.map(p => ({ id: 'ps_' + p.id, ten: p.noiDung + '|' + p.donVi, sl: p.sl, donGia: p.donGia, thanhTien: p.thanhTien })));
+      return DomBaoGia.soSanh({ dong: cu.qt.dong, phuKien: pk(cu.qt), tong: cu.qt.tong }, { dong: moi.qt.dong, phuKien: pk(moi.qt), tong: moi.qt.tong });
+    }
     if (cu.nt && moi.nt) {
       const ma = x => x.dong.map(d => ({ tamId: d.tamId, stt: d.stt, kyHieu: d.kyHieu, rong: d.thucTe.rong, cao: d.thucTe.cao, sl: d.thucTe.sl, donGia: null, thanhTien: null }));
       return DomBaoGia.soSanh({ dong: ma(cu.nt), phuKien: [], tong: 0 }, { dong: ma(moi.nt), phuKien: [], tong: 0 });
