@@ -1,0 +1,110 @@
+<script>
+/**
+ * Bản số đo gốc (15/12/2026). Thẻ ở cột bên của tab Số đo + bản in A4.
+ * - Có số đo là có bản nháp (tính từ số đo, như Báo giá). Đầu bản ghi tên thợ đo (người phụ trách bước đi đo, DomTienDo.buocDo).
+ * - Nút "Xác nhận số đo": thợ được giao hoặc nhân viên xác nhận số liệu đúng như đã đo. Máy chủ lưu bản cố định (chứng từ so_do, vN)
+ *   kèm tên người xác nhận (lệnh xacNhanSoDo) và ghi nhật ký. Số đo đổi sau đó → báo "cần xác nhận lại".
+ * - Cột Hình vẽ: tấm cần hình vẽ riêng khi đặt nhà máy (bật ở lưới số đo). Bản số đo gốc không kèm hình.
+ */
+(function () {
+  'use strict';
+  const { h, ico, K } = V3, L = 'so_do';
+  const C = () => V3.CTU;
+  let the = null, cur = null;
+  const conMo = () => !!the && the.isConnected;
+  const veLai = id => { if (conMo() && id === cur) veThe(); };
+  // Chứng từ hoặc số đo đổi (V3.CTU báo lại cả thay đổi của số đo). Tab Số đo vẽ lại cột bên thì thẻ cũng được dựng lại.
+  V3.CTU.nghe((id, chiTT) => { if (!chiTT) veLai(id); });
+
+  const coXacNhan = id => V3.SODO.coSua(id);
+  const banCua = id => (C().st(id).du ? C().st(id).du.ban.filter(b => b.loai === L) : []);
+
+  function the1(id) {
+    cur = id;
+    the = h('section', { class: 'card sdg' });
+    if (!C().st(id).du && !C().st(id).henTai) C().tai(id);
+    veThe();
+    return the;
+  }
+  function veThe() {
+    const id = cur, s = C().st(id);
+    if (s.tt === 'loi' && !s.du) { the.replaceChildren(h('h2', { text: 'Bản số đo gốc' }), h('p', { class: 'loi', text: 'Chưa tải được: ' + s.loi })); return; }
+    if (!C().sanSang(id)) { the.replaceChildren(h('h2', { text: 'Bản số đo gốc' }), h('div', { class: 'skel', style: 'height:60px' })); return; }
+    const anh = C().xem(id, L), chot = C().chotMoi(id, L), khac = chot ? DomChungTu.soSanh(chot, anh) : null;
+    const coSo = anh.sd.dong.length || anh.sd.phuKien.length, ds = banCua(id);
+    const tho = anh.thoDo, buoc = DomTienDo.buocDo(V3.dsBuoc(), C().congTrinh(id), []);
+    let tt;
+    if (!coSo) tt = h('p', { class: 'muted', text: 'Nhập số đo để tạo bản nháp.' });
+    else if (!chot) tt = h('p', { class: 'bao' }, h('b', { text: 'Bản nháp · chờ xác nhận. ' }), 'Thợ đo kiểm tra lại rồi bấm Xác nhận.');
+    else if (khac && khac.coKhac) tt = h('p', { class: 'bao khac' }, h('b', { text: 'Số đo đã đổi sau lần xác nhận v' + chot.phienBan + ' ' }), '(' + DomChungTu.tomTatKhac(khac) + '). Cần xác nhận lại.');
+    else tt = h('p', { class: 'khop' }, ico('check'), 'Đã xác nhận v' + chot.phienBan + ' · ' + ((chot.xacNhan && chot.xacNhan.ten) || '') + (ds[0] ? ' · ' + C().ngayGio(ds[0].chotLuc) : ''));
+    const canXN = coSo && (!chot || (khac && khac.coKhac));
+    const n = ds.reduce((m, b) => Math.max(m, b.phienBan), 0) + 1;
+    thay(
+      h('h2', { text: 'Bản số đo gốc' }),
+      h('p', { class: 'sdg-tho' }, h('span', { text: 'Thợ đo: ' }), tho ? h('b', { text: tho }) : h('i', { class: 'muted', text: 'chưa giao' + (buoc ? ' (người phụ trách bước "' + buoc.ten + '")' : '') })),
+      tt,
+      coSo ? h('div', { class: 'foot', style: 'justify-content:flex-start;flex-wrap:wrap;gap:6px;margin-top:8px' },
+        h('button', { type: 'button', class: 'btn nho', onclick: () => moNhap(id) }, ico('eye'), 'Xem bản ' + (canXN ? 'nháp' : 'số đo')),
+        canXN && coXacNhan(id) ? h('button', { type: 'button', class: 'btn nho pri', onclick: () => xacNhan(id) }, ico('check'), 'Xác nhận số đo v' + n) : null) : null,
+      ds.length ? h('details', { class: 'sdg-ls' }, h('summary', { text: 'Lịch sử xác nhận (' + ds.length + ')' }),
+        h('ul', null, ds.map(b => h('li', null, h('button', { type: 'button', class: 'lk', onclick: () => C().moBan(b) },
+          h('b', { text: 'v' + b.phienBan }), ' · ' + (b.chotTen || String(b.chotBoi || '').split('@')[0]) + ' · ' + C().ngayGio(b.chotLuc)))))) : null);
+  }
+  // replaceChildren in null thành chữ "null": bỏ phần trống trước khi thay.
+  const thay = (...con) => the.replaceChildren(...con.filter(x => x !== null && x !== undefined && x !== false));
+
+  function moNhap(id) {
+    const anh = C().xem(id, L);
+    V3.hop({ tieuDe: 'Bản số đo gốc · ' + (C().chotMoi(id, L) ? 'bản hiện tại' : 'bản nháp'), than: h('div', { class: 'hop-a4' }, h('div', { class: 'a4-cuon' }, V3.IN.ve(anh, null))),
+      chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn pri', onclick: () => V3.IN.inRa(anh, null) }, ico('print'), 'In / Lưu PDF')) });
+  }
+
+  async function xacNhan(id) {
+    if (!(await V3.SODO.guiHet(id))) { V3.bao('Số đo còn thay đổi chưa lưu được (mất mạng?). Chờ "Đã lưu" rồi xác nhận.', { loi: true }); return; }
+    const s = C().st(id), anh = C().xem(id, L), n = banCua(id).reduce((m, b) => Math.max(m, b.phienBan), 0) + 1;
+    const ten = (V3.toi && V3.toi.tenTho) || V3.B.email;
+    const cau = 'Bạn (' + ten + ') xác nhận ' + anh.sd.tongTam + ' tấm, ' + V3.IN.so(anh.sd.tongM2, 3) + ' m²' + (anh.sd.soHinhVe ? ', ' + anh.sd.soHinhVe + ' tấm cần hình vẽ' : '') +
+      ' là đúng như đã đo. Tên bạn được ghi vào bản số đo gốc v' + n + ' để chịu trách nhiệm số liệu.' + (anh.thoDo && DomChung.fold(anh.thoDo).indexOf(DomChung.fold(ten)) < 0 ? ' Thợ đo của công trình là ' + anh.thoDo + '.' : '');
+    if (!(await V3.xacNhan('Xác nhận số đo v' + n + '?', cau, 'Xác nhận'))) return;
+    try {
+      const r = await V3.goi('xacNhanSoDo', { congTrinh: id, soDoVersion: V3.SODO.st(id).version, nhapVersion: (s.nhap[L] || {}).version || 0 });
+      s.du.ban = [r.ban].concat(s.du.ban);
+      s.du.moiNhat[L] = Object.assign({}, r.ban, { anhChup: r.anhChup });
+      V3.bao('Đã xác nhận số đo v' + r.ban.phienBan + ' · ' + (r.ban.chotTen || ten) + '.');
+      C().baoDoi(id);
+    } catch (e) {
+      if (e.ma === 'DA_DOI') { V3.bao(e.message + ' Đã tải lại số mới.', { loi: true, giay: 10 }); V3.SODO.tai(id); C().tai(id); }
+      else V3.bao('Chưa xác nhận được: ' + e.message, { loi: true });
+    }
+  }
+
+  // ---------- Bản in A4 ----------
+  V3.IN.them(L, (trang, a, meta) => {
+    const { so, td, tdKy, thanTheoTang } = V3.IN, sd = a.sd, nK = sd.dong.length;
+    const daXN = !!(a.xacNhan && (a.phienBan || (meta && meta.phienBan)));
+    const v = (meta && meta.phienBan) || a.phienBan;
+    const dau = V3.IN.dau(a, [['Ngày lắp đặt:', a.thongTin.ngayLap ? K.ngayVN(a.thongTin.ngayLap) : '']]);
+    // Tên thợ đo ngay dưới tiêu đề (15/12/2026): người phụ trách số liệu, kèm trạng thái xác nhận.
+    const tho = h('div', { class: 'a4-tho' }, h('div', null, 'Thợ đo (phụ trách số liệu): ', h('b', { text: a.thoDo || '……………………' })),
+      daXN ? h('div', null, 'Đã xác nhận v' + v + ': ', h('b', { text: a.xacNhan.ten || a.xacNhan.email || '' }), meta && meta.chotLuc ? ' · ' + C().ngayGio(meta.chotLuc) : '')
+        : h('div', { class: 'nhap', text: 'BẢN NHÁP – chờ thợ xác nhận' }));
+    dau.splice(2, 0, tho);
+    trang.append(...dau,
+      h('table', { class: 'a4-bang' },
+        h('thead', null,
+          h('tr', null, h('th', { rowspan: 2, text: 'TT' }), h('th', { rowspan: 2, text: 'Ký hiệu' }), h('th', { colspan: 2, text: 'Kích thước đo (mm)' }), h('th', { rowspan: 2, text: 'DTích/Tấm (m²)' }),
+            h('th', { rowspan: 2, text: 'SL' }), h('th', { rowspan: 2, text: '∑ diện tích (m²)' }), h('th', { rowspan: 2, text: 'Ghi chú nhà máy' }), h('th', { rowspan: 2, text: 'Hình vẽ' })),
+          h('tr', null, h('th', { text: 'Rộng' }), h('th', { text: 'Cao' }))),
+        h('tbody', null,
+          thanTheoTang(a, sd.dong, 9, (d, k) => h('tr', { class: d.hinhVe ? 'hv' : null }, td(d.stt), tdKy(k), td(d.rong, { class: 's' }), td(d.cao, { class: 's' }), td(so(d.m2Tam, 6), { class: 's' }),
+            td(d.sl, { class: 's' }), td(so(d.m2, 6), { class: 's' }), td(d.ghiChu || '', { class: 'gc' }), td(d.hinhVe ? '✓' : '', { class: 'hvo' }))),
+          sd.phuKien.map((p, i) => h('tr', null, td(nK + i + 1), td(''), td(p.ten + (p.donVi ? ' (' + p.donVi + ')' : ''), { colspan: 2 }), td(''), td(so(p.sl), { class: 's' }), td(''), td(''), td('')))),
+        h('tfoot', null, h('tr', null, td('TỔNG =', { colspan: 5 }), td(so(sd.tongTam), { class: 's' }), td(so(sd.tongM2, 6), { class: 's' }),
+          td(sd.soHinhVe ? sd.soHinhVe + ' tấm cần hình vẽ khi đặt nhà máy' : '', { colspan: 2 })))),
+      ...V3.IN.chan(a, meta, [['Thợ đo', '(Ký, ghi rõ họ tên)', a.thoDo || '']]).map(x => (x.classList && x.classList.contains('a4-ma') && daXN ? (x.textContent = x.textContent.replace('bản chốt', 'bản xác nhận'), x) : x)));
+  });
+
+  V3.SDG = { the: the1 };
+})();
+</script>

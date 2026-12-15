@@ -52,6 +52,7 @@ const LENH = {
   docBanChot: [CT, NGOAI].flatMap(id => CTU.LOAI ? Object.keys(CTU.LOAI).map(l => ({ id: CTU.idBan(id, l, 1) })) : []),
   ghiBuoc: [{ congTrinh: CT, buoc: 'b02', thayDoi: { trangThai: 'Sự cố' }, version: 1, goc: { trangThai: 'Chưa làm' } }, { congTrinh: CT, buoc: 'b02', thayDoi: { trangThai: 'Đã xong' }, version: 0, goc: { trangThai: 'la' } }],
   luuSoDo: [{ id: CT, ops: [{ loai: 'suaTam', tamId: 'a1', doi: { ghiChuNM: 'khoét lỗ' }, goc: { ghiChuNM: '' } }] }],
+  xacNhanSoDo: [{ congTrinh: CT }, { congTrinh: NGOAI }],
   logoCongTy: [{}], guiGopY: [{ loai: 'loi', noiDung: 'thử góp ý', man: 'hom-nay' }], dsGopY: [{}], docThuChi: [{}, { congTrinh: CT }],
   ghiPhieu: [{ bang: 'ThanhToan', id: 'PT-thogia01', congTrinh: CT, du: { ngay: '2026-12-01', soTien: 1000 } }, { bang: 'ChiPhi', id: 'CP-thogia01', congTrinh: NGOAI, du: { loai: 'khac', ngay: '2026-12-01', soTien: 1000 } }],
   xoaPhieu: [{ bang: 'ThanhToan', id: 'PT-thogia01', version: 1 }], docVatTu: [{ congTrinh: CT }, { congTrinh: NGOAI }],
@@ -67,7 +68,9 @@ phan('Quét mọi lệnh thợ gọi được: không có giá', () => {
 
 phan('Chứng từ của thợ: còn đủ phần để làm việc', () => {
   const r = goi(THO, 'docChungTu', { congTrinh: CT }), d = r.data, n = goi(NV, 'docChungTu', { congTrinh: CT }).data;
-  ok(r.ok && Object.keys(d.nhap).sort().join() === 'bien_ban,dat_kinh' && Object.keys(d.moiNhat).sort().join() === 'bien_ban,dat_kinh' && d.ban.length === 2 && d.ban.every(b => b.tong === null), 'chỉ Đặt kính và Biên bản', r.error || Object.keys(d.nhap));
+  ok(r.ok && Object.keys(d.nhap).sort().join() === 'bien_ban,dat_kinh' && Object.keys(d.moiNhat).sort().join() === 'bien_ban,dat_kinh,so_do' && d.ban.length === 3 && d.ban.every(b => b.tong === null), 'chỉ Đặt kính, Biên bản và Số đo gốc (thợ vừa xác nhận)', r.error || [Object.keys(d.nhap), Object.keys(d.moiNhat)]);
+  const xn = d.moiNhat.so_do;
+  ok(xn.anhChup.xacNhan && xn.anhChup.xacNhan.email === THO && xn.chotTen === xn.anhChup.xacNhan.ten && !!xn.chotTen && xn.anhChup.sd.dong.length > 0, 'số đo gốc ghi tên thợ xác nhận', xn.anhChup.xacNhan);
   const a = d.moiNhat.dat_kinh.anhChup, b = n.moiNhat.dat_kinh.anhChup;
   ok(a.dk.dong.length === b.dk.dong.length && a.dk.dong.every((x, i) => x.rong === b.dk.dong[i].rong && x.cao === b.dk.dong[i].cao && x.m2 === b.dk.dong[i].m2) && a.nhaCungCap === 'Nhà máy A' && a.dk.tongM2 === b.dk.tongM2, 'đặt kính giữ kích thước, m², nhà cung cấp');
   ok(d.nhap.dat_kinh.dieuChinh.ghiChuIn === 'mài cạnh' && d.moiNhat.bien_ban.anhChup.noiDung === 'đã bàn giao', 'giữ ghi chú in, nội dung biên bản');
@@ -108,7 +111,7 @@ phan('Máy còn giữ dữ liệu lúc là nhân viên, rồi đổi vai trò th
 phan('Vai trò khác không đổi', () => {
   [NV, QT, XEM].forEach(e => {
     const d = goi(e, 'docChungTu', { congTrinh: CT }).data;
-    ok(d.ban.length === 4 && d.moiNhat.bao_gia.anhChup.tong === tong[CT].bao_gia && d.congTrinh.giaTri === tong[CT].bao_gia && d.nhap.dat_kinh.dieuChinh.giaNhap === 421987, e + ': chứng từ đủ giá');
+    ok(d.ban.length === 5 && d.moiNhat.bao_gia.anhChup.tong === tong[CT].bao_gia && d.congTrinh.giaTri === tong[CT].bao_gia && d.nhap.dat_kinh.dieuChinh.giaNhap === 421987, e + ': chứng từ đủ giá');
     ok(goi(e, 'docBanChot', { id: CTU.idBan(CT, 'bao_gia', 1) }).data.tong === tong[CT].bao_gia, e + ': mở được báo giá');
     ok(goi(e, 'docVatTu', { congTrinh: CT }).data.congTrinh.giaTri === tong[CT].bao_gia && goi(e, 'khoiDong').data.danhMuc.loai_kinh.some(x => x.giaMacDinh === 712345), e + ': vật tư, danh mục có giá');
   });

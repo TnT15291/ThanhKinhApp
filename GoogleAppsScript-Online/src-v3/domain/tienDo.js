@@ -38,6 +38,20 @@ const DomTienDo = (function () {
     return buocHien(dsBuoc).filter(b => !b.apDungTu || !tao || tao >= String(b.apDungTu).slice(0, 10) || coDl.has(b.ma));
   }
 
+  /**
+   * Thợ đo của công trình (15/12/2026, in ở đầu bản số đo gốc): người phụ trách bước đi đo.
+   * Bước đi đo = bước có tên bắt đầu bằng "đi đo", hoặc có "số liệu" / "khảo sát" trong quy trình, không có thì bước mã b02 (File Mẫu: "Đi đo và lấy số liệu").
+   * Trả { ma, ten: tên bước, nguoi: chữ trong ô Người ('' = chưa giao) }; quy trình không có bước nào hợp → null.
+   */
+  function buocDo(dsBuoc, ct, buocCT) {
+    const ds = buocCua(dsBuoc || [], ct, buocCT);
+    // "Nhận đơn …, hẹn ngày đi đo" (b01) không phải bước đi đo: chỉ nhận tên BẮT ĐẦU bằng "đi đo".
+    const b = ds.find(x => /^di do\b|so lieu|khao sat/.test(C().fold(x.ten))) || ds.find(x => x.ma === 'b02');
+    if (!b) return null;
+    const r = (buocCT || []).find(x => x.buoc === b.ma);
+    return { ma: b.ma, ten: b.ten, nguoi: String((r && r.nguoi) || '').trim() };
+  }
+
   // Tóm tắt tiến độ của một công trình: dòng từng bước, bước hiện tại, có sự cố không. ct (không bắt buộc): xem buocCua.
   function tomTat(dsBuoc, buocCT, ct) {
     const ds = buocCua(dsBuoc, ct, buocCT), theoMa = new Map((buocCT || []).map(b => [b.buoc, b]));
@@ -160,5 +174,5 @@ const DomTienDo = (function () {
   // Người này có phụ trách bước không (so không dấu, ô ghi nhiều người thì khớp từng người).
   function laNguoi(nguoi, ten) { const f = C().fold(ten); return !!f && chiaNguoi(nguoi).some(n => C().fold(n) === f); }
 
-  return { trangThai, loaiViec, chiaNguoi, buocHien, buocCua, tomTat, viec, cuaNguoi, homNay, nhomHomNay, sachBuoc, themGhiChu, laNguoi, soNgay };
+  return { buocDo, trangThai, loaiViec, chiaNguoi, buocHien, buocCua, tomTat, viec, cuaNguoi, homNay, nhomHomNay, sachBuoc, themGhiChu, laNguoi, soNgay };
 })();

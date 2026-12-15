@@ -3,7 +3,8 @@
  * Thay cho công thức của Bảng Số Liệu Gốc (E = Rộng×Cao/1e6, G = E×SL) và Bảng Đặt Hàng Nhà Máy (Rộng−15, Cao−15).
  *
  * soDo = { tang: [{ id, ten, viTri ('Trệt', 'Tum'…, có thể trống), kieuLap: 'lot_khung'|'phu_bi'|'khung_hem'|'tuy_chinh', truRong, truCao, loaiKinh,
- *                   tam: [{ id, kyHieu, rong, cao, sl, ghiChuNM, truRong, truCao }] }],
+ *                   tam: [{ id, kyHieu, rong, cao, sl, ghiChuNM, truRong, truCao, hinhVe }] }],
+ *          (hinhVe '1' = tấm cần hình vẽ riêng khi đặt nhà máy, 15/12/2026: báo giá vẫn dùng số đo; đơn đặt kính bỏ số, kèm hình vẽ của tầng)
  *          phuKien: [{ id, ten, donVi, sl }],
  *          nghiemThu: { <id tấm>: { rong, cao, sl } } }
  */
@@ -87,6 +88,8 @@ const DomSoDo = (function () {
   }
 
   const coGo = v => v !== null && v !== undefined && String(v).trim() !== '';
+  // Ô đánh dấu (tấm cần hình vẽ): '1', true, ô tích của Sheets (TRUE), "x", "Có", "✓" → có.
+  const laCo = v => v === true || v === 1 || /^(1|x|v|co|true|yes|y|ok|\u2713|\u2714|\u2611)$/.test(C().fold(v));
   const laTrong = t => !coGo(t.rong) && !coGo(t.cao);
 
   /**
@@ -122,7 +125,7 @@ const DomSoDo = (function () {
         const d = { stt, tangId: tg.id, tangTen: tg.ten || '', tangViTri: tg.viTri || '', kieuLap: tg.kieuLap || 'lot_khung', tamId: tam.id,
           kyHieu: tam.kyHieu || '', rong: r, cao: c, sl, m2Tam, m2: m2Tam === null ? null : K.gon(m2Tam * sl),
           truRong: tru.rong, truCao: tru.cao, nmRong, nmCao, nmM2Tam, nmM2: nmM2Tam === null ? null : K.gon(nmM2Tam * sl),
-          ghiChuNM: tam.ghiChuNM || '', lyDo };
+          ghiChuNM: tam.ghiChuNM || '', hinhVe: laCo(tam.hinhVe), lyDo };
         dong.push(d); cuaTang.push(d);
         if (lyDo.length) canXem.push({ tangId: tg.id, tamId: tam.id, stt, lyDo });
       });
@@ -132,7 +135,7 @@ const DomSoDo = (function () {
     const phuKien = sd.phuKien.map(p => ({ id: p.id, ten: String(p.ten || '').trim(), donVi: p.donVi || '', sl: K.so(p.sl) }));
     return { dong, tang, phuKien, canXem,
       tongTam: K.cong(dong.map(d => d.sl)), tongM2: K.cong(dong.map(d => d.m2)), nmTongM2: K.cong(dong.map(d => d.nmM2)),
-      soTang: sd.tang.length };
+      soTang: sd.tang.length, soHinhVe: dong.filter(d => d.hinhVe).length };
   }
 
   // Bỏ các tấm trống (cả rộng và cao đều trống). Trả {soDo, soXoa}.
@@ -387,7 +390,7 @@ const DomSoDo = (function () {
    * "goc" = giá trị lúc người này bắt đầu sửa. Ô đã bị người khác đổi (khác goc và khác giá trị mới) → không ghi, báo xungDot.
    * Thêm trùng id / xóa cái đã mất: bỏ qua (gửi lại hàng đợi nhiều lần vẫn an toàn).
    */
-  const TRUONG_TAM = ['kyHieu', 'rong', 'cao', 'sl', 'ghiChuNM', 'truRong', 'truCao'];
+  const TRUONG_TAM = ['kyHieu', 'rong', 'cao', 'sl', 'ghiChuNM', 'truRong', 'truCao', 'hinhVe'];
   const TRUONG_TANG = ['ten', 'kieuLap', 'truRong', 'truCao', 'loaiKinh', 'viTri'];
   const TRUONG_PK = ['ten', 'donVi', 'sl'];
   const TRUONG_NT = ['rong', 'cao', 'sl'];
@@ -398,6 +401,7 @@ const DomSoDo = (function () {
   // Ô số: giữ số nếu đọc được ("1.284" mm → 1284), còn lại giữ nguyên chữ (để "Cần xem lại" chỉ ra). Trống → ''.
   function giaTriO(k, v) {
     if (k === 'kieuLap') return KIEU_LAP.indexOf(v) >= 0 ? v : 'lot_khung';
+    if (k === 'hinhVe') return laCo(v) ? '1' : '';
     if (v === null || v === undefined) return '';
     if (SO.indexOf(k) >= 0) {
       if (typeof v === 'number') return Number.isFinite(v) ? v : '';
@@ -563,6 +567,6 @@ const DomSoDo = (function () {
     return 'T' + n;
   }
 
-  return { TEN_KIEU, VI_TRI, dsViTri, tenTang, tieuDeTang, docKieu, khoaKieu, kieuTheoTen, TRU_MAC_DINH, NGUONG, LY_DO, KIEU_LAP, TRUONG_TAM, rong, chuan, muTru, tinh, donTamTrong, phanTichDan, chiaTangDan, opsDanTang, nghiemThu,
+  return { laCo, TEN_KIEU, VI_TRI, dsViTri, tenTang, tieuDeTang, docKieu, khoaKieu, kieuTheoTen, TRU_MAC_DINH, NGUONG, LY_DO, KIEU_LAP, TRUONG_TAM, rong, chuan, muTru, tinh, donTamTrong, phanTichDan, chiaTangDan, opsDanTang, nghiemThu,
     giaTriO, sachTam, sachTang, timTam, idMoi, apDung, nguoc, nguocNhom, tenTangMoi };
 })();

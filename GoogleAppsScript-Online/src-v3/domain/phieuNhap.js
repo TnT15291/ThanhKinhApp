@@ -45,7 +45,7 @@ const DomPhieu = (function () {
     [/^ma cong trinh/, 'ma'], [/^(khach hang|ten khach)/, 'tenKhach'], [/^(so )?dien thoai|^sdt/, 'sdt'],
     [/^dia chi/, 'diaChi'], [/^(chung )?loai kinh/, 'loaiKinh'], [/^loai sap/, 'loaiSap'],
     [/^(mau )?son ngoai|^mau son/, 'mauSonNgoai'], [/^ngay dat/, 'ngayDat'], [/^ngay lap/, 'ngayLap'],
-    [/^luu y/, 'luuY'], [/^link/, 'linkDrive']
+    [/^luu y/, 'luuY'], [/^link/, 'linkDrive'], [/^tho (do|phu trach)/, 'thoDo']
   ];
   const TRUONG_TT = ['tenKhach', 'sdt', 'diaChi', 'loaiKinh', 'loaiSap', 'mauSonNgoai', 'ngayDat', 'ngayLap', 'luuY', 'linkDrive'];
   // Trường chữ được chia nhiều ô trên cùng hàng (phiếu tự làm: "Kính | An Toàn | 8.38 mm | Hải Long"): ghép lại.
@@ -113,13 +113,13 @@ const DomPhieu = (function () {
   const COT_SD = [
     ['tt', 'TT', '', 5], ['tang', 'Tầng / nhóm', '', 14], ['rong', 'Rộng', 'Kích thước (mm)', 9], ['cao', 'Cao', 'Kích thước (mm)', 9],
     ['m2Tam', 'm²/tấm', '', 9], ['sl', 'SL', '', 6], ['m2', '∑ m²', '', 10], ['donGia', 'Đơn giá (vnđ)', '', 13, 'nhan_vien'],
-    ['kyHieu', 'Ký hiệu tấm', '', 11], ['kieuLap', 'Kiểu lắp', '', 15], ['ghiChuNM', 'Ghi chú nhà máy', '', 24],
+    ['kyHieu', 'Ký hiệu tấm', '', 11], ['kieuLap', 'Kiểu lắp', '', 15], ['ghiChuNM', 'Ghi chú nhà máy', '', 24], ['hinhVe', 'Cần hình vẽ', '', 9],
     ['ttRong', 'Rộng TT', 'Nghiệm thu thực tế', 9], ['ttCao', 'Cao TT', 'Nghiệm thu thực tế', 9], ['ttSl', 'SL TT', 'Nghiệm thu thực tế', 7]
   ];
   const NHAN_SD = [
     ['ttRong', /^rong (tt|thuc te)/], ['ttCao', /^cao (tt|thuc te)/], ['ttSl', /^(sl|so luong) (tt|thuc te)/],
     ['tt', /^s?tt$/], ['tang', /^(tang|nhom)/], ['rong', /^rong$/], ['cao', /^cao$/], ['m2Tam', /\/ ?tam|dtich/],
-    ['sl', /^(sl|so luong)$/], ['m2', /m²|m2|dien tich/], ['donGia', /don gia/], ['kyHieu', /ky hieu/], ['kieuLap', /kieu lap/], ['ghiChuNM', /ghi chu/]
+    ['sl', /^(sl|so luong)$/], ['m2', /m²|m2|dien tich/], ['donGia', /don gia/], ['kyHieu', /ky hieu/], ['kieuLap', /kieu lap/], ['hinhVe', /hinh ve/], ['ghiChuNM', /ghi chu/]
   ];
   const COT_TD = [['buoc', 'Bước', 7], ['congViec', 'Công việc', 40], ['ngay', 'Ngày', 13], ['nguoi', 'Người phụ trách', 20], ['trangThai', 'Trạng thái', 14], ['ghiChu', 'Ghi chú', 40]];
   const NHAN_TD = [['buoc', /^buoc$/], ['congViec', /cong viec|ten buoc/], ['ngay', /^ngay/], ['nguoi', /nguoi/], ['trangThai', /trang thai/], ['ghiChu', /ghi chu/]];
@@ -171,7 +171,8 @@ const DomPhieu = (function () {
   function docSoDoSheet(m, cb) {
     const td = timTieuDe(m, NHAN_SD, ['rong', 'cao'], 20);
     if (!td) { cb.push('Sheet "' + SHEET.soDo + '": không thấy hàng tiêu đề có cột Rộng, Cao: bỏ qua số đo.'); return null; }
-    const c = td.cot, out = { tang: [], phuKien: [], coNT: false, coGia: false, coSoDo: false, thieuGia: 0 };
+    // coHinhVe: phiếu có cột "Cần hình vẽ" (15/12/2026). Phiếu cũ không có cột này thì giữ nguyên đánh dấu trên app.
+    const c = td.cot, out = { tang: [], phuKien: [], coNT: false, coGia: false, coSoDo: false, thieuGia: 0, coHinhVe: !!c.hinhVe };
     let tg = null, ngat = false; // ngat: vừa qua hàng trống sau một cụm số đo
     const nhomMoi = (ten, kieu, r) => { tg = { ten: ten.slice(0, 60), kieu, tam: [], dong: r }; out.tang.push(tg); return tg; };
     for (let r = td.hang + 1; r <= Math.min(m.length, TOI_DA.hang); r++) {
@@ -215,6 +216,7 @@ const DomPhieu = (function () {
       if (!tg) { tg = { ten: 'T1', kieu: null, tam: [], dong: r }; out.tang.push(tg); cb.push('Hàng ' + r + ': chưa ghi tầng ở cột "Tầng / nhóm" → xếp vào tầng T1.'); }
       const tam = { kyHieu: chu(o(m, r, c.kyHieu)).slice(0, 30), rong: coSo(vR) ? soO(vR) : chu(vR), cao: coSo(vC) ? soO(vC) : chu(vC),
         sl: soO(vSL), ghiChuNM: chu(o(m, r, c.ghiChuNM)).slice(0, 200), donGia: chu(gia) ? tien(gia) : null, tt: {}, dong: r };
+      if (c.hinhVe) tam.hinhVe = DomSoDo.giaTriO('hinhVe', o(m, r, c.hinhVe));
       if (tam.sl === null) { if (chu(vSL)) cb.push('Hàng ' + r + ': SL "' + chu(vSL) + '" không phải số → 1.'); tam.sl = 1; }
       if (chu(gia) && tam.donGia === null) cb.push('Hàng ' + r + ': đơn giá "' + chu(gia) + '" không đọc được.');
       if (tam.donGia !== null) out.coGia = true; else out.thieuGia++;
@@ -295,7 +297,7 @@ const DomPhieu = (function () {
       const khac = ma.filter((x, i) => ma.indexOf(x) === i);
       if (khac.length > 1) throw Error('Các sheet ghi mã công trình khác nhau (' + khac.join(', ') + '). Sửa cho giống nhau rồi nhập lại.');
       kq.ma = khac[0] || '';
-      if (theo.soDo) kq.soDo = docSoDoSheet(theo.soDo, cb);
+      if (theo.soDo) { kq.soDo = docSoDoSheet(theo.soDo, cb); const t2 = docNhan(theo.soDo, HANG_TIEU_DE - 1); if (chu(t2.thoDo)) kq.thoDo = chu(t2.thoDo).slice(0, 60); }
       if (theo.tienDo) kq.tienDo = docTienDoSheet(theo.tienDo, cb);
       if (theo.thuChi) kq.thuChi = docThuChiSheet(theo.thuChi, cb);
       if (theo.danhMuc) kq.danhMuc = docDanhMucSheet(theo.danhMuc, cb);
@@ -311,7 +313,8 @@ const DomPhieu = (function () {
   function soSanhSoDo(cuVao, f, idMoi) {
     const SD = DomSoDo, cu = SD.chuan(cuVao), ops = [], thuTu = [], dung = new Set(), dem = { them: 0, sua: 0, xoa: 0, tangMoi: 0, tangXoa: 0, pkThem: 0, pkSua: 0, pkXoa: 0, nt: 0 };
     const gt = (k, v) => SD.giaTriO(k, v);
-    const tamMoi = x => { const t = { id: idMoi() }; TRUONG_TAM_PHIEU.forEach(k => { const v = gt(k, x[k]); if (v !== '') t[k] = v; }); x.id = t.id; return t; };
+    const TRUONG = f.coHinhVe ? TRUONG_TAM_PHIEU.concat('hinhVe') : TRUONG_TAM_PHIEU;
+    const tamMoi = x => { const t = { id: idMoi() }; TRUONG.forEach(k => { const v = gt(k, x[k]); if (v !== '') t[k] = v; }); x.id = t.id; return t; };
     f.tang.forEach(ft => {
       const ct = cu.tang.find(t => !dung.has(t.id) && fold(t.ten) === fold(ft.ten));
       if (!ct) {
@@ -336,7 +339,7 @@ const DomPhieu = (function () {
         if (!c) { const t = tamMoi(x); ops.push({ loai: 'themTam', tangId: ct.id, sau: truoc, tam: t }); dem.them++; truoc = t.id; return; }
         x.id = c.id; truoc = c.id;
         const doi = {}, goc = {};
-        TRUONG_TAM_PHIEU.forEach(k => { const moi = gt(k, x[k]), cuV = gt(k, c[k]); if (!giong(moi, cuV)) { doi[k] = moi; goc[k] = c[k] === undefined ? '' : c[k]; } });
+        TRUONG.forEach(k => { const moi = gt(k, x[k]), cuV = gt(k, c[k]); if (!giong(moi, cuV)) { doi[k] = moi; goc[k] = c[k] === undefined ? '' : c[k]; } });
         if (Object.keys(doi).length) { ops.push({ loai: 'suaTam', tamId: c.id, doi, goc }); dem.sua++; }
       });
       ct.tam.slice(ft.tam.length).forEach(c => { ops.push({ loai: 'xoaTam', tamId: c.id }); dem.xoa++; });
@@ -509,6 +512,21 @@ const DomPhieu = (function () {
       kq.buoc.push({ ma: b.ma, so, ten: b.ten, thayDoi: doi, version: cu ? cu.version : null, goc,
         dong: Object.keys(doi).map(k => ({ truong: { ngay: 'Ngày', nguoi: 'Người', trangThai: 'Trạng thái', ghiChu: 'Ghi chú' }[k], cu: goc[k] === '' ? '' : (k === 'ngay' ? K.ngayVN(K.isoNgay(goc[k])) || goc[k] : goc[k]), moi: k === 'ngay' ? K.ngayVN(doi[k]) : doi[k] })) });
     });
+
+    // 4b. Ô "Thợ đo:" ở đầu sheet Số đo (15/12/2026) = người phụ trách bước đi đo, khi sheet Tiến độ không ghi người cho bước đó.
+    const bDo = chu(p.thoDo) ? DomTienDo.buocDo(opts.dsBuoc || [], ct, ht.buoc) : null;
+    if (bDo && !p.tienDo.some(r => chu(r.nguoi) && ((r.ma && r.ma === bDo.ma) || (r.ten && fold(r.ten) === fold(bDo.ten)) || (r.so && dsB[r.so - 1] && dsB[r.so - 1].ma === bDo.ma)))) {
+      const moi = laXoa(p.thoDo) ? '' : chu(p.thoDo), cu = (ht.buoc || []).find(x => x.buoc === bDo.ma) || null;
+      if (fold(moi) !== fold(bDo.nguoi)) {
+        if (vai === 'tho') boQua.push('Thợ đo "' + moi + '": thợ không đổi được người phụ trách bước "' + bDo.ten + '".');
+        else {
+          const so = dsB.findIndex(x => x.ma === bDo.ma) + 1, co = kq.buoc.find(x => x.ma === bDo.ma);
+          const dong1 = { truong: 'Người', cu: bDo.nguoi, moi };
+          if (co) { co.thayDoi.nguoi = moi; co.goc.nguoi = cu && cu.nguoi ? cu.nguoi : ''; co.dong.push(dong1); }
+          else kq.buoc.push({ ma: bDo.ma, so, ten: bDo.ten, thayDoi: { nguoi: moi }, version: cu ? cu.version : null, goc: { nguoi: cu && cu.nguoi ? cu.nguoi : '' }, dong: [dong1] });
+        }
+      }
+    }
 
     // 5. Thu chi
     if (p.thuChi.length) {
@@ -689,6 +707,8 @@ const DomPhieu = (function () {
       ['• Phụ kiện: gõ tên vào cột Rộng (vd "V inox cây 3m"), đơn vị vào cột Cao (cây, bộ…), số lượng vào SL.', {}],
       ['• Thông tin khách: loại kính chọn từng ô (Cường Lực / An Toàn, độ dày, hãng, màu), loại sập + màu sập, sơn ngoài (CÓ + màu), Lưu ý có ô Bát to, Bát nhỏ và ô ghi thêm. Ô chọn chỉ là gợi ý, gõ chữ khác vẫn được. App ghép các ô trên cùng hàng lại.', {}],
       ['• Có số đo trong phiếu thì bảng này là TOÀN BỘ số đo của công trình: tấm có trên app mà không có trong phiếu sẽ bị xóa. Muốn sửa số đo đã có, tải "phiếu điền sẵn" của công trình rồi sửa trên đó.', {}],
+      ['• Cột "Cần hình vẽ": chọn "Có" ở tấm cần hình vẽ riêng khi đặt nhà máy (tấm xéo, khoét…). Vẫn ghi đủ Rộng, Cao để báo giá; đơn đặt kính bỏ số của tấm này và kèm hình vẽ của tầng (đính ở tab Đặt kính trên app).', {}],
+      ['• Ô "Thợ đo:" = người đi đo, phụ trách số liệu (người của bước đi đo ở Tiến độ). Tên này in ở đầu bản số đo gốc để thợ xác nhận trên app.', {}],
       ['• Cột "Nghiệm thu thực tế" (Rộng TT, Cao TT, SL TT): điền sau khi lắp, chỉ khi số thực tế khác số đặt.', {}]];
     if (nv) dongHD.push(['• Cột "Đơn giá": giá mỗi m² của tấm (phụ kiện: giá mỗi đơn vị). App ghi vào bản nháp báo giá; chốt báo giá vẫn làm trên app.', {}]);
     dongHD.push(['', {}], ['Sheet "Tiến độ"', { bold: true }],
@@ -741,6 +761,9 @@ const DomPhieu = (function () {
     nhan(8, 1, 'Loại Sập:'); oDien(8, 2, sap.sap, DS_PHIEU.sap); oGoiY(8, 3, 'Màu sập: '); oDien(8, 4, sap.mau, DS_PHIEU.mauSap, 7);
     nhan(8, P2, 'Sơn ngoài màu:'); oDien(8, P2 + 1, son.co, DS_PHIEU.son); oDien(8, P2 + 2, son.mau, null, soCot);
     nhanO(9, 1, 'Ngày lắp đặt:', tt.ngayLap ? ngayExcel(tt.ngayLap) : '', 2, 'dd/mm/yyyy');
+    const bDo = DomTienDo.buocDo(du.dsBuoc || [], ct, du.buoc);
+    nhanO(9, P2, 'Thợ đo:', bDo ? bDo.nguoi : '', rongP);
+    if (sua && du.dsNguoi && du.dsNguoi.length) dsChon(ws, ws.getCell(9, P2 + 2), du.dsNguoi);
     nhan(10, 1, 'Lưu ý:'); oGoiY(10, 2, 'Bát to = '); oDien(10, 3, ly.to); oGoiY(10, 4, 'Bát nhỏ = '); oDien(10, 5, ly.nho); oDien(10, 6, ly.khac, null, soCot);
     ws.getRow(10).height = 32;
     // Hàng 11 (nhóm) + 12 (tên cột)
@@ -755,7 +778,7 @@ const DomPhieu = (function () {
         const nt = x ? sd.nghiemThu[x.id] || {} : {};
         const gia = x ? (g((dc.giaTam || {})[x.id]) !== null ? g((dc.giaTam || {})[x.id]) : giaNen) : null;
         dong.push({ tang: j ? '' : t.ten, kieuLap: j ? '' : tenKieu(t), rong: x ? x.rong : '', cao: x ? x.cao : '', sl: x ? x.sl : '', kyHieu: x ? x.kyHieu || '' : '',
-          ghiChuNM: x ? x.ghiChuNM || '' : '', donGia: gia === null ? '' : gia, ttRong: nt.rong, ttCao: nt.cao, ttSl: nt.sl });
+          ghiChuNM: x ? x.ghiChuNM || '' : '', hinhVe: x && DomSoDo.laCo(x.hinhVe) ? 'Có' : '', donGia: gia === null ? '' : gia, ttRong: nt.rong, ttCao: nt.cao, ttSl: nt.sl });
       });
     });
     sd.phuKien.forEach((p2, j) => dong.push({ tang: j ? '' : 'Phụ kiện', rong: p2.ten, cao: p2.donVi || '', sl: p2.sl, donGia: g((dc.giaPhuKien || {})[p2.id]) === null ? '' : g((dc.giaPhuKien || {})[p2.id]) }));
@@ -777,6 +800,7 @@ const DomPhieu = (function () {
         if (c[0] === 'donGia') o2.numFmt = '#,##0';
         if (c[0] === 'kieuLap') dsChon(ws, o2, DS_PHIEU.kieuLap);
         if (c[0] === 'tang') dsChon(ws, o2, DS_PHIEU.tang);
+        if (c[0] === 'hinhVe') { dsChon(ws, o2, ['Có']); o2.alignment = { horizontal: 'center' }; }
       });
     }
     const rT = cuoi + 1;

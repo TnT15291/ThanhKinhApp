@@ -12,7 +12,7 @@ const V3_TL_GIU_PHIEN = 21600; // giây: phiên tải từng phần giữ tối 
 function v3BangTaiLieu_(ss) { if (!ss.getSheetByName('TaiLieu')) v3DamBaoBang_(ss, 'TaiLieu'); }
 const v3MaBuoc_ = ss => (v3DanhMucTuDong_(dbDocBang_(ss, 'DanhMuc')).buoc || []).map(b => b.ma);
 const v3TlGui_ = r => ({ id: r.id, congTrinh: r.congTrinh, fileId: r.fileId, ten: r.ten, mime: r.mime, kichThuoc: r.kichThuoc, nhom: r.nhom || 'khac', buoc: r.buoc || '',
-  ghiChu: r.ghiChu || '', tamId: r.tamId || '', trangThai: r.trangThai || '', version: r.version, taoLuc: r.taoLuc, taoBoi: r.taoBoi, capNhatLuc: r.capNhatLuc, capNhatBoi: r.capNhatBoi });
+  ghiChu: r.ghiChu || '', tamId: r.tamId || '', tangId: r.tangId || '', trangThai: r.trangThai || '', version: r.version, taoLuc: r.taoLuc, taoBoi: r.taoBoi, capNhatLuc: r.capNhatLuc, capNhatBoi: r.capNhatBoi });
 
 // Công trình còn đó và người này được xem (thợ: chỉ công trình được giao).
 function v3CtChoTaiLieu_(ss, nd, ctId) {
@@ -81,7 +81,13 @@ function v3GhiTaiLieu_(ss, id, ctId, fileId, ten, s) {
     if (cu) return v3TlGui_(cu);
     const du = { id, congTrinh: ctId, fileId, ten, mime: s.mime, kichThuoc: s.kichThuoc, nhom: s.nhom, buoc: s.buoc, ghiChu: s.ghiChu, trangThai: '' };
     if (s.tamId) { du.tamId = s.tamId; v3DamBaoCot_(ss, 'TaiLieu', du); }
-    return v3TlGui_(dbThemK_(ss, 'TaiLieu', du, 'tải lên · ' + DomTaiLieu.TEN_NHOM[s.nhom].toLowerCase() + (s.tamId ? ' · ảnh tấm' : '')));
+    if (s.tangId) {
+      du.tangId = s.tangId; v3DamBaoCot_(ss, 'TaiLieu', du);
+      // Mỗi tầng một hình vẽ: hình cũ của tầng gỡ khỏi tầng (tệp vẫn ở tab Ảnh & tệp).
+      dbDocBang_(ss, 'TaiLieu').filter(r => r.congTrinh === ctId && r.tangId === s.tangId && r.id !== id && r.trangThai !== 'da_xoa')
+        .forEach(r => dbGhiK_(ss, 'TaiLieu', r.id, { tangId: '' }, {}, 'thay hình vẽ của tầng'));
+    }
+    return v3TlGui_(dbThemK_(ss, 'TaiLieu', du, 'tải lên · ' + DomTaiLieu.TEN_NHOM[s.nhom].toLowerCase() + (s.tamId ? ' · ảnh tấm' : '') + (s.tangId ? ' · hình vẽ tầng' : '')));
   });
 }
 function v3TimTaiLieu_(ss, id) { return ss.getSheetByName('TaiLieu') ? dbTim_(ss, 'TaiLieu', id) : null; }
@@ -183,7 +189,7 @@ function v3SuaTaiLieu_(p, nd) {
   v3TaiLieuDuocSua_(ss, nd, id);
   const kt = DomTaiLieu.sachSua(p.du || {}, v3MaBuoc_(ss));
   if (!kt.ok) { const e = Error(Object.keys(kt.loi).map(k => kt.loi[k]).join(' ')); e.ma = 'DU_LIEU'; e.chiTiet = kt.loi; throw e; }
-  if ('tamId' in kt.sach) v3DamBaoCot_(ss, 'TaiLieu', kt.sach);
+  if ('tamId' in kt.sach || 'tangId' in kt.sach) v3DamBaoCot_(ss, 'TaiLieu', kt.sach);
   const r = dbGhi_(ss, 'TaiLieu', id, kt.sach, { version: p.version, goc: p.goc || {} }, 'sửa thông tin tệp');
   return { taiLieu: v3TlGui_(r.banGhi), gop: !!r.gop, khongDoi: !!r.khongDoi };
 }

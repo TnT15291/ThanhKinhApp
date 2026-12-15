@@ -897,5 +897,67 @@ phan('Câu 1 & 9 (chốt 11/12/2026): Bảng kê / Biên bản có phần chữ 
   ok(cb.some(c => c.muc === 'canh_bao' && /Tr1 \(tấm 2\)/.test(c.cau)) && cb.some(c => c.muc === 'canh_bao' && /T8 \(tấm 6\)/.test(c.cau)), 'cảnh báo ở tab Đặt kính', cb.map(c => c.cau));
 });
 
+phan('15/12/2026 · Tấm cần hình vẽ: số đo giữ cho báo giá, đơn đặt kính bỏ số, hình theo tầng', () => {
+  const CTU = T.g('DomChungTu');
+  ok(['1', true, 'Có', 'x', 'TRUE', '✓'].every(v => DomSoDo.giaTriO('hinhVe', v) === '1') && ['', null, false, 'không', '0'].every(v => DomSoDo.giaTriO('hinhVe', v) === ''), 'ô đánh dấu đọc được Có / x / TRUE / ✓');
+  const sd = { tang: [{ id: 'g1', ten: 'T1', kieuLap: 'lot_khung', tam: [{ id: 'p1', kyHieu: 'T1', rong: 1000, cao: 2000, sl: 1 }, { id: 'p2', rong: 800, cao: 1500, sl: 2, hinhVe: '1' }] },
+    { id: 'g2', ten: 'Khung hèm', kieuLap: 'khung_hem', tam: [{ id: 'p3', rong: 1135, cao: 1815, sl: 1, hinhVe: '1' }] }], phuKien: [], nghiemThu: {} };
+  const kq = DomSoDo.tinh(sd), bg = DomBaoGia.tinh(kq, { donGia: 500000 });
+  ok(kq.soHinhVe === 2 && kq.dong[1].hinhVe && !kq.dong[0].hinhVe && kq.tongTam === 4, 'tính: 2 tấm cần hình vẽ, tổng 4 tấm', [kq.soHinhVe, kq.tongTam]);
+  ok(bg.tong === Math.round((2 + 2.4 + 1.135 * 1.815) * 500000) && bg.dong[1].rong === 800, 'báo giá vẫn dùng số đo của tấm cần hình vẽ', bg.tong);
+  const dk = J(CTU.datKinh(kq, { giaNhap: 400000 }));
+  ok(dk.dong[1].theoHinh && dk.dong[1].rong === null && dk.dong[1].m2 === null && dk.dong[1].tienNhap === null && dk.dong[0].rong === 985 && !dk.dong[0].theoHinh, 'đơn đặt kính bỏ số của tấm theo hình vẽ', dk.dong[1]);
+  ok(dk.tongTam === 4 && gan(dk.tongM2, 0.985 * 1.985) && dk.soTheoHinh === 2 && dk.tienNhap === Math.round(0.985 * 1.985 * 400000), 'vẫn đếm tấm, m² và tiền nhập chưa gồm tấm theo hình vẽ', dk);
+  ok(CTU.chuGhiChu(dk.dong[1]) === 'Theo hình vẽ' && CTU.chuGhiChu(dk.dong[2]) === 'Theo hình vẽ, Mài xiết 2 cạnh', 'ghi chú: "Theo hình vẽ" đứng đầu, khung hèm không ghi chiều cao', [CTU.chuGhiChu(dk.dong[1]), CTU.chuGhiChu(dk.dong[2])]);
+  const tg = J(CTU.tangHinhVe(dk.dong));
+  ok(tg.length === 2 && tg[0].tangId === 'g1' && tg[0].tam.join() === '2' && tg[1].tangTen === 'Khung hèm', 'mỗi tầng có tấm đánh dấu là một ô hình vẽ', tg);
+  const cb = coHinh => J(CTU.canhBaoDatKinh({ kq, soDo: sd, dk, chotBaoGia: null, coHinh }));
+  ok(cb(t => t === 'g1').some(c => c.muc === 'chan' && /Khung hèm \(tấm 3\)/.test(c.cau) && !/T1/.test(c.cau)), 'thiếu hình vẽ của tầng → "Nên sửa"');
+  ok(!cb(() => true).some(c => /hình vẽ cho/.test(c.cau)) && cb(() => true).some(c => c.muc === 'thong_tin' && /2 tấm theo hình vẽ/.test(c.cau)), 'đủ hình: chỉ còn dòng thông tin');
+  ok(!cb(null).some(c => /Chưa đính kèm/.test(c.cau)), 'chưa tải danh sách ảnh: không báo thiếu');
+  // Bản số đo gốc
+  const nhap = J(CTU.anhChup({ loai: 'so_do', congTrinh: { id: 'TK-1', tenKhach: 'A' }, soDo: sd, thoDo: 'Phú', homNay: '2026-12-15' }));
+  ok(nhap.tieuDe === 'Bảng Số Liệu Gốc' && nhap.thoDo === 'Phú' && nhap.tong === null && nhap.sd.dong.length === 3 && nhap.sd.soHinhVe === 2 && nhap.sd.dong[1].rong === 800 && nhap.sd.dong[1].hinhVe, 'bản số đo gốc: số đo nguyên, có cột hình vẽ, tên thợ đo', nhap.sd);
+  ok(!J(CTU.soSanh(nhap, nhap)).coKhac, 'so với chính nó: không khác');
+  const sd2 = J(DomSoDo.apDung(sd, [{ loai: 'suaTam', tamId: 'p1', doi: { hinhVe: 'Có' }, goc: { hinhVe: '' } }]).soDo);
+  ok(sd2.tang[0].tam[0].hinhVe === '1' && J(DomSoDo.nguoc(sd, { loai: 'suaTam', tamId: 'p1', doi: { hinhVe: '1' } }))[0].doi.hinhVe === '', 'bật / tắt hình vẽ là thao tác suaTam, Hoàn tác được');
+  const k2 = J(CTU.soSanh(nhap, CTU.anhChup({ loai: 'so_do', congTrinh: { id: 'TK-1' }, soDo: sd2, thoDo: 'Phú' })));
+  ok(k2.coKhac && k2.doi.length === 1, 'đổi đánh dấu hình vẽ → số đo gốc khác bản đã xác nhận', k2);
+  ok(CTU.thoXem('so_do') && J(CTU.anhChoTho(nhap)).sd.dong.length === 3, 'thợ xem được bản số đo gốc');
+  const tt = J(CTU.canhBaoDatKinh({ kq, soDo: sd, dk, kiemSoDo: true, chotSoDo: null }));
+  ok(tt.some(c => c.muc === 'canh_bao' && /chưa được xác nhận/.test(c.cau)), 'đặt kính khi số đo chưa xác nhận → Lưu ý');
+  ok(J(CTU.canhBaoDatKinh({ kq, soDo: sd, dk, kiemSoDo: true, chotSoDo: Object.assign({ phienBan: 1 }, nhap), khacSoDo: k2 })).some(c => /đã đổi sau lần xác nhận v1/.test(c.cau)), 'số đo đổi sau khi xác nhận → nhờ xác nhận lại');
+  // Thợ đo = người phụ trách bước đi đo
+  const ds = [{ ma: 'b01', ten: 'Nhận đơn từ KH, hẹn ngày đi đo', thuTu: 1 }, { ma: 'b02', ten: 'Đi đo và lấy số liệu', thuTu: 2 }];
+  const bd = J(DomTienDo.buocDo(ds, null, [{ buoc: 'b02', nguoi: 'Phú, Hải' }]));
+  ok(bd.ma === 'b02' && bd.nguoi === 'Phú, Hải', 'thợ đo lấy ở bước "Đi đo và lấy số liệu" (không nhầm bước hẹn ngày đi đo)', bd);
+  ok(J(DomTienDo.buocDo([{ ma: 'b02', ten: 'Bước hai', thuTu: 1 }], null, [])).nguoi === '' && DomTienDo.buocDo([{ ma: 'x', ten: 'Khác', thuTu: 1 }], null, []) === null, 'quy trình đổi tên: theo mã b02; không có thì null');
+});
+
+phan('15/12/2026 · Máy chủ: xác nhận bản số đo gốc, ghi người xác nhận, quyền', () => {
+  const D = moTruong(); gieo(D);
+  const goi = (email, lenh, p) => { D.env.email = email; return J(D.g('api')(lenh, p ? JSON.stringify(p) : '')); };
+  const id = goi('nv@gmail.com', 'taoCongTrinh', { thongTin: { tenKhach: 'Nhà anh Hùng' }, henDo: '2026-12-10', nguoiDo: 'Phú' }).data.id;
+  const id2 = goi('nv@gmail.com', 'taoCongTrinh', { thongTin: { tenKhach: 'Nhà chị Mai' } }).data.id;
+  ok(/Chưa có số đo/.test(goi('nv@gmail.com', 'xacNhanSoDo', { congTrinh: id }).error), 'chưa có số đo → không xác nhận');
+  const r = goi('tho@gmail.com', 'luuSoDo', { id, ops: [{ loai: 'themTang', tang: { id: 't1', ten: 'T1' } }, { loai: 'themTam', tangId: 't1', tam: { id: 'a', rong: 1284, cao: 1823, sl: 1, hinhVe: 'Có' } }] });
+  ok(r.ok && r.data.soDo.tang[0].tam[0].hinhVe === '1', 'thợ lưu tấm cần hình vẽ', r);
+  goi('nv@gmail.com', 'luuSoDo', { id: id2, ops: [{ loai: 'themTang', tang: { id: 't1', ten: 'T1', tam: [{ id: 'b', rong: 1000, cao: 1000, sl: 1 }] } }] });
+  ok(/cần quyền Thợ/.test(goi('xem@gmail.com', 'xacNhanSoDo', { congTrinh: id }).error), 'Xem không xác nhận được');
+  ok(/công trình có bước mình phụ trách/.test(goi('tho@gmail.com', 'xacNhanSoDo', { congTrinh: id2 }).error), 'thợ không xác nhận công trình không được giao');
+  ok(goi('tho@gmail.com', 'xacNhanSoDo', { congTrinh: id, soDoVersion: 0 }).ma === 'DA_DOI', 'số đo vừa đổi (version khác) → không xác nhận');
+  const x = goi('tho@gmail.com', 'xacNhanSoDo', { congTrinh: id, soDoVersion: r.data.version });
+  ok(x.ok && x.data.ban.phienBan === 1 && x.data.ban.loai === 'so_do' && x.data.ban.chotBoi === 'tho@gmail.com' && x.data.ban.chotTen === 'Phú', 'thợ xác nhận v1, ghi tên thợ', x.data && x.data.ban);
+  ok(x.data.anhChup.thoDo === 'Phú' && x.data.anhChup.xacNhan.email === 'tho@gmail.com' && x.data.anhChup.sd.dong[0].hinhVe && x.data.anhChup.sd.dong[0].rong === 1284, 'bản xác nhận có tên thợ đo, số đo, đánh dấu hình vẽ', x.data.anhChup);
+  const nk = D.g('dbDocBang_')(D.ss, 'NhatKy').filter(n => n.banGhi === id + ':so_do:v1');
+  ok(nk.length === 1 && /xác nhận số đo gốc v1 · Phú/.test(nk[0].ghiChu) && nk[0].boi === 'tho@gmail.com', 'nhật ký ghi ai xác nhận', J(nk));
+  const y = goi('nv@gmail.com', 'xacNhanSoDo', { congTrinh: id });
+  ok(y.ok && y.data.ban.phienBan === 2 && y.data.ban.chotBoi === 'nv@gmail.com', 'nhân viên cũng xác nhận được (v2)', y.error);
+  const d = goi('tho@gmail.com', 'docChungTu', { congTrinh: id }).data;
+  ok(d.moiNhat.so_do.phienBan === 2 && d.ban.filter(b => b.loai === 'so_do').length === 2, 'thợ thấy lịch sử xác nhận', d.ban);
+  const dk = goi('nv@gmail.com', 'chotChungTu', { congTrinh: id, loai: 'dat_kinh' });
+  ok(dk.ok && dk.data.anhChup.dk.dong[0].theoHinh && dk.data.anhChup.dk.dong[0].rong === null && dk.data.anhChup.dk.tongTam === 1, 'đơn đặt kính đã chốt: tấm theo hình vẽ không có số', dk.error || dk.data.anhChup.dk.dong[0]);
+});
+
 console.log('\n' + (soLoi ? '✗ ' + soLoi + ' lỗi, ' : '✓ 0 lỗi, ') + soDat + ' phép kiểm đạt.');
 process.exit(soLoi ? 1 : 0);

@@ -145,10 +145,15 @@
   // Cột Ký hiệu gộp ô theo nhóm như bản in (gộp luôn các hàng phía dưới của nhóm; hàng giữa nhóm không ghi ô này). Nhóm Phủ khung tô nền.
   const kyO = (X, k, co) => { if (k.gop) X.o(X.r, 2, X.r + k.gop - 1, 2, k.ky, { vien: true, al: GIUA, font: { bold: true, size: co || 10 }, nen: k.phu ? 'FFFCE4C0' : null }); };
   // Ô Ghi chú đặt kính: "Mài xiết …" chữ xanh, số chiều cao Khung hèm đậm, rồi ghi chú riêng của tấm (như file cũ).
+  // Tấm theo hình vẽ (15/12/2026): "Theo hình vẽ" chữ đỏ đậm đứng đầu.
   function oGhiChu(X, d) {
-    if (!d.xiet) return d.ghiChu || '';
-    const x = d.xiet, F = X.FONT, phan = [{ text: x.chu, font: Object.assign({}, F, { color: { argb: 'FF1F3FBF' } }) }];
-    if (x.so !== null && x.so !== undefined) phan.push({ text: '   ' + DomChungTu.soCham(x.so), font: Object.assign({}, F, { bold: true }) });
+    if (!d.xiet && !d.theoHinh) return d.ghiChu || '';
+    const x = d.xiet, F = X.FONT, phan = [];
+    if (d.theoHinh) phan.push({ text: DomChungTu.CHU_THEO_HINH, font: Object.assign({}, F, { bold: true, color: { argb: 'FFBB0000' } }) });
+    if (x) {
+      phan.push({ text: (phan.length ? ', ' : '') + x.chu, font: Object.assign({}, F, { color: { argb: 'FF1F3FBF' } }) });
+      if (x.so !== null && x.so !== undefined) phan.push({ text: '   ' + DomChungTu.soCham(x.so), font: Object.assign({}, F, { bold: true }) });
+    }
     if (d.ghiChu) phan.push({ text: ', ' + d.ghiChu, font: Object.assign({}, F) });
     return { richText: phan };
   }
@@ -186,7 +191,9 @@
     X.tieuDeBang(2);
     theoTang(X, a, dk.dong, 8, (d, k) => {
       X.o(X.r, 1, X.r, 1, soHoa(d.stt), { vien: true, al: GIUA }); kyO(X, k);
-      X.so(3, d.rong, FMT.kt); X.so(4, d.cao, FMT.kt); X.so(5, d.m2Tam, FMT.m2); X.so(6, d.sl, FMT.so); X.so(7, d.m2, FMT.m2);
+      if (d.theoHinh) X.o(X.r, 3, X.r, 5, 'Theo hình vẽ', { vien: true, al: GIUA, font: Object.assign({}, X.FONT, { italic: true }) });
+      else { X.so(3, d.rong, FMT.kt); X.so(4, d.cao, FMT.kt); X.so(5, d.m2Tam, FMT.m2); }
+      X.so(6, d.sl, FMT.so); X.so(7, d.m2, FMT.m2);
       X.o(X.r, 8, X.r, 8, oGhiChu(X, d), { vien: true, al: { vertical: 'middle', wrapText: true } });
       X.cao(DomChungTu.chuGhiChu(d), 30); X.r++;
     });

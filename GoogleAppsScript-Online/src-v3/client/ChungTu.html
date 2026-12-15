@@ -102,7 +102,12 @@
   function xem(id, loai) {
     const s = st(id), sd = V3.SODO.st(id);
     return DomChungTu.anhChup({ loai, congTrinh: congTrinh(id), congTy: s.du.congTy, soDo: sd.local, truMacDinh: sd.truMD,
-      dieuChinh: dc(id, loai), dcBaoGia: dc(id, 'bao_gia'), chotBaoGia: chotMoi(id, 'bao_gia'), homNay: V3.homNay() });
+      dieuChinh: dc(id, loai), dcBaoGia: dc(id, 'bao_gia'), chotBaoGia: chotMoi(id, 'bao_gia'), homNay: V3.homNay(), thoDo: loai === 'so_do' ? thoDo(id) : '' });
+  }
+  // Thợ đo (người phụ trách bước đi đo) của công trình, như máy chủ ghi lúc xác nhận (DomTienDo.buocDo). '' = chưa giao.
+  function thoDo(id) {
+    const b = DomTienDo.buocDo(V3.dsBuoc(), congTrinh(id), ((V3.S.du && V3.S.du.buoc) || []).filter(x => x.congTrinh === id));
+    return b ? b.nguoi : '';
   }
 
   // ---------- Chốt ----------
@@ -154,8 +159,8 @@
     const vung = h('div', { class: 'a4-cuon' }, h('div', { class: 'skel', style: 'height:400px' }));
     const nutIn = h('button', { type: 'button', class: 'btn pri', disabled: true }, ico('print'), 'In / Lưu PDF');
     const xuat = h('span', { class: 'xuat' });
-    V3.hop({ tieuDe: LOAI[meta.loai] + ' v' + meta.phienBan + ' (đã chốt)', than: h('div', { class: 'hop-a4' },
-      h('p', { class: 'muted', style: 'margin:0 0 10px;font-size:13px', text: 'Chốt ' + ngayGio(meta.chotLuc) + ' bởi ' + (meta.chotBoi || '?') + '. Bản này in lại y như lúc chốt, không theo số đo hiện tại.' }), nhacAn(), vung),
+    V3.hop({ tieuDe: LOAI[meta.loai] + ' v' + meta.phienBan + (meta.loai === 'so_do' ? ' (đã xác nhận)' : ' (đã chốt)'), than: h('div', { class: 'hop-a4' },
+      h('p', { class: 'muted', style: 'margin:0 0 10px;font-size:13px', text: (meta.loai === 'so_do' ? 'Xác nhận ' : 'Chốt ') + ngayGio(meta.chotLuc) + ' bởi ' + (meta.chotTen ? meta.chotTen + ' (' + (meta.chotBoi || '?') + ')' : meta.chotBoi || '?') + '. Bản này in lại y như lúc ' + (meta.loai === 'so_do' ? 'xác nhận' : 'chốt') + ', không theo số đo hiện tại.' }), nhacAn(), vung),
       chan: h('div', { class: 'foot' }, xuat, nutIn) });
     try {
       if (!b) { b = await V3.goi('docBanChot', { id: meta.id }); DEM[meta.id] = b; }
@@ -207,13 +212,13 @@
     }
     return h('span', { class: 'sync ' + kieu, role: 'status' }, h('i', { class: 'd' }), cau);
   }
-  function dsBan(id, loai, ghiChu) {
+  function dsBan(id, loai, ghiChu, tieuDe) {
     const ds = st(id).du.ban.filter(b => b.loai === loai);
-    return h('section', { class: 'card banchot' }, h('h2', { text: 'Bản đã chốt' }),
+    return h('section', { class: 'card banchot' }, h('h2', { text: tieuDe || 'Bản đã chốt' }),
       ds.length ? h('ul', null, ds.map((b, i) => h('li', null, h('button', { type: 'button', class: 'lk', onclick: () => moBan(b) },
         h('b', { text: 'v' + b.phienBan }), i === 0 ? h('span', { class: 'tag xanh', text: 'mới nhất' }) : null,
         b.daGui ? h('span', { class: 'tag', text: 'đã gửi' }) : null,
-        h('span', { class: 'muted', text: ngayGio(b.chotLuc) + ' · ' + (b.chotBoi || '').split('@')[0] }),
+        h('span', { class: 'muted', text: ngayGio(b.chotLuc) + ' · ' + (b.chotTen || (b.chotBoi || '').split('@')[0]) }),
         b.tong !== null && b.tong !== undefined ? h('span', { class: 'mono gia', text: V3.tien(b.tong) }) : null))))
         : h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: ghiChu || 'Chưa chốt bản nào. Chốt để lưu bản cố định gửi khách và in lại về sau.' }));
   }
@@ -290,7 +295,7 @@
   const thanTheoTang = (a, ds, soCot, dong) => DomChungTu.theoTang(a, ds).map(t => t.dong.map((d, i) => dong(d, t.ky[i])));
   const tdKy = k => (k.gop ? td(k.ky, { class: k.phu ? 'ky phu' : 'ky', rowspan: k.gop }) : null);
   // Ghi chú nhà máy: "Mài xiết …" (chữ xanh, số chiều cao Khung hèm đậm bên phải như file cũ) rồi ghi chú riêng của tấm.
-  const tdGhiChu = d => h('td', { class: 'gc' }, d.xiet ? h('div', { class: 'xiet' }, h('span', { text: d.xiet.chu }), d.xiet.so !== null && d.xiet.so !== undefined ? h('b', { text: DomChungTu.soCham(d.xiet.so) }) : null) : null,
+  const tdGhiChu = d => h('td', { class: 'gc' }, d.theoHinh ? h('div', { class: 'hv' }, h('b', { text: DomChungTu.CHU_THEO_HINH })) : null, d.xiet ? h('div', { class: 'xiet' }, h('span', { text: d.xiet.chu }), d.xiet.so !== null && d.xiet.so !== undefined ? h('b', { text: DomChungTu.soCham(d.xiet.so) }) : null) : null,
     d.ghiChu ? h('div', { text: d.ghiChu }) : null);
   function bangGia(a) {
     const bg = a.bg, nK = bg.dong.length;
@@ -322,9 +327,10 @@
         h('table', { class: 'a4-bang' },
           h('thead', null, h('tr', null, h('th', { rowspan: 2, text: 'TT' }), h('th', { rowspan: 2, text: 'Ký hiệu' }), h('th', { colspan: 2, text: 'Kích thước đặt (mm)' }), h('th', { rowspan: 2, text: 'DTích/Tấm (m²)' }), h('th', { rowspan: 2, text: 'SL' }), h('th', { rowspan: 2, text: '∑ diện tích (m²)' }), h('th', { rowspan: 2, text: 'Ghi chú' })),
             h('tr', null, h('th', { text: 'Rộng' }), h('th', { text: 'Cao' }))),
-          h('tbody', null, thanTheoTang(a, dk.dong, 8, (d, k) => h('tr', null, td(d.stt), tdKy(k), td(d.rong, { class: 's' }), td(d.cao, { class: 's' }), td(so(d.m2Tam, 6), { class: 's' }), td(d.sl, { class: 's' }), td(so(d.m2, 6), { class: 's' }), tdGhiChu(d)))),
-          h('tfoot', null, h('tr', null, td('TỔNG =', { colspan: 5 }), td(so(dk.tongTam), { class: 's' }), td(so(dk.tongM2, 6), { class: 's' }), td('')))),
-        ...chan(a, meta, null), hinhTam(a) || ''); // append(null) in ra chữ "null"
+          h('tbody', null, thanTheoTang(a, dk.dong, 8, (d, k) => h('tr', { class: d.theoHinh ? 'hv' : null }, td(d.stt), tdKy(k), d.theoHinh ? td('Theo hình vẽ', { colspan: 3, class: 'hv' }) : null,
+            d.theoHinh ? null : td(d.rong, { class: 's' }), d.theoHinh ? null : td(d.cao, { class: 's' }), d.theoHinh ? null : td(so(d.m2Tam, 6), { class: 's' }), td(d.sl, { class: 's' }), td(so(d.m2, 6), { class: 's' }), tdGhiChu(d)))),
+          h('tfoot', null, h('tr', null, td('TỔNG =', { colspan: 5 }), td(so(dk.tongTam), { class: 's' }), td(so(dk.tongM2, 6), { class: 's' }), td(dk.soTheoHinh ? 'm² chưa gồm ' + dk.soTheoHinh + ' tấm theo hình vẽ' : '')))),
+        ...chan(a, meta, null), hinhTang(a) || ''); // append(null) in ra chữ "null"
     } else if (a.loai === 'bien_ban') {
       const nt = a.nt, ch = n => (n === null || n === undefined || n === 0 ? '' : (n > 0 ? '+' : '') + so(n, 6));
       trang.append(...dau(a, [['Ngày lắp đặt:', a.thongTin.ngayLap ? K.ngayVN(a.thongTin.ngayLap) : '']]),
@@ -339,29 +345,32 @@
     return trang;
   }
   /**
-   * Ảnh / hình vẽ của tấm hình đặc biệt, in sau bảng đặt kính (13/12/2026). Ảnh lấy theo mã tấm lúc in (bản chốt cũng in ảnh hiện có).
-   * In / PDF / Telegram: a._hinh = { tamId: [data URL] } do chuanBiIn chuẩn bị. Xem trước trên màn hình: ảnh nhỏ của Drive.
+   * Hình vẽ đính kèm đơn đặt kính (15/12/2026): mỗi tầng có tấm cần hình vẽ một hình (có thể gồm nhiều tấm), in sau bảng.
+   * Hình lấy theo mã tầng lúc in (bản chốt cũng in hình hiện có). In / PDF / Telegram: a._hinh = { tangId: data URL } do chuanBiIn chuẩn bị;
+   * xem trước trên màn hình: ảnh nhỏ của Drive. Tầng chưa có hình: in ô trống "Chưa có hình vẽ" để nhà máy biết còn thiếu.
    */
   const henAnh = {};
-  function hinhTam(a) {
+  function hinhTang(a) {
     if (!a.dk || !V3.ANH) return null;
-    const ctId = a.thongTin && a.thongTin.id;
-    if (!a._hinh && ctId && !V3.ANH.st(ctId).ds && V3.ANH.st(ctId).tt !== 'loi') { if (!henAnh[ctId]) henAnh[ctId] = V3.ANH.tai(ctId).then(() => { delete henAnh[ctId]; baoDoi(ctId); }); return null; }
-    const theo = a._hinh ? null : V3.ANH.anhTam(ctId);
-    const src = d => (a._hinh ? a._hinh[d.tamId] || [] : (theo[d.tamId] || []).map(V3.ANH.srcXem));
-    const ds = a.dk.dong.map(d => ({ d, anh: src(d) })).filter(x => x.anh.length);
+    const ds = DomChungTu.tangHinhVe(a.dk.dong);
     if (!ds.length) return null;
-    const kt = d => (d.rong || '?') + ' × ' + (d.cao || '?') + ' mm';
-    return h('section', { class: 'a4-hinh' }, h('h2', { text: 'Hình tấm đặc biệt (' + ds.length + ' tấm)' }),
-      h('table', null, h('tbody', null, ds.map(({ d, anh }) => h('tr', null, h('td', null,
-        h('div', { class: 'a4-hinh-nhan' }, h('b', { text: 'Tấm ' + d.stt + (d.kyHieu ? ' · ' + d.kyHieu : '') }), ' · Kích thước đặt ' + kt(d) + (d.sl > 1 ? ' · SL ' + d.sl : '') + (DomChungTu.chuGhiChu(d) ? ' · ' + DomChungTu.chuGhiChu(d) : '')),
-        h('div', { class: 'a4-hinh-anh' }, anh.map(u => { const i = h('img', { src: u, alt: 'Ảnh tấm ' + d.stt }); i.addEventListener('error', () => i.replaceWith(h('i', { class: 'muted', text: '(ảnh hiện khi In / PDF)' }))); return i; }))))))));
+    const ctId = a.thongTin && a.thongTin.id;
+    if (!a._hinh && ctId && !V3.ANH.st(ctId).ds && V3.ANH.st(ctId).tt !== 'loi') { if (!henAnh[ctId]) henAnh[ctId] = V3.ANH.tai(ctId).then(() => { delete henAnh[ctId]; baoDoi(ctId); }); }
+    const theo = a._hinh ? null : V3.ANH.hinhTang(ctId);
+    const src = t => (a._hinh ? a._hinh[t.tangId] || null : theo[t.tangId] ? V3.ANH.srcXem(theo[t.tangId]) : null);
+    return h('section', { class: 'a4-hinh' }, h('h2', { text: 'Hình vẽ đính kèm (' + ds.length + ' tầng)' }),
+      h('table', null, h('tbody', null, ds.map(t => { const u = src(t); return h('tr', null, h('td', null,
+        h('div', { class: 'a4-hinh-nhan' }, h('b', { text: (t.ky.length ? t.ky.join(', ') : t.tangTen || 'Tầng') }), ' · tấm ' + t.tam.join(', ') + ' · cắt theo hình vẽ'),
+        h('div', { class: 'a4-hinh-anh' }, u ? (() => { const i = h('img', { src: u, alt: 'Hình vẽ ' + (t.tangTen || '') }); i.addEventListener('error', () => i.replaceWith(h('i', { class: 'muted', text: '(hình hiện khi In / PDF)' }))); return i; })()
+          : h('i', { class: 'a4-hinh-thieu', text: 'Chưa có hình vẽ' })))); }))));
   }
-  // Trước khi in / xuất PDF / gửi: đổi ảnh tấm sang data URL (trình duyệt chụp được vào PDF).
+  // Trước khi in / xuất PDF / gửi: đổi hình vẽ sang data URL (trình duyệt chụp được vào PDF).
   async function chuanBiIn(a) {
     if (!a || a.loai !== 'dat_kinh' || !a.dk || !V3.ANH || a._hinh) return a;
-    try { return Object.assign({}, a, { _hinh: await V3.ANH.anhIn(a.thongTin.id, a.dk.dong.map(d => d.tamId)) }); }
-    catch (e) { V3.bao('Chưa lấy được ảnh tấm để in: ' + e.message, { loi: true }); return a; }
+    const tg = DomChungTu.tangHinhVe(a.dk.dong).map(t => t.tangId);
+    if (!tg.length) return a;
+    try { return Object.assign({}, a, { _hinh: await V3.ANH.hinhIn(a.thongTin.id, tg) }); }
+    catch (e) { V3.bao('Chưa lấy được hình vẽ để in: ' + e.message, { loi: true }); return a; }
   }
   // Bản in của tab khác (GĐ7: đơn vật tư, phiếu cắt sập) đăng ký vào đây, dùng chung đầu trang / chân trang / hộp in.
   const VE_THEM = {};
@@ -378,11 +387,11 @@
     setTimeout(() => { try { window.print(); } catch (e) { V3.bao('Trình duyệt không mở được hộp in: ' + e.message, { loi: true }); } setTimeout(() => { if (!matchMedia('print').matches) xong(); }, 1000); }, 50);
   }
 
-  V3.CTU = { st, tai, taiNeuCu, sanSang, dc, sua, guiHet, xem, banXuat, chot, chotMoi, moBan, o, veGiu, trangThai, dsBan, xemTruoc, khung, congTrinh, nghe: fn => NGHE.push(fn), tenO };
+  V3.CTU = { st, tai, taiNeuCu, sanSang, dc, sua, guiHet, xem, banXuat, chot, chotMoi, moBan, o, veGiu, trangThai, dsBan, xemTruoc, khung, congTrinh, thoDo, baoDoi, ngayGio, nghe: fn => NGHE.push(fn), tenO };
   // Đổi tên / vị trí tầng sau khi chốt: bản chốt vẫn in tên cũ.
   const baoDoiTang = (chot, khac) => h('p', { class: 'bao', style: 'margin:0', text: 'Tên, vị trí hoặc kiểu lắp của tầng đã đổi sau bản chốt v' + chot.phienBan + ' (số tấm và tiền không đổi). Bản chốt vẫn in theo tên cũ; chốt lại nếu muốn in tên mới.' });
   // Dòng tiêu đề tầng trong bảng trên màn hình: đặt trước dòng i nếu dòng đó mở đầu một tầng.
   const hangTang = (a, ds, i, soCot) => { const t = (a.tang || []).find(x => x.id === ds[i].tangId); return t && (!i || ds[i - 1].tangId !== ds[i].tangId) ? h('tr', { class: 'tang' }, h('td', { colspan: soCot, text: t.nhan })) : null; };
-  V3.IN = { baoDoiTang, hangTang, ve, veThat, inRa, chuanBiIn, so, tien, td, dau, chan, congNo, them: (loai, fn) => { VE_THEM[loai] = fn; } };
+  V3.IN = { baoDoiTang, hangTang, ve, veThat, inRa, chuanBiIn, so, tien, td, tdKy, thanTheoTang, dau, chan, congNo, them: (loai, fn) => { VE_THEM[loai] = fn; } };
 })();
 </script>

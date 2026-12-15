@@ -121,55 +121,42 @@
   function veDong(tam, d, lyDo, tangTen) {
     const nhan = (d ? 'tấm ' + d.stt : 'tấm trống') + ' ' + (tangTen || '');
     const rieng = truRieng();
-    return h('div', { class: 'tr' + (lyDo && lyDo.length ? ' xem' : '') + (d ? '' : ' trong'), 'data-tam': tam.id, role: 'row' },
+    return h('div', { class: 'tr' + (lyDo && lyDo.length ? ' xem' : '') + (d ? '' : ' trong') + (DomSoDo.laCo(tam.hinhVe) ? ' hv' : ''), 'data-tam': tam.id, role: 'row' },
       h('span', { class: 'stt', text: d ? String(d.stt) : '·' }),
       o(tam, 'kyHieu', nhan), o(tam, 'rong', nhan), o(tam, 'cao', nhan), o(tam, 'sl', nhan),
       h('span', { class: 'm2 mono', text: d ? fmtM2(d.m2) : '' }),
       h('span', { class: 'nm mono', text: d && d.nmRong ? d.nmRong + '×' + d.nmCao : '', title: d ? 'Trừ ' + d.truRong + '×' + d.truCao + ' mm' : '' }),
       rieng ? o(tam, 'truRong', nhan) : null, rieng ? o(tam, 'truCao', nhan) : null,
-      h('span', { class: 'gco' }, o(tam, 'ghiChuNM', nhan), nutAnh(tam, d)),
+      h('span', { class: 'gco' }, o(tam, 'ghiChuNM', nhan), nutHinh(tam, d)),
       coSua() ? h('button', { type: 'button', class: 'x xoa', tabindex: '-1', 'aria-label': 'Xóa ' + nhan, onclick: () => xoaTam(tam.id) }, ico('x')) : h('span'));
   }
-  // Ảnh / hình vẽ của tấm hình đặc biệt (13/12/2026): nút máy ảnh cạnh ghi chú nhà máy, số = số ảnh đã gắn.
-  // Sếp chốt: tấm đã nhập đủ rộng × cao thì không có nút (tránh nhập 2 lần); tấm đã có ảnh vẫn giữ nút để xem / gỡ.
-  // Tấm vừa thêm (trống, chưa có d) cũng có nút: bấm Thêm tấm là thấy máy ảnh ngay.
-  const nhanAnh = (d, tam) => d ? 'Tấm ' + d.stt + (d.kyHieu ? ' · ' + d.kyHieu : '') + (d.nmRong ? ' · nhà máy ' + d.nmRong + '×' + d.nmCao : '')
-    : 'Tấm mới' + (tam && tam.kyHieu ? ' · ' + tam.kyHieu : '');
-  const coNutAnh = (d, n) => !!V3.ANH && (n > 0 || (V3.coQuyen('tho') && (!d || d.rong === null || d.cao === null)));
-  const soAnh = id => V3.ANH ? (layAnh()[id] || []).length : 0;
-  function nutAnh(tam, d) {
-    const n = soAnh(tam.id);
-    if (!coNutAnh(d, n)) return null;
-    const b = h('button', { type: 'button', class: 'x anh-tam', tabindex: '-1', 'data-anh-tam': tam.id, onclick: () => V3.ANH.hopTam(cur, tam.id, nhanAnh(dong1(tam.id), tamHienTai(tam.id))) });
-    datSoAnh(b, n, d);
+  // Tấm cần hình vẽ riêng khi đặt nhà máy (15/12/2026, thay cho ảnh từng tấm): bật / tắt cạnh ghi chú nhà máy.
+  // Số đo vẫn giữ và vào báo giá; đơn đặt kính bỏ số của tấm này, kèm hình vẽ của tầng (tab Đặt kính).
+  function nutHinh(tam, d) {
+    const co = DomSoDo.laCo(tam.hinhVe), sua = coSua();
+    if (!co && !sua) return null;
+    const ten = d ? 'tấm ' + d.stt : 'tấm mới';
+    const b = h('button', { type: 'button', class: 'x hv-tam' + (co ? ' co' : ''), tabindex: '-1', 'data-hv': tam.id, 'aria-pressed': co ? 'true' : 'false', disabled: !sua,
+      title: co ? 'Tấm cần hình vẽ: đơn đặt kính không ghi số, kèm hình vẽ của tầng. Bấm để bỏ.' : 'Đánh dấu tấm cần hình vẽ riêng khi đặt nhà máy',
+      'aria-label': (co ? 'Bỏ đánh dấu hình vẽ ' : 'Đánh dấu cần hình vẽ ') + ten, onclick: () => doiHinh(tam.id) }, ico('edit'), h('span', { text: 'Hình vẽ' }));
     return b;
   }
-  const dong1 = id => { const s = st(cur); return s.local ? DomSoDo.tinh(s.local, { truMacDinh: s.truMD }).dong.find(x => x.tamId === id) : null; };
-  const tamHienTai = id => { const f = st(cur).local && DomSoDo.timTam(st(cur).local, id); return f ? f.tam : null; };
-  // Gõ số xong: thêm / bỏ nút ảnh của dòng tại chỗ (không vẽ lại ô nhập).
-  function dongBoNutAnh(r, d) {
-    const o = r.querySelector('.gco'); if (!o || !V3.ANH) return;
-    const id = r.dataset.tam, b = o.querySelector('[data-anh-tam]'), n = soAnh(id);
-    if (!coNutAnh(d, n)) { if (b) b.remove(); return; }
-    if (b) datSoAnh(b, n, d); else { const m = nutAnh({ id }, d); if (m) o.append(m); }
+  function doiHinh(tamId) {
+    const f = DomSoDo.timTam(st(cur).local, tamId);
+    if (!f || !coSua()) return;
+    const co = DomSoDo.laCo(f.tam.hinhVe);
+    lam([{ loai: 'suaTam', tamId, doi: { hinhVe: co ? '' : '1' }, goc: { hinhVe: f.tam.hinhVe || '' } }]);
+    dongBoHinh(root.querySelector('.tr[data-tam="' + tamId + '"]'));
   }
-  function datSoAnh(b, n, d) {
-    b.classList.toggle('co', n > 0);
-    b.title = n ? n + ' ảnh / hình vẽ của tấm (in kèm đơn đặt kính khi tấm có số đo)' : 'Thêm ảnh / hình vẽ cho tấm hình đặc biệt';
-    b.setAttribute('aria-label', (n ? n + ' ảnh của ' : 'Thêm ảnh cho ') + (d ? 'tấm ' + d.stt : 'tấm mới'));
-    b.replaceChildren(ico('camera'), n ? h('b', { text: String(n) }) : '');
+  // Cập nhật nút hình vẽ của một dòng tại chỗ (không vẽ lại ô nhập).
+  function dongBoHinh(r) {
+    if (!r) return;
+    const f = DomSoDo.timTam(st(cur).local, r.dataset.tam), co = !!f && DomSoDo.laCo(f.tam.hinhVe), b = r.querySelector('[data-hv]');
+    r.classList.toggle('hv', co);
+    if (!b) return;
+    b.classList.toggle('co', co); b.setAttribute('aria-pressed', co ? 'true' : 'false');
+    b.title = co ? 'Tấm cần hình vẽ: đơn đặt kính không ghi số, kèm hình vẽ của tầng. Bấm để bỏ.' : 'Đánh dấu tấm cần hình vẽ riêng khi đặt nhà máy';
   }
-  // Danh sách ảnh đổi (tải xong, gỡ): chỉ cập nhật số trên các nút, không vẽ lại bảng.
-  let theoAnh = null; // ảnh theo tấm của công trình đang mở; tính lại khi danh sách ảnh đổi
-  const layAnh = () => theoAnh || (theoAnh = V3.ANH.anhTam(cur));
-  function capNhatAnh() {
-    theoAnh = null;
-    if (!root || !root.isConnected || !cur || !st(cur).local) return;
-    const kq = DomSoDo.tinh(st(cur).local, { truMacDinh: st(cur).truMD }), dong = new Map(kq.dong.map(x => [x.tamId, x]));
-    root.querySelectorAll('.tr[data-tam]').forEach(r => dongBoNutAnh(r, dong.get(r.dataset.tam)));
-    if (el.ben && el.ben.isConnected) veBen(kq); // số "Dọn … tấm trống" bỏ tấm vừa gắn ảnh
-  }
-  let ngheAnh = false;
 
   function veTang(tg, kq, vi, n) {
     const s = st(cur), sua = coSua();
@@ -197,7 +184,7 @@
       ten, viTri, h('span', { class: 'tong', 'data-tong-tang': tg.id, text: tt.soTam + ' tấm · ' + fmtM2(tt.m2) + ' m²' }), h('span', { class: 'gian' }), kieu, tuyChinh, menu);
     if (gon) return h('article', { class: 'tang', 'data-tang': tg.id }, dau);
     const rieng = truRieng();
-    const tieuDe = h('div', { class: 'tr th', role: 'row' }, ['#', 'Ký hiệu', 'Rộng', 'Cao', 'SL', 'm²', 'Nhà máy'].concat(rieng ? ['Trừ R', 'Trừ C'] : [], ['Ghi chú NM', '']).map(t => h('span', { text: t })));
+    const tieuDe = h('div', { class: 'tr th', role: 'row' }, ['#', 'Ký hiệu', 'Rộng', 'Cao', 'SL', 'm²', 'Nhà máy'].concat(rieng ? ['Trừ R', 'Trừ C'] : [], ['Ghi chú NM · Hình vẽ', '']).map(t => h('span', { text: t })));
     return h('article', { class: 'tang' + (rieng ? ' rieng' : ''), 'data-tang': tg.id }, dau,
       h('div', { class: 'luoi', role: 'table', 'aria-label': 'Số đo ' + (tg.ten || '') }, tieuDe, tg.tam.map(t => veDong(t, dongCua.get(t.id), lyDo.get(t.id), tg.ten))),
       sua ? h('button', { type: 'button', class: 'btn nho them', onclick: () => themTam(tg.id, null) }, ico('plus'), 'Thêm tấm vào ' + (tg.ten || 'tầng')) : null);
@@ -220,7 +207,9 @@
     el.ben.replaceChildren(
       h('section', { class: 'tongso' }, h('small', { text: 'Tổng số đo' }),
         h('div', { class: 'hai' }, h('div', null, h('b', { text: String(kq.tongTam) }), h('span', { text: 'tấm kính' })), h('div', null, h('b', { text: fmtM2(kq.tongM2) }), h('span', { text: 'm² thành phẩm' }))),
-        h('small', { text: kq.soTang + ' tầng · nhà máy ' + fmtM2(kq.nmTongM2) + ' m² · ' + s.local.phuKien.length + ' phụ kiện' })),
+        h('small', { text: kq.soTang + ' tầng · nhà máy ' + fmtM2(kq.nmTongM2) + ' m² · ' + s.local.phuKien.length + ' phụ kiện' }),
+        kq.soHinhVe ? h('small', { class: 'hv-dem', text: kq.soHinhVe + ' tấm cần hình vẽ (đính kèm ở tab Đặt kính)' }) : null),
+      V3.SDG ? V3.SDG.the(cur) : '',
       h('section', { class: 'card canxem' + (xem.length ? ' co' : '') }, h('h2', { text: 'Cần xem lại (' + xem.length + ')' }),
         xem.length ? h('ul', null, xem.slice(0, 40).map(c => h('li', null, h('button', { type: 'button', class: 'lk', onclick: () => denO(c.tamId) },
           (c.stt ? 'Tấm ' + c.stt : 'Tấm') + ' (' + DomSoDo.tenTang(s.local.tang.find(t => t.id === c.tangId)) + '): ' + c.lyDo.map(l => DomSoDo.LY_DO[l]).join('; ')))))
@@ -276,7 +265,7 @@
       r.querySelector('.m2').textContent = d ? fmtM2(d.m2) : '';
       r.querySelector('.nm').textContent = d && d.nmRong ? d.nmRong + '×' + d.nmCao : '';
       r.classList.toggle('xem', !!(l && l.length)); r.classList.toggle('trong', !d);
-      dongBoNutAnh(r, d);
+      dongBoHinh(r);
     });
     kq.tang.forEach(t => { const x = root.querySelector('[data-tong-tang="' + t.id + '"]'); if (x) x.textContent = t.soTam + ' tấm · ' + fmtM2(t.m2) + ' m²'; });
     veBen(kq); veTT();
@@ -394,12 +383,11 @@
     if (so && !(await V3.xacNhan('Xóa ' + (tg.ten || 'tầng') + '?', 'Tầng có ' + so + ' tấm đã nhập. Bấm Hoàn tác trong 8 giây nếu xóa nhầm.', 'Xóa tầng', true))) return;
     lam([{ loai: 'xoaTang', tangId: tg.id }], { veLai: true, cau: 'Đã xóa ' + (tg.ten || 'tầng') + (so ? ' (' + so + ' tấm)' : '') + '.' });
   }
-  // Tấm trống đã gắn ảnh (tấm hình đặc biệt chưa có số) không dọn, kẻo ảnh mất chỗ.
-  const tamTrongDon = kq => kq.canXem.filter(c => c.lyDo[0] === 'trong' && !soAnh(c.tamId));
+  const tamTrongDon = kq => kq.canXem.filter(c => c.lyDo[0] === 'trong');
   function donTrong() {
-    const kq = DomSoDo.tinh(st(cur).local), ds = tamTrongDon(kq), giu = kq.canXem.filter(c => c.lyDo[0] === 'trong').length - ds.length;
+    const kq = DomSoDo.tinh(st(cur).local), ds = tamTrongDon(kq);
     if (!ds.length) return;
-    lam(giu ? ds.map(c => ({ loai: 'xoaTam', tamId: c.tamId })) : [{ loai: 'donTrong' }], { veLai: true, cau: 'Đã dọn ' + ds.length + ' tấm trống' + (giu ? ', giữ ' + giu + ' tấm có ảnh' : '') + '.' });
+    lam([{ loai: 'donTrong' }], { veLai: true, cau: 'Đã dọn ' + ds.length + ' tấm trống.' });
   }
 
   // ---------- Dán từ Excel / Zalo ----------
@@ -502,8 +490,7 @@
       cur = ctx.id;
       const s = st(cur);
       if (doiCT || !s.local) tai(cur); // mỗi lần mở tab lấy bản mới nhất
-      theoAnh = null;
-      if (V3.ANH) { if (!ngheAnh) { ngheAnh = true; V3.ANH.nghe(capNhatAnh); } if (!V3.ANH.st(cur).ds) V3.ANH.tai(cur); }
+      if (V3.CTU) V3.CTU.taiNeuCu(cur); // bản số đo gốc (SoDoGoc.html): bản đã xác nhận
       ve();
     }
   };

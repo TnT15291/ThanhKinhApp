@@ -27,7 +27,7 @@ const giong = (arr, buf) => arr.length === buf.length && arr.every((x, i) => (x 
 function taiLen(goi, email, ct, buf, o) {
   o = o || {};
   const id = o.id || maMoi();
-  const p = { id, congTrinh: ct, ten: o.ten || 'IMG_0001.jpg', mime: o.mime === undefined ? 'image/jpeg' : o.mime, kichThuoc: buf.length, nhom: o.nhom || 'khao_sat', buoc: o.buoc || '', ghiChu: o.ghiChu || '', tamId: o.tamId || '' };
+  const p = { id, congTrinh: ct, ten: o.ten || 'IMG_0001.jpg', mime: o.mime === undefined ? 'image/jpeg' : o.mime, kichThuoc: buf.length, nhom: o.nhom || 'khao_sat', buoc: o.buoc || '', ghiChu: o.ghiChu || '', tamId: o.tamId || '', tangId: o.tangId || '' };
   if (buf.length <= 4 * MB && !o.tungPhan) return Object.assign(goi(email, 'taiLenBatDau', Object.assign({ b64: b64(buf) }, p)), { id });
   const bd = goi(email, 'taiLenBatDau', p);
   if (!bd.ok) return Object.assign(bd, { id });
@@ -227,6 +227,30 @@ phan('Ảnh tấm kính: gắn, gỡ, ảnh để in', () => {
   const go = goi('tho@gmail.com', 'suaTaiLieu', { id: r.id, du: { tamId: '' }, version: tl.version, goc: { tamId: 'a5' } });
   ok(go.ok && go.data.taiLieu.tamId === '' && doc('TaiLieu').find(x => x.id === r.id).tamId === '', 'gỡ khỏi tấm (ảnh vẫn còn)', go.error);
   ok(!goi('nv@gmail.com', 'suaTaiLieu', { id: r.id, du: { tamId: 'x y' }, version: go.data.taiLieu.version }).ok, 'mã tấm sai → từ chối');
+});
+
+phan('Hình vẽ của tầng (15/12/2026): mỗi tầng một hình, hình mới thay hình cũ, để in', () => {
+  ok(!T.kiemTra({ ten: 'a.jpg', mime: 'image/jpeg', kichThuoc: 10, tangId: 'a 1;x' }).ok && T.kiemTra({ ten: 'a.jpg', mime: 'image/jpeg', kichThuoc: 10, tangId: 'g1' }).sach.tangId === 'g1', 'mã tầng hợp lệ / không hợp lệ');
+  ok(!T.kiemTra({ ten: 'ban ve.pdf', mime: 'application/pdf', kichThuoc: 10, tangId: 'g1' }).ok, 'hình vẽ của tầng phải là ảnh');
+  const theo = T.hinhTheoTang([{ id: 1, tangId: 'g', mime: 'image/jpeg', taoLuc: '2' }, { id: 2, tangId: 'g', mime: 'image/png', taoLuc: '1' }, { id: 3, tangId: 'h', mime: 'image/jpeg', trangThai: 'da_xoa' }, { id: 4, mime: 'image/jpeg' }]);
+  ok(Object.keys(theo).join() === 'g' && theo.g.id === 1, 'mỗi tầng lấy hình mới nhất, bỏ hình đã xóa', theo);
+  const { D, goi, doc } = moi();
+  const sh = D.ss.getSheetByName('TaiLieu') || D.ss.insertSheet('TaiLieu'), cotCu = D.g('v3Cot_')('TaiLieu').filter(c => c !== 'tamId' && c !== 'tangId');
+  sh.getRange(1, 1, 1, cotCu.length + 2).setValues([cotCu.concat(['', ''])]);
+  const cot = () => sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].filter(Boolean);
+  const r1 = taiLen(goi, 'tho@gmail.com', 'TK-26-033', bytes(40, 1), { tangId: 'g1', ghiChu: 'Hình vẽ T1' });
+  ok(r1.ok && r1.data.taiLieu.tangId === 'g1' && cot().slice(-2).join() === 'tamId,tangId', 'file cũ: tự thêm cột tamId, tangId đúng thứ tự', [r1.error, cot()]);
+  const r2 = taiLen(goi, 'nv@gmail.com', 'TK-26-033', bytes(30, 2), { tangId: 'g1', ghiChu: 'Hình vẽ T1 (vẽ lại)' });
+  const r3 = taiLen(goi, 'nv@gmail.com', 'TK-26-033', bytes(30, 3), { tangId: 'g2' });
+  const tl = doc('TaiLieu');
+  ok(r2.ok && tl.find(x => x.id === r1.id).tangId === '' && tl.find(x => x.id === r2.id).tangId === 'g1' && tl.find(x => x.id === r3.id).tangId === 'g2', 'hình mới thay hình cũ của cùng tầng (hình cũ vẫn còn trong Ảnh & tệp), tầng khác giữ', tl.map(x => [x.id, x.tangId]));
+  ok(taiLen(goi, 'nv@gmail.com', 'TK-26-028', bytes(30, 4), { tangId: 'g1' }).ok && doc('TaiLieu').find(x => x.id === r2.id).tangId === 'g1', 'cùng mã tầng ở công trình khác không ảnh hưởng');
+  const ai = goi('tho@gmail.com', 'anhTamIn', { congTrinh: 'TK-26-033', id: r2.id });
+  ok(ai.ok && Buffer.from(ai.data.dataUrl.split(',')[1], 'base64').length === 30, 'hình vẽ để in (data URL)', ai.error);
+  const t2 = doc('TaiLieu').find(x => x.id === r2.id);
+  const go = goi('nv@gmail.com', 'suaTaiLieu', { id: r2.id, du: { tangId: '' }, version: t2.version, goc: { tangId: 'g1' } });
+  ok(go.ok && go.data.taiLieu.tangId === '', 'gỡ hình khỏi tầng', go.error);
+  ok(/thợ chỉ sửa/i.test(goi('tho@gmail.com', 'suaTaiLieu', { id: r3.id, du: { tangId: '' }, version: 1 }).error || ''), 'thợ không gỡ được hình người khác tải');
 });
 
 console.log('\n' + (soLoi ? '✗ ' + soLoi + ' lỗi, ' : '✓ 0 lỗi, ') + soDat + ' phép kiểm đạt.');

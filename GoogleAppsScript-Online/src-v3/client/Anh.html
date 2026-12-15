@@ -164,9 +164,9 @@ dialog.an-lon .an-gc .gian { flex: 1; }
     let n = 0;
     [...(files || [])].forEach(f => {
       const mime = T.doanMime(f.name, f.type);
-      const kt = T.kiemTra({ ten: f.name, mime, kichThuoc: f.size, nhom: o.nhom, buoc: o.buoc, ghiChu: o.ghiChu, tamId: o.tamId });
+      const kt = T.kiemTra({ ten: f.name, mime, kichThuoc: f.size, nhom: o.nhom, buoc: o.buoc, ghiChu: o.ghiChu, tamId: o.tamId, tangId: o.tangId });
       if (!kt.ok) { loi.push(f.name + ': ' + Object.keys(kt.loi).map(k => kt.loi[k]).join(' ')); return; }
-      HANG.push({ id: maMoi(), ctId, file: f, ten: f.name, mime, kt: f.size, nhom: kt.sach.nhom, buoc: kt.sach.buoc, ghiChu: kt.sach.ghiChu, tamId: kt.sach.tamId, tt: 'cho', pt: 0, loi: '' });
+      HANG.push({ id: maMoi(), ctId, file: f, ten: f.name, mime, kt: f.size, nhom: kt.sach.nhom, buoc: kt.sach.buoc, ghiChu: kt.sach.ghiChu, tamId: kt.sach.tamId, tangId: kt.sach.tangId, tt: 'cho', pt: 0, loi: '' });
       n++;
     });
     if (loi.length) V3.bao(loi.join(' · '), { loi: true, giay: 12 });
@@ -231,7 +231,7 @@ dialog.an-lon .an-gc .gian { flex: 1; }
       if (!XEM[v.id] && T.loai(v.mime) === 'anh' && /jpeg|png|webp|gif/.test(v.mime)) XEM[v.id] = URL.createObjectURL(v.blob);
       v.tt = 'tai'; v.loi = ''; veNoi(); baoDoi();
       const n = v.blob.size;
-      const p = { id: v.id, congTrinh: v.ctId, ten: v.ten, mime: v.mime, kichThuoc: n, nhom: v.nhom, buoc: v.buoc, ghiChu: v.ghiChu, tamId: v.tamId || '' };
+      const p = { id: v.id, congTrinh: v.ctId, ten: v.ten, mime: v.mime, kichThuoc: n, nhom: v.nhom, buoc: v.buoc, ghiChu: v.ghiChu, tamId: v.tamId || '', tangId: v.tangId || '' };
       let kq = null;
       if (n <= T.MOT_LAN) kq = await goiBen('taiLenBatDau', Object.assign({ b64: await b64(v.blob) }, p));
       else {
@@ -253,6 +253,8 @@ dialog.an-lon .an-gc .gian { flex: 1; }
       }
       v.tt = 'xong'; v.pt = 1; v.blob = null; v.file = null;
       apDong(v.ctId, kq.taiLieu);
+      // Mỗi tầng một hình vẽ: máy chủ đã gỡ hình cũ khỏi tầng, trên máy cũng gỡ theo.
+      if (kq.taiLieu.tangId && st(v.ctId).ds) st(v.ctId).ds.forEach(r => { if (r.id !== kq.taiLieu.id && r.tangId === kq.taiLieu.tangId) r.tangId = ''; });
       if (XEM[v.id]) XEM[kq.taiLieu.id] = XEM[v.id];
     } catch (e) {
       if (e.ma === 'HET_PHIEN') { v.phien = null; v.daNhan = 0; v.canHoi = false; }
@@ -296,8 +298,8 @@ dialog.an-lon .an-gc .gian { flex: 1; }
   const NHAN_TEP = 'image/*,video/*,audio/*,.pdf,.xlsx,.xls,.docx,.doc,.txt,.csv,.heic,.heif,.dwg,.dxf,.zip';
   // Phải gọi ngay trong lúc bấm (trình duyệt điện thoại chỉ mở máy ảnh khi có thao tác bấm).
   function chon(kieu, xong) {
-    const inp = h('input', { type: 'file', style: 'position:fixed;left:-9999px', accept: kieu === 'anh' ? 'image/*' : kieu === 'video' ? 'video/*' : NHAN_TEP });
-    if (kieu === 'anh' || kieu === 'video') inp.setAttribute('capture', 'environment'); else inp.multiple = true;
+    const inp = h('input', { type: 'file', style: 'position:fixed;left:-9999px', accept: kieu === 'anh' || kieu === 'chonAnh' ? 'image/*' : kieu === 'video' ? 'video/*' : NHAN_TEP });
+    if (kieu === 'anh' || kieu === 'video') inp.setAttribute('capture', 'environment'); else if (kieu !== 'chonAnh') inp.multiple = true;
     inp.addEventListener('change', () => { const f = [...(inp.files || [])]; inp.remove(); if (f.length) xong(f); });
     document.body.append(inp);
     inp.click();
@@ -507,52 +509,39 @@ dialog.an-lon .an-gc .gian { flex: 1; }
     return { el: h('div', { class: 'fld' }, h('span', { text: nhan || 'Kèm ảnh / video (không bắt buộc)' }), kq), tep: () => ds.slice() };
   }
 
-  // ---------- Ảnh của một tấm kính (13/12/2026): tấm hình đặc biệt (xéo, khoét…), in kèm đơn đặt kính ----------
-  const anhTam = ctId => T.anhTheoTam(st(ctId).ds);
-  /** Hộp ảnh của tấm: xem, chụp / tải thêm, gỡ khỏi tấm. nhan = "Tấm 25 · Tr1 · 410×2350". */
-  function hopTam(ctId, tamId, nhan) {
-    const than = h('div', { class: 'an-tam' }), chan = h('div', { class: 'foot' });
-    const d = V3.hop({ tieuDe: 'Ảnh / hình vẽ · ' + nhan, than, chan, khiDong: () => NGHE.delete(ve) });
-    const ve = () => {
-      if (!d.dlg.isConnected) { NGHE.delete(ve); return; }
-      const ds = anhTam(ctId)[tamId] || [], s = st(ctId), dang = HANG.filter(v => v.ctId === ctId && v.tamId === tamId && dangTai(v));
-      thay(than,
-        h('p', { class: 'muted', style: 'margin:0 0 10px;font-size:13px', text: 'Ảnh hoặc hình vẽ của tấm này được in ở trang sau của đơn đặt kính nhà máy (PDF, Telegram). Ảnh nằm trong nhóm Khảo sát của tab Ảnh & tệp.' }),
-        s.tt === 'tai' && !s.ds ? h('div', { class: 'skel', style: 'height:120px' }) : null,
-        ds.length || dang.length ? h('div', { class: 'an-luoi' }, ds.map(r => h('figure', { class: 'an-o' },
-          h('button', { type: 'button', class: 'nen', 'aria-label': 'Xem lớn', onclick: () => xemLon(ctId, ds, r) }, anhNho(ctId, r, 480)),
-          h('figcaption', null, h('small', { class: 'muted', text: nguoi(r.taoBoi) + ' · ' + ngayGio(r.taoLuc) }),
-            duocSua(r) ? h('button', { type: 'button', class: 'btn nho', onclick: async e => {
-              e.currentTarget.disabled = true;
-              try { const kq = await V3.goi('suaTaiLieu', { id: r.id, du: { tamId: '' }, version: r.version, goc: { tamId: r.tamId } }); apDong(ctId, kq.taiLieu); baoDoi(); V3.bao('Đã gỡ ảnh khỏi tấm (ảnh vẫn ở tab Ảnh & tệp).'); }
-              catch (er) { V3.bao('Chưa gỡ được: ' + er.message, { loi: true }); baoDoi(); }
-            } }, 'Gỡ khỏi tấm') : null))),
-          dang.map(v => h('figure', { class: 'an-o' }, h('div', { class: 'skel', style: 'height:100px' }), h('figcaption', null, h('small', { class: 'muted', text: trangThaiChu(v) })))))
-          : s.ds ? h('p', { class: 'muted', text: 'Chưa có ảnh nào.' }) : null);
-      thay(chan, coTai() ? nutTai(ctId, () => ({ nhom: 'khao_sat', tamId, ghiChu: nhan }), true) : null, h('span', { class: 'gian' }),
-        h('button', { type: 'button', class: 'btn nho', onclick: () => d.dong() }, 'Đóng'));
-    };
-    NGHE.add(ve);
-    if (cu(ctId)) tai(ctId);
-    ve();
-    return d;
+  // ---------- Hình vẽ của tầng (15/12/2026): đính kèm đơn đặt kính, mỗi tầng một hình (có thể gồm nhiều tấm) ----------
+  const hinhTang = ctId => T.hinhTheoTang(st(ctId).ds);
+  const dangTaiHinh = (ctId, tangId) => HANG.filter(v => v.ctId === ctId && v.tangId === tangId && dangTai(v));
+  /** Nút đính kèm hình vẽ cho một tầng: điện thoại có Chụp hình / Chọn ảnh, máy tính có Tải hình lên. Hình mới thay hình cũ. */
+  function nutHinh(ctId, tangId, ghiChu, co) {
+    if (!coTai()) return null;
+    const go = kieu => chon(kieu, f => themTep(ctId, f.slice(0, 1), { nhom: 'khao_sat', tangId, ghiChu }));
+    const nhan = co ? 'Thay hình' : 'Thêm hình vẽ';
+    return cham ? [h('button', { type: 'button', class: 'btn nho' + (co ? '' : ' pri'), onclick: () => go('anh') }, ico('camera'), co ? 'Chụp lại' : 'Chụp hình vẽ'),
+      h('button', { type: 'button', class: 'btn nho', onclick: () => go('chonAnh') }, ico('image'), 'Chọn ảnh')]
+      : [h('button', { type: 'button', class: 'btn nho' + (co ? '' : ' pri'), onclick: () => go('chonAnh') }, ico('upload'), nhan)];
   }
-  /** Ảnh tấm cho bản in / PDF: { tamId: [data URL] } (máy chủ đọc ảnh thật, trình duyệt chụp được). */
+  /** Gỡ hình khỏi tầng (tệp vẫn ở tab Ảnh & tệp). */
+  async function goHinh(ctId, r) {
+    try { const kq = await V3.goi('suaTaiLieu', { id: r.id, du: { tangId: '' }, version: r.version, goc: { tangId: r.tangId } }); apDong(ctId, kq.taiLieu); baoDoi(); V3.bao('Đã gỡ hình vẽ khỏi tầng (ảnh vẫn ở tab Ảnh & tệp).'); }
+    catch (er) { V3.bao('Chưa gỡ được: ' + er.message, { loi: true }); baoDoi(); }
+  }
+  /** Hình vẽ cho bản in / PDF: { tangId: data URL } (máy chủ đọc ảnh thật, trình duyệt chụp được vào PDF). */
   const IN = {};
-  async function anhIn(ctId, tamIds) {
+  async function hinhIn(ctId, tangIds) {
     if (cu(ctId)) await tai(ctId);
-    const theo = anhTam(ctId), out = {};
-    for (const t of tamIds) {
-      for (const r of theo[t] || []) {
-        if (IN[r.id] === undefined) { try { IN[r.id] = (await V3.goi('anhTamIn', { congTrinh: ctId, id: r.id })).dataUrl || null; } catch (e) { IN[r.id] = null; } }
-        if (IN[r.id]) (out[t] = out[t] || []).push(IN[r.id]);
-      }
+    const theo = hinhTang(ctId), out = {};
+    for (const t of tangIds) {
+      const r = theo[t];
+      if (!r) continue;
+      if (IN[r.id] === undefined) { try { IN[r.id] = (await V3.goi('anhTamIn', { congTrinh: ctId, id: r.id })).dataUrl || null; } catch (e) { IN[r.id] = null; } }
+      if (IN[r.id]) out[t] = IN[r.id];
     }
     return out;
   }
   // Ảnh để xem trước trên màn hình (không cần data URL): ảnh trên máy vừa tải hoặc ảnh nhỏ của Drive.
   const srcXem = r => IN[r.id] || XEM[r.id] || T.urlAnhNho(r.fileId, 1200);
 
-  V3.ANH = { st, tai, themTep, theNho, oKem, xemLon, HANG, anhTam, hopTam, anhIn, srcXem, nghe: f => NGHE.add(f) };
+  V3.ANH = { st, tai, cu, themTep, theNho, oKem, xemLon, HANG, hinhTang, dangTaiHinh, nutHinh, goHinh, hinhIn, srcXem, anhNho, trangThaiChu, duocSua, nghe: f => NGHE.add(f), bo: f => NGHE.delete(f) };
 })();
 </script>

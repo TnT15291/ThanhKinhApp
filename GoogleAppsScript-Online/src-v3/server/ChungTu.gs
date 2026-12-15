@@ -3,9 +3,10 @@
  *   Bản nháp: 1 dòng "<ct>:<loại>:nhap" (phienBan 0) giữ phần điều chỉnh; lưu theo đường dẫn, gộp được khi hai người cùng sửa.
  *   Chốt: máy chủ tính lại từ số đo + bản nháp MỚI NHẤT (trong khóa), lưu ảnh chụp "<ct>:<loại>:v<N>". In lại bản chốt = in ảnh chụp.
  *   Chốt báo giá → CongTrinh.giaTri. Chốt đặt kính → ChiPhi "kính nhập" tự động (tuDong) theo tiền hàng nhập.
- * Xuất PDF/Excel/Google Sheets qua Mẫu in và gửi Telegram: chờ phép thử d (GD0.md), làm sau.
+ *   Bản số đo gốc (so_do, 15/12/2026): "Xác nhận" = chốt, lưu tên người xác nhận trong ảnh chụp (xacNhan). Thợ được giao xác nhận được
+ *   (lệnh xacNhanSoDo), tên thợ đo (người phụ trách bước đi đo) in ở đầu bản.
  */
-const V3_LOAI_CHUNG_TU = ['bao_gia', 'dat_kinh', 'bang_ke', 'bien_ban'];
+const V3_LOAI_CHUNG_TU = ['bao_gia', 'dat_kinh', 'bang_ke', 'bien_ban', 'so_do'];
 
 function v3LoaiCT_(loai) {
   const l = String(loai || '');
@@ -21,7 +22,14 @@ function v3CongTy_(ss) {
   DomCaiDat.TRUONG_CTY.forEach(t => { out[t[0]] = o && typeof o === 'object' && o[t[0]] ? String(o[t[0]]) : ''; });
   return out;
 }
-const v3MetaBan_ = r => ({ id: r.id, loai: r.loai, phienBan: r.phienBan, tong: r.tong, chotLuc: r.chotLuc, chotBoi: r.chotBoi, daGui: !!r.daGui, pdfId: r.pdfId || '' });
+const v3MetaBan_ = r => ({ id: r.id, loai: r.loai, phienBan: r.phienBan, tong: r.tong, chotLuc: r.chotLuc, chotBoi: r.chotBoi, daGui: !!r.daGui, pdfId: r.pdfId || '',
+  chotTen: r.anhChup && r.anhChup.xacNhan ? String(r.anhChup.xacNhan.ten || '') : '' });
+// Thợ đo của công trình (DomTienDo.buocDo): tên người phụ trách bước đi đo, '' = chưa giao.
+function v3ThoDo_(ss, ct) {
+  const dsBuoc = v3DanhMucTuDong_(dbDocBang_(ss, 'DanhMuc')).buoc || [];
+  const b = DomTienDo.buocDo(dsBuoc, ct, dbDocBang_(ss, 'Buoc').filter(r => r.congTrinh === ct.id));
+  return b ? b.nguoi : '';
+}
 function v3CTCuaCongTrinh_(ss, id) {
   return dbDocBang_(ss, 'ChungTu').filter(r => r.congTrinh === id);
 }
@@ -79,7 +87,7 @@ function v3LuuChungTu_(p) {
  * Chốt một chứng từ. p = { congTrinh, loai, tong (số người dùng đang thấy), soDoVersion, nhapVersion, boQuaCanhBao }.
  * Tính lại trên bản mới nhất trong khóa. Số khác với số người dùng đang thấy (ai đó vừa sửa) → lỗi ma 'DA_DOI', không chốt.
  */
-function v3ChotChungTu_(p) {
+function v3ChotChungTu_(p, nd) {
   const ss = v3Ss_(), id = String(p.congTrinh || ''), loai = v3LoaiCT_(p.loai);
   return dbGiaoDich_(() => {
     const ct = dbTim_(ss, 'CongTrinh', id);
@@ -96,7 +104,11 @@ function v3ChotChungTu_(p) {
     const homNay = DomChung.isoTuNgay(new Date());
     if (!DomChung.isoNgay(dc.ngay)) dc.ngay = homNay;
     const anh = DomChungTu.anhChup({ loai, congTrinh: ct, congTy: v3CongTy_(ss), soDo: sdRow ? sdRow.json : null, truMacDinh: v3TruMacDinh_(ss),
-      dieuChinh: dc, dcBaoGia: nhapBG ? nhapBG.dieuChinh : {}, chotBaoGia: chotBG, homNay });
+      dieuChinh: dc, dcBaoGia: nhapBG ? nhapBG.dieuChinh : {}, chotBaoGia: chotBG, homNay, thoDo: loai === 'so_do' ? v3ThoDo_(ss, ct) : '' });
+    if (loai === 'so_do') {
+      if (!anh.sd.dong.length && !anh.sd.phuKien.length) throw Error('Chưa có số đo để xác nhận.');
+      anh.xacNhan = { ten: (nd && nd.tenTho) || v3Email_(), email: v3Email_(), vaiTro: (nd && nd.vaiTro) || '' };
+    }
     if (loai === 'bao_gia' && !anh.bg.dong.length && !anh.bg.phuKien.length) throw Error('Chưa có số đo để báo giá.');
     if (loai === 'bao_gia' && !anh.duGia) throw Error('Còn ' + anh.thieuGia + ' dòng chưa có đơn giá. Nhập giá rồi chốt.');
     if (loai === 'dat_kinh' && !anh.dk.dong.length) throw Error('Chưa có số đo để đặt kính.');
@@ -104,12 +116,23 @@ function v3ChotChungTu_(p) {
     const n = rows.filter(r => r.loai === loai).reduce((m, r) => Math.max(m, Number(r.phienBan) || 0), 0) + 1;
     anh.phienBan = n;
     const banGhi = { id: DomChungTu.idBan(id, loai, n), congTrinh: id, loai, phienBan: n, dieuChinh: dc, anhChup: anh, tong: anh.tong, chotLuc: dbBay_(), chotBoi: v3Email_() };
-    const luu = dbThemK_(ss, 'ChungTu', banGhi, 'chốt ' + DomChungTu.LOAI[loai].toLowerCase() + ' v' + n);
+    const luu = dbThemK_(ss, 'ChungTu', banGhi, (loai === 'so_do' ? 'xác nhận ' + DomChungTu.LOAI[loai].toLowerCase() + ' v' + n + ' · ' + anh.xacNhan.ten : 'chốt ' + DomChungTu.LOAI[loai].toLowerCase() + ' v' + n));
     let ctMoi = null;
     if (loai === 'bao_gia' && Number(ct.giaTri) !== Number(anh.tong)) ctMoi = dbSach_(dbGhiK_(ss, 'CongTrinh', id, { giaTri: anh.tong }, {}, 'chốt báo giá v' + n).banGhi);
     if (loai === 'dat_kinh') v3ChiPhiKinhNhapK_(ss, id, anh, n);
     return { ban: v3MetaBan_(luu), anhChup: anh, congTrinh: ctMoi };
   });
+}
+/**
+ * Xác nhận bản số đo gốc (15/12/2026). p = { congTrinh, soDoVersion, nhapVersion }. Thợ: chỉ công trình có bước mình phụ trách
+ * (như luuSoDo); Nhân viên, Quản trị: mọi công trình. Ghi tên người xác nhận vào bản (chịu trách nhiệm số liệu) và nhật ký.
+ */
+function v3XacNhanSoDo_(p, nd) {
+  const ss = v3Ss_(), id = String(p.congTrinh || '');
+  if (nd && nd.vaiTro === 'tho' && !dbDocBang_(ss, 'Buoc').some(b => b.congTrinh === id && DomTienDo.laNguoi(b.nguoi, nd.tenTho)))
+    throw Error('Thợ chỉ xác nhận số đo của công trình có bước mình phụ trách.');
+  const kq = v3ChotChungTu_({ congTrinh: id, loai: 'so_do', soDoVersion: p.soDoVersion, nhapVersion: p.nhapVersion }, nd);
+  return { ban: kq.ban, anhChup: kq.anhChup };
 }
 // Giá vốn kính theo đơn đặt kính đã chốt mới nhất (1 dòng ChiPhi tự động mỗi công trình; sửa tay ở Thu chi – GĐ6).
 function v3ChiPhiKinhNhapK_(ss, id, anh, n) {

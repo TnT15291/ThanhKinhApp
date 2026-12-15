@@ -17,6 +17,9 @@
     const x = chiTT && ttFn && dangMo() && root.querySelector('.sd-thanh > .sync');
     if (x) x.replaceWith(ttFn()); else veSau();
   });
+  // Danh sách ảnh đổi (vừa tải / gỡ hình vẽ của tầng): vẽ lại mục Hình vẽ đính kèm và bản xem trước.
+  let ngheAnh = false;
+  const ngheHinh = () => { if (!ngheAnh && V3.ANH) { ngheAnh = true; V3.ANH.nghe(() => { if (dangMo()) veSau(); }); } };
   const m2 = n => V3.IN.so(n, 3);
   const fld = (nhan, o, goiY) => h('label', { class: 'fld' }, h('span', { text: nhan }), o, goiY ? h('small', { class: 'muted', text: goiY }) : null);
   const MUC = { chan: ['do', 'alert', 'Nên sửa'], canh_bao: ['vang', 'alert', 'Lưu ý'], thong_tin: ['', 'check', 'Thông tin'] };
@@ -50,7 +53,10 @@
     const id = cur, sd = V3.SODO.st(id), dc = C.dc(id, L), anh = C.xem(id, L), dk = anh.dk, sua = V3.coQuyen('nhan_vien');
     const kq = DomSoDo.tinh(sd.local, { truMacDinh: sd.truMD });
     const chotBG = C.chotMoi(id, 'bao_gia'), xemBG = C.xem(id, 'bao_gia');
-    const canhBao = DomChungTu.canhBaoDatKinh({ kq, soDo: sd.local, dk, chotBaoGia: chotBG, khacBaoGia: chotBG ? DomChungTu.soSanh(chotBG, xemBG) : null });
+    const hinh = V3.ANH ? V3.ANH.hinhTang(id) : {}, anhSan = !!V3.ANH && !!V3.ANH.st(id).ds;
+    const chotSD = C.chotMoi(id, 'so_do');
+    const canhBao = DomChungTu.canhBaoDatKinh({ kq, soDo: sd.local, dk, chotBaoGia: chotBG, khacBaoGia: chotBG ? DomChungTu.soSanh(chotBG, xemBG) : null,
+      coHinh: anhSan ? t => !!hinh[t] : null, kiemSoDo: true, chotSoDo: chotSD, khacSoDo: chotSD ? DomChungTu.soSanh(chotSD, C.xem(id, 'so_do')) : null });
     const chot = C.chotMoi(id, L), khac = chot ? DomChungTu.soSanh(chot, anh) : null;
     const n = C.st(id).du.ban.filter(b => b.loai === L).reduce((m, b) => Math.max(m, b.phienBan), 0) + 1;
     const tho = !!V3.toi && V3.toi.vaiTro === 'tho';
@@ -94,25 +100,46 @@
       h('span', { class: 'muted', style: 'font-size:12px', text: 'Sửa số đo ở tab Số đo; ghi chú nhà máy sửa được ở đây.' })),
       dk.dong.length ? h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon dk' },
         h('thead', null, h('tr', null, ['#', 'Ký hiệu', 'Đo (R×C)', 'Trừ', 'Đặt (R×C)', 'SL', 'm²', 'Ghi chú nhà máy'].concat(tho ? [] : ['Tiền nhập']).map((t, i) => h('th', { class: [2, 3, 4, 5, 6, 8].indexOf(i) >= 0 ? 'so' : null, text: t })))),
-        h('tbody', null, kq.dong.map((d, i) => { const x = dk.dong[i]; return [V3.IN.hangTang(anh, dk.dong, i, tho ? 8 : 9), h('tr', { class: x.m2 === null ? 'thieu' : null },
+        h('tbody', null, kq.dong.map((d, i) => { const x = dk.dong[i]; return [V3.IN.hangTang(anh, dk.dong, i, tho ? 8 : 9), h('tr', { class: x.theoHinh ? 'hv' : x.m2 === null ? 'thieu' : null },
           h('td', { text: d.stt }), h('td', null, d.kyHieu || '', d.kieuLap === 'tuy_chinh' ? h('span', { class: 'tag', text: 'tùy chỉnh' }) : d.kieuLap === 'khung_hem' ? h('span', { class: 'tag', text: 'khung hèm' }) : null),
           h('td', { class: 'so mono muted', text: (d.rong || '?') + '×' + (d.cao || '?') }), h('td', { class: 'so mono muted', text: d.truRong || d.truCao ? '−' + d.truRong + '/' + d.truCao : '0' }),
-          h('td', { class: 'so mono', text: x.rong ? x.rong + '×' + x.cao : '—' }), h('td', { class: 'so', text: d.sl }), h('td', { class: 'so mono', text: m2(x.m2) }),
+          h('td', { class: 'so mono', text: x.theoHinh ? 'Theo hình vẽ' : x.rong ? x.rong + '×' + x.cao : '—' }), h('td', { class: 'so', text: d.sl }), h('td', { class: 'so mono', text: m2(x.m2) }),
           h('td', { class: 'gc' }, ghiChuNM(id, d)), tho ? null : h('td', { class: 'so mono', text: V3.IN.tien(x.tienNhap) }))]; })),
         h('tfoot', null, h('tr', null, h('td', { colspan: 5, text: 'Tổng' }), h('td', { class: 'so', text: dk.tongTam }), h('td', { class: 'so mono', text: m2(dk.tongM2) }), h('td'), tho ? null : h('td', { class: 'so mono', text: V3.IN.tien(dk.tienNhap) })))))
         : h('p', { class: 'muted', style: 'margin:0' }, 'Chưa có số đo. ', V3.aDi({ man: 'ct', ct: id, tab: 'so-do' }, { text: 'Nhập số đo' }), '.'));
 
     const dongT = (nhan, gt, cls) => h('div', { class: cls || null }, h('span', { text: nhan }), h('b', { text: gt }));
     const tong = h('section', { class: 'card' }, h('h2', { text: 'Tổng đơn' }), h('div', { class: 'tien' },
-      dongT('Số tấm', String(dk.tongTam)), dongT('m² nhà máy', m2(dk.tongM2)), dongT('m² thành phẩm (báo giá)', m2(kq.tongM2)),
+      dongT('Số tấm', String(dk.tongTam)), dongT('m² nhà máy' + (dk.soTheoHinh ? ' (chưa gồm ' + dk.soTheoHinh + ' tấm theo hình vẽ)' : ''), m2(dk.tongM2)), dongT('m² thành phẩm (báo giá)', m2(kq.tongM2)),
       tho ? null : dongT('Tiền hàng nhập', dk.coGia ? V3.tien(dk.tienNhap) : 'Chưa có giá', 'tong')),
       chotBG && dk.coGia && chotBG.tong ? h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:13px', text: 'Báo giá v' + chotBG.phienBan + ': ' + V3.tien(chotBG.tong) + ' → chênh với tiền kính nhập ' + V3.tien(chotBG.tong - dk.tienNhap) + ' (chưa trừ vật tư, nhân công).' }) : null);
 
     return h('div', { class: 'ctu' }, thanh, tb,
-      h('div', { class: 'ctgrid' }, h('div', null, cb, bang, tang), h('div', null, tong, don, C.dsBan(id, L, 'Chưa chốt đơn nào. Chốt khi gửi đơn cho nhà máy để lưu bản đã gửi.'))),
+      h('div', { class: 'ctgrid' }, h('div', null, cb, bang, mucHinh(id, dk, hinh, anhSan), tang), h('div', null, tong, don, C.dsBan(id, L, 'Chưa chốt đơn nào. Chốt khi gửi đơn cho nhà máy để lưu bản đã gửi.'))),
       C.xemTruoc(anh));
   }
 
-  V3.TAB['dat-kinh'] = { mo(vung, ctx) { root = vung; cur = ctx.id; C.taiNeuCu(cur); ve(); } };
+  /**
+   * Hình vẽ đính kèm (15/12/2026): mỗi tầng có tấm "cần hình vẽ" (bật ở tab Số đo) đính một hình, có thể gồm nhiều tấm.
+   * Hình in sau bảng đặt kính (In, PDF, Telegram). Hình mới thay hình cũ; hình cũ vẫn ở tab Ảnh & tệp.
+   */
+  function mucHinh(id, dk, hinh, anhSan) {
+    const ds = DomChungTu.tangHinhVe(dk.dong);
+    if (!ds.length) return null;
+    const A = V3.ANH;
+    return h('section', { class: 'card' }, h('div', { class: 'hang', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0', text: 'Hình vẽ đính kèm (' + ds.length + ' tầng)' }),
+      h('span', { class: 'muted', style: 'font-size:12px', text: 'Mỗi tầng một hình. Tấm theo hình vẽ không ghi số trên đơn.' })),
+      h('div', { class: 'hinhve-tang' }, ds.map(t => {
+        const r = hinh[t.tangId], dang = A ? A.dangTaiHinh(id, t.tangId) : [], ten = t.tangTen || 'Tầng';
+        const o = r ? h('div', { class: 'hv-anh' }, (() => { const i = A.anhNho(id, r, 480); i.addEventListener('click', () => A.xemLon(id, [r], r)); return i; })())
+          : h('div', { class: 'hv-anh thieu', text: dang.length ? A.trangThaiChu(dang[0]) : anhSan ? 'Chưa có hình vẽ' : 'Đang tải…' });
+        return h('div', { class: 'hv-o' }, o, h('div', null,
+          h('b', { text: (t.ky.length ? t.ky.join(', ') : ten) }), h('div', { class: 'muted', style: 'font-size:13px', text: 'Tấm ' + t.tam.join(', ') + ' · cắt theo hình vẽ' }),
+          h('div', { class: 'hv-nut' }, A ? A.nutHinh(id, t.tangId, 'Hình vẽ ' + ten + ' (tấm ' + t.tam.join(', ') + ')', !!r) : null,
+            r && A.duocSua(r) ? h('button', { type: 'button', class: 'btn nho', onclick: e => { e.currentTarget.disabled = true; A.goHinh(id, r); } }, 'Gỡ hình') : null)));
+      })));
+  }
+
+  V3.TAB['dat-kinh'] = { mo(vung, ctx) { root = vung; cur = ctx.id; C.taiNeuCu(cur); ngheHinh(); if (V3.ANH && V3.ANH.cu(cur)) V3.ANH.tai(cur); ve(); } };
 })();
 </script>

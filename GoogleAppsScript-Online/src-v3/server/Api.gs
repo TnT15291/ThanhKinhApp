@@ -83,7 +83,9 @@ const V3_API = {
   docChungTu: { quyen: 'xem', fn: (p, nd) => v3DocChungTu_(p, nd) },
   docBanChot: { quyen: 'xem', fn: (p, nd) => v3DocBanChot_(p, nd) },
   luuChungTu: { quyen: 'nhan_vien', fn: p => v3LuuChungTu_(p) },
-  chotChungTu: { quyen: 'nhan_vien', fn: p => v3ChotChungTu_(p) },
+  chotChungTu: { quyen: 'nhan_vien', fn: (p, nd) => v3ChotChungTu_(p, nd) },
+  // Bản số đo gốc (15/12/2026): thợ được giao cũng xác nhận được
+  xacNhanSoDo: { quyen: 'tho', fn: (p, nd) => v3XacNhanSoDo_(p, nd) },
   // Xuất PDF / Excel / gửi Telegram (Telegram.gs; file do trình duyệt tạo)
   dsNhomTG: { quyen: 'nhan_vien', fn: () => v3DsNhomTG_() },
   guiTG: { quyen: 'nhan_vien', fn: p => v3GuiTG_(p) },

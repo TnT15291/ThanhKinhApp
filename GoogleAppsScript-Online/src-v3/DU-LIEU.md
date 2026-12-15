@@ -54,6 +54,7 @@ Quy ước:
 - Thứ tự in theo thứ tự mảng; `id` của tầng và tấm không đổi khi sắp xếp (YC-026).
 - `kieuLap`: `lot_khung` (trừ theo tầng, mặc định 15/15), `phu_bi` và `khung_hem` (không trừ), `tuy_chinh` (mức trừ tự nhập).
 - `truRong`/`truCao` của tấm để `null` thì lấy theo tầng; tầng để `null` thì lấy mặc định trong Cài đặt (15/15).
+- `hinhVe` của tấm (thêm 15/12/2026): `'1'` = tấm cần hình vẽ riêng để đặt kính. Số đo vẫn dùng cho báo giá; đơn đặt kính bỏ số đo, ghi "Theo hình vẽ", in hình của tầng (TaiLieu.`tangId`).
 - Kích thước nhà máy = `rong − trừ`, `cao − trừ`, chỉ tính khi đủ hai chiều > 0 (YC-019). Đơn giá **không** nằm ở đây mà ở chứng từ báo giá, để sửa báo giá không đụng số đo (YC-017, 045).
 
 ## Buoc – một dòng mỗi (công trình, bước)
@@ -87,6 +88,8 @@ Khi `tuDong = TRUE`, dòng này do đơn Đặt kính hoặc Vật tư sinh ra v
 | `dieuChinh` (JSON) | Đơn giá, ghi đè theo tầng/tấm, giá phụ kiện, chiết khấu, VAT, chữ thêm trên bản in (YC-050). Bản nháp cũng lưu ở đây với `phienBan = 0` |
 | `anhChup` (JSON) | Toàn bộ số liệu lúc chốt, để in lại y nguyên (YC-056) và so khác biệt |
 | `tong`, `pdfId`, `chotLuc`, `chotBoi`, `daGui` | |
+
+Loại `so_do` (thêm 15/12/2026) = **bản số đo gốc**. Nháp không lưu dòng (dựng từ SoDo). "Xác nhận" = chốt `TK-…:so_do:vN`: `anhChup.sd` (các dòng tấm, phụ kiện, tổng), `anhChup.thoDo` (tên thợ phụ trách bước đi đo), `anhChup.xacNhan` = `{ten, email, vaiTro}` người bấm xác nhận. `tong` để trống.
 
 ## VatTu – kết quả bộ tính vật tư
 
@@ -143,6 +146,8 @@ Khóa–giá trị:
 `id` (`AN-…`, trình duyệt tạo để gửi lại không trùng), `congTrinh`, `fileId` (tệp trong Drive), `ten` (tên trong Drive: "TK-26-031 · Sự cố · 2026-12-09 0930 · IMG_1234.jpg"), `mime`, `kichThuoc` (byte, số), `nhom` (`khao_sat` / `thi_cong` / `su_co` / `nghiem_thu` / `giay_to` / `khac`), `buoc` (mã bước, có thể trống), `ghiChu`, `trangThai` (`da_xoa` = xóa mềm, tệp vào thùng rác Drive), + 6 cột meta (`taoBoi` = người tải). Ảnh, video, tệp của công trình. Tệp nằm trong thư mục Drive **Hồ sơ V3 / "<mã> – <tên khách>"**; mã thư mục ghi ở `CongTrinh.thuMucHoSo` (ghi thẳng, không tăng version). Tự tạo bảng khi tải tệp đầu tiên (hoặc khi chạy menu Cài đặt).
 
 Cột thêm 13/12/2026: `tamId` (cuối bảng) = `id` của tấm trong `SoDo.json` khi ảnh là hình của một tấm đặc biệt (in kèm đơn đặt kính). Trống = ảnh chung của công trình. Cột tự thêm khi gắn ảnh đầu tiên.
+
+Cột thêm 15/12/2026: `tangId` (cuối bảng) = `id` của tầng trong `SoDo.json` khi ảnh là **hình vẽ của tầng** (in kèm đơn đặt kính). Mỗi tầng chỉ một dòng có `tangId`; tải hình mới thì dòng cũ được xóa `tangId`. Từ @46 `tamId` không còn dùng (giữ cột, không xóa).
 
 ## Ước lượng dung lượng
 

@@ -319,6 +319,35 @@ function phieuSoDo(info, dong, cot) {
     ok(kh.soViec === 0 && !kh.boQua.length, 'không đổi gì, không bỏ qua gì', { n: kh.soViec, bq: kh.boQua, sd: kh.soDo && kh.soDo.ops, b: kh.buoc });
   });
 
+  await phan('15/12/2026 · Cột "Cần hình vẽ", ô "Thợ đo:"', async () => {
+    const COT = ['TT', 'Tầng / nhóm', 'Rộng', 'Cao', 'm²/tấm', 'SL', '∑ m²', 'Đơn giá (vnđ)', 'Ký hiệu tấm', 'Kiểu lắp', 'Ghi chú nhà máy', 'Cần hình vẽ', 'Rộng TT', 'Cao TT', 'SL TT'];
+    const m = phieuSoDo({ ma: 'TK-X' }, [[1, 'T1', 1000, 2000, '', 1, '', '', '', 'Lọt khung', '', ''], [2, '', 800, 1500, '', 1, '', '', '', '', 'xéo', 'Có'], [3, '', 700, 1500, '', 1, '', '', '', '', '', true]], COT);
+    m[8] = ['Ngày lắp đặt:', '', '', '', '', '', '', 'Thợ đo:', '', 'Hải'];
+    const p = P.doc({ sheets: { 'Số đo': m } });
+    ok(p.ok && p.soDo.coHinhVe && p.soDo.tang[0].tam.map(t => t.hinhVe).join() === ',1,1' && p.thoDo === 'Hải', 'đọc cột Cần hình vẽ (Có, ô tích) và ô Thợ đo', [p.loi, p.soDo && p.soDo.tang[0].tam.map(t => t.hinhVe), p.thoDo]);
+    const ht = { congTrinh: { id: 'TK-X', tenKhach: 'A', version: 1 }, soDo: { tang: [{ id: 'g1', ten: 'T1', kieuLap: 'lot_khung', tam: [{ id: 'p1', rong: 1000, cao: 2000, sl: 1, hinhVe: '1' }, { id: 'p2', rong: 800, cao: 1500, sl: 1, ghiChuNM: 'xéo' }, { id: 'p3', rong: 700, cao: 1500, sl: 1 }] }] },
+      buoc: [{ buoc: 'b02', nguoi: 'Tuấn', version: 3 }] };
+    const kh = P.keHoach(p, ht, opts('nhan_vien'));
+    const sua = kh.soDo ? kh.soDo.ops.filter(o => o.loai === 'suaTam') : [];
+    ok(sua.length === 3 && sua.find(o => o.tamId === 'p1').doi.hinhVe === '' && sua.find(o => o.tamId === 'p2').doi.hinhVe === '1', 'đổi đánh dấu hình vẽ theo phiếu', sua);
+    const b2 = kh.buoc.find(b => b.ma === 'b02');
+    ok(b2 && b2.thayDoi.nguoi === 'Hải' && b2.goc.nguoi === 'Tuấn' && b2.version === 3, 'ô Thợ đo → người phụ trách bước Đi đo', kh.buoc);
+    // Phiếu cũ không có cột: giữ đánh dấu trên app. Thợ: không đổi được người phụ trách.
+    const cu = P.doc({ sheets: { 'Số đo': phieuSoDo({ ma: 'TK-X' }, [[1, 'T1', 1000, 2000, '', 1, '', '', '', 'Lọt khung'], [2, '', 800, 1500, '', 1, '', '', '', '', 'xéo'], [3, '', 700, 1500, '', 1]]) } });
+    const kc = P.keHoach(cu, ht, opts('nhan_vien'));
+    ok(!cu.soDo.coHinhVe && !kc.soDo && !kc.buoc.length, 'phiếu cũ không có cột Cần hình vẽ: không đổi gì', kc.soDo && kc.soDo.ops);
+    const kt = P.keHoach(p, ht, opts('tho', 'Tuấn'));
+    ok(!kt.buoc.length && kt.boQua.some(x => /Thợ đo "Hải"/.test(x)), 'thợ: ô Thợ đo bị bỏ qua, có báo', kt.boQua);
+    if (!ExcelJS) { console.log('    (bỏ qua phần .xlsx: chưa có exceljs)'); return; }
+    const o = opts('nhan_vien');
+    const wb = P.taoSo(ExcelJS, 'nhan_vien', Object.assign({}, ht, { dsBuoc: o.dsBuoc, dsTrangThai: o.dsTrangThai, dsNguoi: ['Tuấn', 'Hải'] }));
+    const wb2 = new ExcelJS.Workbook(); await wb2.xlsx.load(await wb.xlsx.writeBuffer());
+    const ws = wb2.getWorksheet('Số đo');
+    ok(ws.getCell('H9').value === 'Thợ đo:' && ws.getCell('J9').value === 'Tuấn' && ws.getCell('L12').value === 'Cần hình vẽ' && ws.getCell('L13').value === 'Có' && !ws.getCell('L14').value, 'phiếu điền sẵn: Thợ đo ở H9, cột Cần hình vẽ', [ws.getCell('H9').value, ws.getCell('J9').value, ws.getCell('L12').value, ws.getCell('L13').value]);
+    const lai = P.keHoach(P.doc(P.docSo(wb2)), ht, o);
+    ok(lai.soViec === 0, 'điền sẵn đọc lại: không đổi gì', { sd: lai.soDo && lai.soDo.ops, b: lai.buoc });
+  });
+
   await phan('Mẫu trống từng vai trò', async () => {
     if (!ExcelJS) { console.log('    (bỏ qua: chưa có exceljs)'); return; }
     for (const v of ['tho', 'nhan_vien', 'quan_tri']) {
