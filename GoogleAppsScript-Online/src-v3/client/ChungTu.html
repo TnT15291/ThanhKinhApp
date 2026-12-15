@@ -142,7 +142,7 @@
   // ---------- Bản đã chốt ----------
   const DEM = {};
   // Loại chứng từ có nút Tải PDF / Excel / Gửi Telegram.
-  const XUAT_LOAI = { bao_gia: true, bang_ke: true, dat_kinh: true, bien_ban: true, nt_khoi_luong: true, quyet_toan: true };
+  const XUAT_LOAI = { bao_gia: true, bang_ke: true, dat_kinh: true, bien_ban: true, nt_khoi_luong: true, quyet_toan: true, so_do: true };
   /**
    * Bản để tải / gửi lúc bấm: bản đang xem khớp bản chốt mới nhất (cùng các dòng và cùng phần đầu/chân bản in)
    * → dùng chính bản chốt (tệp ghi "vN", gửi xong đánh dấu đã gửi); khác → bản nháp đang xem.
@@ -172,11 +172,12 @@
       chan: h('div', { class: 'foot' }, xuat, nutIn) });
     try {
       if (!b) { b = await V3.goi('docBanChot', { id: meta.id }); DEM[meta.id] = b; }
-      // Bản số đo gốc đã xác nhận: kèm vật tư lưu lúc xác nhận (đơn không giá, phiếu cắt), mỗi bản một trang.
+      // Bản số đo gốc đã xác nhận: vật tư lúc xác nhận in chung một bản, ngay dưới bảng số đo (16/12/2026).
       const kem = meta.loai === 'so_do' && V3.VATTU ? V3.VATTU.banTuXacNhan(b.anhChup, b.phienBan) : [];
-      vung.replaceChildren(ve(b.anhChup, b), ...kem.map(x => ve(x, null)));
-      nutIn.disabled = false; nutIn.onclick = () => inRa(b.anhChup, b, kem);
-      if (XUAT_LOAI[meta.loai]) xuat.replaceChildren(...V3.XUAT.nut(() => ({ a: b.anhChup, meta: b })));
+      const anh = kem.length ? Object.assign({}, b.anhChup, { _kem: kem }) : b.anhChup;
+      vung.replaceChildren(ve(anh, b));
+      nutIn.disabled = false; nutIn.onclick = () => inRa(anh, b);
+      if (XUAT_LOAI[meta.loai]) xuat.replaceChildren(...V3.XUAT.nut(() => ({ a: anh, meta: b }))); // PDF / Excel đúng như bản in (cả phần vật tư)
     } catch (e) { vung.replaceChildren(h('div', { class: 'loi', text: 'Không mở được bản chốt: ' + e.message })); }
   }
   const ngayGio = iso => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleDateString('vi-VN') + ' ' + d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }); };
@@ -385,7 +386,7 @@
   // Bản in của tab khác (GĐ7: đơn vật tư, phiếu cắt sập) đăng ký vào đây, dùng chung đầu trang / chân trang / hộp in.
   const VE_THEM = {};
   // In bằng hộp in của trình duyệt (chọn "Lưu dưới dạng PDF" để có file). Chỉ in trang A4, ẩn phần còn lại.
-  // kem: các bản in đi kèm sau bản chính, mỗi bản sang trang mới (bản số đo gốc in kèm đơn vật tư, phiếu cắt sập).
+  // kem: các bản in đi kèm sau bản chính, mỗi bản sang trang mới (16/12/2026: bản số đo gốc in vật tư chung một bản qua a._kem, không dùng kem nữa).
   async function inRa(a, meta, kem) {
     try {
       a = await chuanBiIn(await V3.coTen(a, meta));

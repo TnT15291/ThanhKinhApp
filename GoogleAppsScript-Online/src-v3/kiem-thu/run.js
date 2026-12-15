@@ -927,6 +927,19 @@ phan('15/12/2026 · Tấm cần hình vẽ: số đo giữ cho báo giá, đơn 
   const tt = J(CTU.canhBaoDatKinh({ kq, soDo: sd, dk, kiemSoDo: true, chotSoDo: null }));
   ok(tt.some(c => c.muc === 'canh_bao' && /chưa được xác nhận/.test(c.cau)), 'đặt kính khi số đo chưa xác nhận → Lưu ý');
   ok(J(CTU.canhBaoDatKinh({ kq, soDo: sd, dk, kiemSoDo: true, chotSoDo: Object.assign({ phienBan: 1 }, nhap), khacSoDo: k2 })).some(c => /đã đổi sau lần xác nhận v1/.test(c.cau)), 'số đo đổi sau khi xác nhận → nhờ xác nhận lại');
+  // 16/12/2026: số liệu gốc ghi lọt khung hay phủ bì, mài xiết 2 hay 4 cạnh
+  const sdK = { tang: [{ id: 'k1', ten: 'T1', kieuLap: 'lot_khung', tam: [{ id: 'q1', rong: 1303, cao: 1720, sl: 1 }] },
+    { id: 'k2', ten: 'Tr1', kieuLap: 'phu_bi', tam: [{ id: 'q2', rong: 410, cao: 2350, sl: 1 }, { id: 'q3', rong: 410, cao: 2350, sl: 1, ghiChuNM: 'mài bóng' }] },
+    { id: 'k3', ten: 'Khung hèm', kieuLap: 'khung_hem', tam: [{ id: 'q4', rong: 1135, cao: 1815, sl: 1 }] },
+    { id: 'k4', ten: 'Riêng', kieuLap: 'tuy_chinh', truRong: 10, truCao: 20, tam: [{ id: 'q5', rong: 600, cao: 400, sl: 1 }] }], phuKien: [], nghiemThu: {} };
+  const gk = J(CTU.anhChup({ loai: 'so_do', congTrinh: { id: 'TK-1' }, soDo: sdK, thoDo: 'Phú' })).sd.dong;
+  ok(gk.map(d => CTU.chuKieuLap(d)).join('|') === 'Lọt khung|Phủ khung (phủ bì)|Phủ khung (phủ bì)|Khung hèm|Tùy chỉnh trừ 10/20', 'bản số đo gốc có kiểu lắp từng tầng', gk.map(d => CTU.chuKieuLap(d)));
+  const xk = gk.map(d => CTU.xietNhaMay(d.kieuLap, d.ghiChu, null));
+  ok(xk[0] === null && xk[1].chu === 'Mài xiết 4 cạnh' && xk[2].chu === 'Mài xiết 4 cạnh' && gk[2].ghiChu === 'mài bóng' && xk[3].chu === 'Mài xiết 2 cạnh' && xk[3].so === null && xk[4] === null,
+    'ghi chú nhà máy: phủ bì mài 4 cạnh, khung hèm mài 2 cạnh (không ghi chiều cao), lọt khung không mài; ghi chú riêng giữ nguyên', xk);
+  ok(CTU.chuKieuLap({ kieuLap: 'tuy_chinh' }) === 'Tùy chỉnh' && CTU.chuKieuLap({}) === '', 'bản xác nhận cũ thiếu mức trừ / kiểu lắp: không lỗi');
+  const sdK2 = J(DomSoDo.apDung(sdK, [{ loai: 'suaTang', tangId: 'k1', doi: { kieuLap: 'phu_bi' }, goc: { kieuLap: 'lot_khung' } }]).soDo);
+  ok(J(CTU.soSanh(J(CTU.anhChup({ loai: 'so_do', congTrinh: { id: 'TK-1' }, soDo: sdK })), J(CTU.anhChup({ loai: 'so_do', congTrinh: { id: 'TK-1' }, soDo: sdK2 })))).coKhac, 'đổi lọt khung → phủ bì: cần xác nhận lại');
   // Thợ đo = người phụ trách bước đi đo
   const ds = [{ ma: 'b01', ten: 'Nhận đơn từ KH, hẹn ngày đi đo', thuTu: 1 }, { ma: 'b02', ten: 'Đi đo và lấy số liệu', thuTu: 2 }];
   const bd = J(DomTienDo.buocDo(ds, null, [{ buoc: 'b02', nguoi: 'Phú, Hải' }]));

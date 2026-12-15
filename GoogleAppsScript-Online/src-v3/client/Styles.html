@@ -568,6 +568,10 @@ table.ds tr.tang td { font-weight: 600; background: var(--surface-2); text-align
 .a4-hinh-anh img { max-width: 100%; max-height: 115mm; object-fit: contain; } .a4-hinh-anh img:only-child { max-width: 100%; }
 /* Tấm theo hình vẽ, bản số đo gốc (15/12/2026) */
 .a4-hinh-thieu { display: block; border: 1px dashed #000; padding: 14mm 4mm; text-align: center; color: #b00; font-style: normal; width: 100%; }
+.a4-bang td.kl { text-align: center; vertical-align: middle; }
+/* Phần vật tư in chung trong bản số đo gốc (16/12/2026) */
+.a4 h2.a4-phan { font-size: 14px; margin: 16px 0 4px; padding-top: 6px; border-top: 1px solid #000; break-after: avoid; page-break-after: avoid; }
+.a4 .a4-phan-tt { margin: 0 0 6px; } /* bản số đo gốc: kiểu lắp gộp theo tầng (16/12/2026) */
 .a4-bang td.hv { text-align: center; font-style: italic; } .a4 .gc .hv b { color: #b00; } .a4-bang td.hvo { text-align: center; font-weight: bold; }
 .a4-tho { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; border: 1.5px solid #000; padding: 4px 8px; margin: 2px 0 8px; font: 13px Arial, sans-serif; }
 .a4-tho .nhap { color: #b00; font-weight: bold; }
@@ -599,7 +603,8 @@ table.a4-bang.a4-ps { width: 52%; margin: 8px 0 0 auto; }
 }
 @media print {
   @page { size: A4; margin: 0; }
-  body.dang-in { background: #fff; }
+  html, body.dang-in { background: #fff; } /* in có nền: trang cuối không còn vệt xám của nền app */
+  body.dang-in .a4-bang tfoot { display: table-row-group; } /* dòng TỔNG chỉ ở cuối bảng như PDF / Excel, không lặp cuối mỗi trang */
   body.dang-in > *:not(#vung-in) { display: none !important; }
   body.dang-in #vung-in { display: block; }
   body.dang-in .a4 { box-shadow: none; margin: 0; zoom: 1; min-height: 0; }

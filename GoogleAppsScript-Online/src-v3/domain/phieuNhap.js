@@ -708,7 +708,7 @@ const DomPhieu = (function () {
       ['• Thông tin khách: loại kính chọn từng ô (Cường Lực / An Toàn, độ dày, hãng, màu), loại sập + màu sập, sơn ngoài (CÓ + màu), Lưu ý có ô Bát to, Bát nhỏ và ô ghi thêm. Ô chọn chỉ là gợi ý, gõ chữ khác vẫn được. App ghép các ô trên cùng hàng lại.', {}],
       ['• Có số đo trong phiếu thì bảng này là TOÀN BỘ số đo của công trình: tấm có trên app mà không có trong phiếu sẽ bị xóa. Muốn sửa số đo đã có, tải "phiếu điền sẵn" của công trình rồi sửa trên đó.', {}],
       ['• Cột "Cần hình vẽ": chọn "Có" ở tấm cần hình vẽ riêng khi đặt nhà máy (tấm xéo, khoét…). Vẫn ghi đủ Rộng, Cao để báo giá; đơn đặt kính bỏ số của tấm này và kèm hình vẽ của tầng (đính ở tab Đặt kính trên app).', {}],
-      ['• Ô "Thợ đo:" = người đi đo, phụ trách số liệu (người của bước đi đo ở Tiến độ). Tên này in ở đầu bản số đo gốc để thợ xác nhận trên app.', {}],
+      ...(ct ? [['• Ô "Thợ đo:" = người đi đo, phụ trách số liệu (người của bước đi đo ở Tiến độ). Tên này in ở đầu bản số đo gốc để thợ xác nhận trên app.', {}]] : []),
       ['• Cột "Nghiệm thu thực tế" (Rộng TT, Cao TT, SL TT): điền sau khi lắp, chỉ khi số thực tế khác số đặt.', {}]];
     if (nv) dongHD.push(['• Cột "Đơn giá": giá mỗi m² của tấm (phụ kiện: giá mỗi đơn vị). App ghi vào bản nháp báo giá; chốt báo giá vẫn làm trên app.', {}]);
     dongHD.push(['', {}], ['Sheet "Tiến độ"', { bold: true }],
@@ -761,9 +761,12 @@ const DomPhieu = (function () {
     nhan(8, 1, 'Loại Sập:'); oDien(8, 2, sap.sap, DS_PHIEU.sap); oGoiY(8, 3, 'Màu sập: '); oDien(8, 4, sap.mau, DS_PHIEU.mauSap, 7);
     nhan(8, P2, 'Sơn ngoài màu:'); oDien(8, P2 + 1, son.co, DS_PHIEU.son); oDien(8, P2 + 2, son.mau, null, soCot);
     nhanO(9, 1, 'Ngày lắp đặt:', tt.ngayLap ? ngayExcel(tt.ngayLap) : '', 2, 'dd/mm/yyyy');
-    const bDo = DomTienDo.buocDo(du.dsBuoc || [], ct, du.buoc);
-    nhanO(9, P2, 'Thợ đo:', bDo ? bDo.nguoi : '', rongP);
-    if (sua && du.dsNguoi && du.dsNguoi.length) dsChon(ws, ws.getCell(9, P2 + 2), du.dsNguoi);
+    // Ô "Thợ đo:" chỉ ở phiếu điền sẵn của một công trình (16/12/2026: mẫu trống chỉ là file mẫu; tên thợ hiện ở bản số đo gốc nháp).
+    if (ct) {
+      const bDo = DomTienDo.buocDo(du.dsBuoc || [], ct, du.buoc);
+      nhanO(9, P2, 'Thợ đo:', bDo ? bDo.nguoi : '', rongP);
+      if (sua && du.dsNguoi && du.dsNguoi.length) dsChon(ws, ws.getCell(9, P2 + 2), du.dsNguoi);
+    }
     nhan(10, 1, 'Lưu ý:'); oGoiY(10, 2, 'Bát to = '); oDien(10, 3, ly.to); oGoiY(10, 4, 'Bát nhỏ = '); oDien(10, 5, ly.nho); oDien(10, 6, ly.khac, null, soCot);
     ws.getRow(10).height = 32;
     // Hàng 11 (nhóm) + 12 (tên cột)

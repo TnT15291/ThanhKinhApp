@@ -98,6 +98,16 @@ const DomChungTu = (function () {
     const so = kieuLap === 'khung_hem' ? C().so(caoDat) : null;
     return { chu, so };
   }
+  /**
+   * Kiểu lắp in ở bản số đo gốc (16/12/2026, góp ý: số liệu gốc phải ghi lọt khung hay phủ bì): "Lọt khung", "Phủ khung (phủ bì)",
+   * "Khung hèm", "Tùy chỉnh trừ 10/20". Bản cũ không có kieuLap → ''.
+   */
+  function chuKieuLap(d) {
+    const k = d && d.kieuLap, co = v => v !== null && v !== undefined && v !== '';
+    if (!k) return '';
+    if (k === 'tuy_chinh') return 'Tùy chỉnh' + (co(d.truRong) && co(d.truCao) ? ' trừ ' + d.truRong + '/' + d.truCao : '');
+    return DomSoDo.TEN_KIEU[k] || '';
+  }
   const soCham = n => { const [nguyen, le] = String(n).split('.'); return nguyen.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (le ? ',' + le : ''); }; // 1790 → "1.790" như file cũ
   const CHU_THEO_HINH = 'Theo hình vẽ';
   /** Ghi chú nhà máy của một dòng đặt kính thành một chuỗi: "Theo hình vẽ, Mài xiết 2 cạnh 1.790, mài bóng". */
@@ -315,7 +325,8 @@ const DomChungTu = (function () {
   function soDoGoc(kq) {
     const K = C();
     const dong = kq.dong.map(d => ({ stt: d.stt, tangId: d.tangId, tangTen: d.tangTen, tamId: d.tamId, kyHieu: d.kyHieu, kieuLap: d.kieuLap,
-      rong: d.rong, cao: d.cao, m2Tam: d.m2Tam, sl: d.sl, m2: d.m2, ghiChu: d.ghiChuNM || '', hinhVe: !!d.hinhVe }));
+      rong: d.rong, cao: d.cao, m2Tam: d.m2Tam, sl: d.sl, m2: d.m2, ghiChu: d.ghiChuNM || '', hinhVe: !!d.hinhVe,
+      ...(d.kieuLap === 'tuy_chinh' ? { truRong: d.truRong, truCao: d.truCao } : {}) }));
     const phuKien = kq.phuKien.filter(p => p.ten).map(p => ({ id: p.id, ten: p.ten, donVi: p.donVi, sl: p.sl }));
     return { dong, phuKien, tongTam: kq.tongTam, tongM2: kq.tongM2, soHinhVe: dong.filter(d => d.hinhVe).length };
   }
@@ -396,5 +407,5 @@ const DomChungTu = (function () {
     return s;
   }
 
-  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, XIET_MAC_DINH, CHU_THEO_HINH, xietNhaMay, chuGhiChu, tangHinhVe, soDoGoc, soCham, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, gopKyHieu, congNoIn, kiemTraNhomTr, soSanh };
+  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, XIET_MAC_DINH, CHU_THEO_HINH, xietNhaMay, chuGhiChu, chuKieuLap, tangHinhVe, soDoGoc, soCham, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, gopKyHieu, congNoIn, kiemTraNhomTr, soSanh };
 })();

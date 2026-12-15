@@ -390,23 +390,36 @@
   // Chân trang; bản lấy từ bản số đo gốc đã xác nhận ghi "theo bản số đo gốc vN" thay cho "bản nháp".
   const chanVT = (a, meta, ky) => V3.IN.chan(a, meta, ky).map(x => (a.theoSoDo && x.classList && x.classList.contains('a4-ma')
     ? (x.textContent = x.textContent.replace(/ · bản (nháp|chốt v\d+)$/, ' · theo bản số đo gốc v' + a.theoSoDo + ' (đã xác nhận)'), x) : x));
-  V3.IN.them('vat_tu_don', (trang, a, meta) => {
+  // Thân bản in (không đầu trang, không chân trang): dùng cho bản in riêng và phần vật tư trong bản số đo gốc (16/12/2026).
+  const ttDon = a => [['Người phụ trách:', a.dau.phuTrach || ''], ['Ngày đặt:', a.ngay ? K.ngayVN(a.ngay) : '']];
+  function thanDon(a) {
     const ds = a.don.filter(d => d.dat > 0 || (d.tay && d.ten));
-    trang.append(...V3.IN.dau(a, [['Người phụ trách:', a.dau.phuTrach || ''], ['Ngày đặt:', a.ngay ? K.ngayVN(a.ngay) : '']]), coTrang(a) || '',
+    return [coTrang(a) || '',
       h('table', { class: 'a4-bang' },
         h('thead', null, h('tr', null, ['STT', 'Tên vật tư', 'Quy cách', 'Màu', 'ĐVT', 'SL đặt', 'Nhà cung cấp'].map(t => h('th', { text: t })))),
-        h('tbody', null, ds.map((d, i) => h('tr', null, V3.IN.td(i + 1), V3.IN.td(d.ten), V3.IN.td(d.quyCach), V3.IN.td(d.mau), V3.IN.td(d.dvt), V3.IN.td(V3.IN.so(d.dat), { class: 's' }), V3.IN.td(d.ncc))))),
+        h('tbody', null, ds.map((d, i) => h('tr', null, V3.IN.td(i + 1), V3.IN.td(d.ten), V3.IN.td(d.quyCach), V3.IN.td(d.mau), V3.IN.td(d.dvt), V3.IN.td(V3.IN.so(d.dat), { class: 's' }), V3.IN.td(d.ncc)))))];
+  }
+  V3.IN.them('vat_tu_don', (trang, a, meta) => {
+    trang.append(...V3.IN.dau(a, ttDon(a)), ...thanDon(a),
       ...chanVT(a, meta, [['Người đặt', '(Ký, ghi rõ họ tên)'], ['Nhà cung cấp', '(Ký, ghi rõ họ tên)']]));
   });
-  V3.IN.them('vat_tu_cat', (trang, a, meta) => {
-    const t = a.tong || {};
-    const P = VT.VT.phoi, son = a.sonNgoai && a.catPhoi && a.catPhoi.length;
-    trang.append(...V3.IN.dau(a, [['Màu sập:', (a.mauSap || '') + (son ? ' (sơn ngoài)' : '')], ['Tổng:', son
+  const ttCat = a => {
+    const t = a.tong || {}, son = a.sonNgoai && a.catPhoi && a.catPhoi.length;
+    return [['Màu sập:', (a.mauSap || '') + (son ? ' (sơn ngoài)' : '')], ['Tổng:', son
       ? (t.cay || 0) + ' cây 6 m → ' + (t.phoi || 0) + ' phôi, ' + (t.loaiPhoi || 0) + ' loại chiều dài'
-      : (t.lot || 0) + ' tấm lọt khung · ' + (t.doan || 0) + ' đoạn · ' + (t.cay || 0) + ' cây 6 m (tối thiểu ' + (t.toiThieu || 0) + ')']]),
+      : (t.lot || 0) + ' tấm lọt khung · ' + (t.doan || 0) + ' đoạn · ' + (t.cay || 0) + ' cây 6 m (tối thiểu ' + (t.toiThieu || 0) + ')']];
+  };
+  // Đoạn chữ hướng dẫn cắt của phiếu cắt (dùng chung cho bản in và Excel của bản số đo gốc).
+  function chuCat(a) {
+    const P = VT.VT.phoi, son = a.sonNgoai && a.catPhoi && a.catPhoi.length;
+    return [son ? 'Xưởng sơn: cắt mỗi cây 6.000 mm theo sơ đồ (P = phôi, mm), sơn màu ' + (a.mauSap || '…') + '. Phôi không dài quá ' + VT.soVN(P.dai) + ' mm, chỉ ' + a.catPhoi.length + ' loại chiều dài. Mỗi phôi đã dư ít nhất ' + P.du + ' mm để thợ cắt lại đúng số đo tại công trình.'
+      : 'Cắt hết từng nhóm cây cùng sơ đồ; mỗi cây cắt NGANG (N) trước, DỌC (D) sau; không nối đoạn. Cây 6.000 mm, xếp theo 5.950 mm (chừa 50 mm). Phần dư chỉ để báo, không tự bỏ.'];
+  }
+  function thanCat(a) {
+    const son = a.sonNgoai && a.catPhoi && a.catPhoi.length;
+    return [
       coTrang(a) || '',
-      son ? h('p', { style: 'margin:0 0 6px', text: 'Xưởng sơn: cắt mỗi cây 6.000 mm theo sơ đồ (P = phôi, mm), sơn màu ' + (a.mauSap || '…') + '. Phôi không dài quá ' + VT.soVN(P.dai) + ' mm, chỉ ' + a.catPhoi.length + ' loại chiều dài. Mỗi phôi đã dư ít nhất ' + P.du + ' mm để thợ cắt lại đúng số đo tại công trình.' })
-        : h('p', { style: 'margin:0 0 6px', text: 'Cắt hết từng nhóm cây cùng sơ đồ; mỗi cây cắt NGANG (N) trước, DỌC (D) sau; không nối đoạn. Cây 6.000 mm, xếp theo 5.950 mm (chừa 50 mm). Phần dư chỉ để báo, không tự bỏ.' }),
+      h('p', { style: 'margin:0 0 6px', text: chuCat(a)[0] }),
       son ? h('table', { class: 'a4-bang', style: 'margin-bottom:8px' },
         h('thead', null, h('tr', null, ['Phôi (mm)', 'Số phôi', 'Tại công trình cắt thành (mm × đoạn)'].map(x => h('th', { text: x })))),
         h('tbody', null, a.catPhoi.map(x => h('tr', null, V3.IN.td(x.len, { class: 's' }), V3.IN.td(x.n, { class: 's' }), V3.IN.td(x.cat.map(c => (c.kind === 'N' ? 'Ngang ' : 'Dọc ') + c.len + ' × ' + c.n).join('; ')))))) : '',
@@ -419,9 +432,23 @@
       a.rutGon ? h('p', { class: 'a4-luuy', text: 'Công trình lớn: bản xác nhận lưu rút gọn phần cắt sập. Bảng đầy đủ in từ tab Số đo & vật tư.' }) : '',
       a.cay && !son ? h('table', { class: 'a4-bang nho', style: 'margin-top:8px' },
         h('thead', null, h('tr', null, ['Cây', 'Nhóm', 'Tầng', 'Các đoạn (ký hiệu · số tấm)', 'Dư'].map(x => h('th', { text: x })))),
-        h('tbody', null, a.cay.map(c => h('tr', null, V3.IN.td(c.so), V3.IN.td(c.nhom), V3.IN.td(c.tang || ''), V3.IN.td(c.doan), V3.IN.td(c.du, { class: 's' }))))) : '',
+        h('tbody', null, a.cay.map(c => h('tr', null, V3.IN.td(c.so), V3.IN.td(c.nhom), V3.IN.td(c.tang || ''), V3.IN.td(c.doan), V3.IN.td(c.du, { class: 's' }))))) : ''];
+  }
+  V3.IN.them('vat_tu_cat', (trang, a, meta) => {
+    trang.append(...V3.IN.dau(a, ttCat(a)), ...thanCat(a),
       ...chanVT(a, meta, [['Người giao', '(Ký, ghi rõ họ tên)'], ['Thợ nhận', '(Ký, ghi rõ họ tên)']]));
   });
+  /**
+   * Phần vật tư IN CHUNG trong bản số đo gốc (16/12/2026, góp ý: gộp số đo và vật tư vào cùng một bản): tiêu đề phần,
+   * một dòng thông tin, thân bảng; không đầu trang / chân trang riêng (dùng chung chữ ký Thợ đo của bản số đo gốc).
+   */
+  function phanIn(a) {
+    const tt = (a.loai === 'vat_tu_don' ? ttDon : ttCat)(a).filter(x => x[1] !== '' && x[1] !== null && x[1] !== undefined);
+    return [h('h2', { class: 'a4-phan', text: a.tieuDe }),
+      tt.length ? h('p', { class: 'a4-phan-tt' }, ...tt.map((x, i) => h('span', null, i ? ' · ' : '', x[0] + ' ', h('b', { text: String(x[1]) })))) : '',
+      ...(a.loai === 'vat_tu_don' ? thanDon(a) : thanCat(a)),
+      a.ghiChuIn ? h('p', { class: 'a4-luuy', text: 'Lưu ý: ' + a.ghiChuIn }) : ''];
+  }
   function xemChot(id) {
     const kq = st(id).du.ketQua, aDon = anhIn(id, 'vat_tu_don', null, kq), aCat = anhIn(id, 'vat_tu_cat', null, kq), meta = { phienBan: kq.lanChot };
     let dang = 'don';
@@ -514,7 +541,7 @@
     return [anGia(id) ? null : lam('vat_tu_don'), (kq.cat || []).length ? lam('vat_tu_cat') : null].filter(Boolean);
   }
 
-  V3.VATTU = { st, tai, tinh, tinhDu, sanSang, guiHet, banIn, banTuXacNhan, nghe: fn => NGHE.push(fn) };
+  V3.VATTU = { st, tai, tinh, tinhDu, sanSang, guiHet, banIn, banTuXacNhan, phanIn, chuCat, ttIn: a => (a.loai === 'vat_tu_don' ? ttDon : ttCat)(a), nghe: fn => NGHE.push(fn) };
   // Mở phần Vật tư (trong tab Số đo) lấy bản mới nhất, trừ khi vừa tải chưa tới 20 giây (chuyển qua lại giữa các tab).
   V3.TAB['vat-tu'] = { mo(vung, ctx) { root = vung; cur = ctx.id; const s = st(cur); s.phan = null; s.daCham.clear(); if (!(s.du && s.lucTai && Date.now() - s.lucTai < 20000 && !s.cho.length && !s.dangGui.length)) tai(cur); else if (!V3.SODO.st(cur).local) V3.SODO.tai(cur); ve(); } };
 })();

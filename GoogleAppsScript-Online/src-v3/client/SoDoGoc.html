@@ -5,7 +5,9 @@
  * - Nút "Xác nhận số đo": thợ được giao hoặc nhân viên xác nhận số liệu đúng như đã đo. Máy chủ lưu bản cố định (chứng từ so_do, vN)
  *   kèm tên người xác nhận (lệnh xacNhanSoDo) và ghi nhật ký. Số đo đổi sau đó → báo "cần xác nhận lại".
  * - Cột Hình vẽ: tấm cần hình vẽ riêng khi đặt nhà máy (bật ở lưới số đo). Bản số đo gốc không kèm hình.
+ * - Cột Kiểu lắp (gộp theo tầng) và chữ mài xiết ở Ghi chú nhà máy (16/12/2026): thợ xác nhận cả lọt khung / phủ bì, mài 2 hay 4 cạnh.
  * - Xem / in bản hiện tại kèm đơn vật tư (không giá, thợ không có) và phiếu cắt sập, tính từ số đo hiện tại (V3.VATTU.banIn).
+ *   16/12/2026: vật tư in CHUNG một bản với số đo (a._kem, V3.VATTU.phanIn), ngay dưới bảng số đo, dùng chung chữ ký Thợ đo.
  * - Xác nhận cả vật tư (15/12/2026): máy chủ lưu vật tư không giá vào bản (anhChup.vt). Vật tư đổi sau đó (số cây, keo, bát, SL đặt…,
  *   không tính đơn giá) → "cần xác nhận lại" như số đo. Bản đã xác nhận in lại kèm đúng vật tư lúc xác nhận (V3.VATTU.banTuXacNhan).
  */
@@ -73,19 +75,21 @@
   // replaceChildren in null thành chữ "null": bỏ phần trống trước khi thay.
   const thay = (...con) => the.replaceChildren(...con.filter(x => x !== null && x !== undefined && x !== false));
 
-  // Xem / in bản hiện tại, kèm đơn vật tư và phiếu cắt sập tính từ số đo hiện tại (15/12/2026), mỗi bản một trang mới.
+  // Xem / in bản hiện tại, kèm đơn vật tư và phiếu cắt sập tính từ số đo hiện tại (15/12/2026), in chung một bản (16/12/2026).
   function moNhap(id) {
-    const anh = C().xem(id, L);
-    let kem = [];
+    let anh = C().xem(id, L);
     const cho = h('p', { class: 'muted', style: 'margin:12px 0 0;text-align:center', text: 'Đang tính vật tư để in kèm…' });
     const cuon = h('div', { class: 'a4-cuon' }, V3.IN.ve(anh, null), V3.VATTU ? cho : '');
-    const nut = h('button', { type: 'button', class: 'btn pri', disabled: !!V3.VATTU, onclick: () => V3.IN.inRa(anh, null, kem) }, ico('print'), 'In / Lưu PDF');
+    const nut = h('button', { type: 'button', class: 'btn pri', disabled: !!V3.VATTU, onclick: () => V3.IN.inRa(anh, null) }, ico('print'), 'In / Lưu PDF');
+    // PDF / Excel / Lưu Drive / Telegram (16/12/2026): cùng nội dung với bản in, hiện khi phần vật tư đã tính xong.
+    const xuat = h('span', { class: 'xuat' });
+    const coXuat = () => xuat.replaceChildren(...V3.XUAT.nut(() => ({ a: anh, meta: null })));
     V3.hop({ tieuDe: 'Bản số đo gốc · ' + (C().chotMoi(id, L) ? 'bản hiện tại' : 'bản nháp'), than: h('div', { class: 'hop-a4' }, cuon),
-      chan: h('div', { class: 'foot' }, nut) });
-    if (!V3.VATTU) return;
-    V3.VATTU.banIn(id).then(ds => { kem = ds; cho.replaceWith(...ds.map(a => V3.IN.ve(a, null))); })
+      chan: h('div', { class: 'foot' }, xuat, nut) });
+    if (!V3.VATTU) { coXuat(); return; }
+    V3.VATTU.banIn(id).then(ds => { if (ds.length) { anh = Object.assign({}, anh, { _kem: ds }); cuon.replaceChildren(V3.IN.ve(anh, null)); } else cho.remove(); })
       .catch(e => { cho.textContent = 'Chưa tính được vật tư (' + e.message + '). Bản in chỉ có số đo.'; })
-      .finally(() => { nut.disabled = false; });
+      .finally(() => { nut.disabled = false; coXuat(); });
   }
 
   async function xacNhan(id) {
@@ -117,7 +121,10 @@
 
   // ---------- Bản in A4 ----------
   V3.IN.them(L, (trang, a, meta) => {
-    const { so, td, tdKy, thanTheoTang } = V3.IN, sd = a.sd, nK = sd.dong.length;
+    const { so, td, tdKy } = V3.IN, sd = a.sd, nK = sd.dong.length, CTU = DomChungTu;
+    // Ghi chú nhà máy (16/12/2026): "Mài xiết 4 cạnh" (phủ bì) / "Mài xiết 2 cạnh" (khung hèm) như đơn đặt kính, rồi ghi chú riêng của tấm.
+    const tdGC = d => { const x = CTU.xietNhaMay(d.kieuLap, d.ghiChu, null);
+      return h('td', { class: 'gc' }, x ? h('div', { class: 'xiet' }, h('span', { text: x.chu })) : null, d.ghiChu ? h('div', { text: d.ghiChu }) : null); };
     const daXN = !!(a.xacNhan && (a.phienBan || (meta && meta.phienBan)));
     const v = (meta && meta.phienBan) || a.phienBan;
     const dau = V3.IN.dau(a, [['Ngày lắp đặt:', a.thongTin.ngayLap ? K.ngayVN(a.thongTin.ngayLap) : '']]);
@@ -129,15 +136,19 @@
     trang.append(...dau,
       h('table', { class: 'a4-bang' },
         h('thead', null,
-          h('tr', null, h('th', { rowspan: 2, text: 'TT' }), h('th', { rowspan: 2, text: 'Ký hiệu' }), h('th', { colspan: 2, text: 'Kích thước đo (mm)' }), h('th', { rowspan: 2, text: 'DTích/Tấm (m²)' }),
+          h('tr', null, h('th', { rowspan: 2, text: 'TT' }), h('th', { rowspan: 2, text: 'Ký hiệu' }), h('th', { rowspan: 2, text: 'Kiểu lắp' }), h('th', { colspan: 2, text: 'Kích thước đo (mm)' }), h('th', { rowspan: 2, text: 'DTích/Tấm (m²)' }),
             h('th', { rowspan: 2, text: 'SL' }), h('th', { rowspan: 2, text: '∑ diện tích (m²)' }), h('th', { rowspan: 2, text: 'Ghi chú nhà máy' }), h('th', { rowspan: 2, text: 'Hình vẽ' })),
           h('tr', null, h('th', { text: 'Rộng' }), h('th', { text: 'Cao' }))),
         h('tbody', null,
-          thanTheoTang(a, sd.dong, 9, (d, k) => h('tr', { class: d.hinhVe ? 'hv' : null }, td(d.stt), tdKy(k), td(d.rong, { class: 's' }), td(d.cao, { class: 's' }), td(so(d.m2Tam, 6), { class: 's' }),
-            td(d.sl, { class: 's' }), td(so(d.m2, 6), { class: 's' }), td(d.ghiChu || '', { class: 'gc' }), td(d.hinhVe ? '✓' : '', { class: 'hvo' }))),
-          sd.phuKien.map((p, i) => h('tr', null, td(nK + i + 1), td(''), td(p.ten + (p.donVi ? ' (' + p.donVi + ')' : ''), { colspan: 2 }), td(''), td(so(p.sl), { class: 's' }), td(''), td(''), td('')))),
-        h('tfoot', null, h('tr', null, td('TỔNG =', { colspan: 5 }), td(so(sd.tongTam), { class: 's' }), td(so(sd.tongM2, 6), { class: 's' }),
+          // Kiểu lắp: một ô gộp cho cả tầng (cả tầng cùng một kiểu lắp).
+          CTU.theoTang(a, sd.dong).map(t => t.dong.map((d, i) => h('tr', { class: d.hinhVe ? 'hv' : null }, td(d.stt), tdKy(t.ky[i]),
+            i ? null : td(CTU.chuKieuLap(d), { class: 'kl', rowspan: t.dong.length }), td(d.rong, { class: 's' }), td(d.cao, { class: 's' }), td(so(d.m2Tam, 6), { class: 's' }),
+            td(d.sl, { class: 's' }), td(so(d.m2, 6), { class: 's' }), tdGC(d), td(d.hinhVe ? '✓' : '', { class: 'hvo' })))),
+          sd.phuKien.map((p, i) => h('tr', null, td(nK + i + 1), td(''), td(''), td(p.ten + (p.donVi ? ' (' + p.donVi + ')' : ''), { colspan: 2 }), td(''), td(so(p.sl), { class: 's' }), td(''), td(''), td('')))),
+        h('tfoot', null, h('tr', null, td('TỔNG =', { colspan: 6 }), td(so(sd.tongTam), { class: 's' }), td(so(sd.tongM2, 6), { class: 's' }),
           td(sd.soHinhVe ? sd.soHinhVe + ' tấm cần hình vẽ khi đặt nhà máy' : '', { colspan: 2 })))),
+      // Phần vật tư (đơn vật tư, phiếu cắt sập) in liền sau bảng số đo, cùng một bản (16/12/2026).
+      ...(V3.VATTU ? (a._kem || []).reduce((ds, x) => ds.concat(V3.VATTU.phanIn(x)), []) : []),
       ...V3.IN.chan(a, meta, [['Thợ đo', '(Ký, ghi rõ họ tên)', a.thoDo || '']]).map(x => (x.classList && x.classList.contains('a4-ma') && daXN ? (x.textContent = x.textContent.replace('bản chốt', 'bản xác nhận'), x) : x)));
   });
 

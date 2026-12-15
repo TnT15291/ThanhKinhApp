@@ -357,6 +357,8 @@ function phieuSoDo(info, dong, cot) {
       const p = P.doc(P.docSo(wb2));
       ok(p.ok && !p.soDo.coSoDo && !p.tienDo.length && !p.thuChi.length && !p.danhMuc.length && !p.ma, v + ': mẫu trống đọc ra trống', p);
       ok((v === 'tho') === !wb.getWorksheet('Số đo').getRow(12).values.includes('Đơn giá (vnđ)'), v + ': cột đơn giá theo vai trò');
+      const coTho = ws2 => ws2.getSheetValues().some(r => (r || []).some(x => typeof x === 'string' && /Thợ đo/.test(x)));
+      ok(!coTho(wb.getWorksheet('Số đo')) && !coTho(wb.getWorksheet('Hướng dẫn')), v + ': mẫu trống không có ô / hướng dẫn "Thợ đo"');
     }
   });
 
