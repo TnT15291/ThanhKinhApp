@@ -46,3 +46,16 @@ Kiểm thử máy: `node kiem-thu/run-vattu.js` đạt **70 phép kiểm**. `run
 1. Chạy lại menu **Cài đặt** để bảng `VatTu` có cột `ketQua2`.
 2. `node build.js`, clone về thư mục tạm so với bản đang chạy, rồi `clasp push` và triển khai phiên bản mới (đổi `phienBan` trong `Cfg.gs`).
 3. Thử trên Google: Đồng HP ra 44 cây / 22 keo / 14 V inox; chốt ra dòng chi phí vật tư ở Thu chi; tài khoản Thợ không thấy giá.
+
+## Gộp vào tab Số đo (15/12/2026)
+
+Theo yêu cầu: tab Vật tư bỏ, phần vật tư nằm ngay dưới lưới số đo; bản số đo gốc in kèm vật tư.
+
+| Phần | File | Nội dung |
+|---|---|---|
+| Tab | `client/ManChiTiet.html` | Tab "Số đo & vật tư" dựng hai vùng riêng: `V3.TAB['so-do']` (lưới) và `V3.TAB['vat-tu']` (vật tư) dưới tiêu đề `#phan-vat-tu`. Hai vùng tự vẽ lại phần của mình |
+| Link cũ | `client/App.html` (`tuThamSo`) | `?tab=vat-tu` → tab `so-do`, chờ số đo tải xong rồi cuộn tới phần vật tư |
+| Vẽ lại | `client/ManVatTu.html` | Số đo đổi → chờ 0,8 giây rồi mới tính và vẽ lại vật tư (gõ số không giật). `V3.VATTU.banIn(id)`: đơn vật tư (không giá, thợ không có) + phiếu cắt, tính từ số đo hiện tại |
+| Bản in | `client/SoDoGoc.html`, `ChungTu.html` (`inRa(a, meta, kem)`), `Styles.html` | Hộp "Xem bản" của bản số đo gốc hiện thêm các trang vật tư; In / PDF mỗi bản sang trang mới. Bản đã xác nhận (Lịch sử xác nhận) không kèm vật tư vì vật tư không lưu trong bản xác nhận |
+
+Không có cột mới, không đổi máy chủ.

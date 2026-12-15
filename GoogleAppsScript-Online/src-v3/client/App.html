@@ -227,6 +227,8 @@ const V3 = (function () {
   const MAN_THAM_SO = ['cong-trinh', 'tao-moi', 'thu-chi', 'lich', 'cai-dat', 'huong-dan'];
   function tuThamSo(q) {
     q = q || {};
+    // Tab Vật tư gộp vào tab Số đo (15/12/2026): link cũ ?tab=vat-tu mở tab Số đo rồi cuộn tới phần vật tư.
+    if (q.ct && q.tab === 'vat-tu') return { man: 'ct', ct: String(q.ct), tab: 'so-do', den: 'vat-tu' };
     if (q.ct) return { man: 'ct', ct: String(q.ct), tab: q.tab || 'tong-quan' };
     if (MAN_THAM_SO.indexOf(q.man) >= 0) return { man: q.man };
     return { man: 'hom-nay' };

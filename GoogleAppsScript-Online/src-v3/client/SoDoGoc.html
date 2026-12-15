@@ -5,6 +5,8 @@
  * - Nút "Xác nhận số đo": thợ được giao hoặc nhân viên xác nhận số liệu đúng như đã đo. Máy chủ lưu bản cố định (chứng từ so_do, vN)
  *   kèm tên người xác nhận (lệnh xacNhanSoDo) và ghi nhật ký. Số đo đổi sau đó → báo "cần xác nhận lại".
  * - Cột Hình vẽ: tấm cần hình vẽ riêng khi đặt nhà máy (bật ở lưới số đo). Bản số đo gốc không kèm hình.
+ * - Xem / in bản hiện tại kèm đơn vật tư (không giá, thợ không có) và phiếu cắt sập, tính từ số đo hiện tại (V3.VATTU.banIn).
+ *   Bản đã xác nhận (Lịch sử xác nhận) in lại y nguyên, không kèm vật tư vì vật tư không lưu trong bản xác nhận.
  */
 (function () {
   'use strict';
@@ -54,10 +56,19 @@
   // replaceChildren in null thành chữ "null": bỏ phần trống trước khi thay.
   const thay = (...con) => the.replaceChildren(...con.filter(x => x !== null && x !== undefined && x !== false));
 
+  // Xem / in bản hiện tại, kèm đơn vật tư và phiếu cắt sập tính từ số đo hiện tại (15/12/2026), mỗi bản một trang mới.
   function moNhap(id) {
     const anh = C().xem(id, L);
-    V3.hop({ tieuDe: 'Bản số đo gốc · ' + (C().chotMoi(id, L) ? 'bản hiện tại' : 'bản nháp'), than: h('div', { class: 'hop-a4' }, h('div', { class: 'a4-cuon' }, V3.IN.ve(anh, null))),
-      chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn pri', onclick: () => V3.IN.inRa(anh, null) }, ico('print'), 'In / Lưu PDF')) });
+    let kem = [];
+    const cho = h('p', { class: 'muted', style: 'margin:12px 0 0;text-align:center', text: 'Đang tính vật tư để in kèm…' });
+    const cuon = h('div', { class: 'a4-cuon' }, V3.IN.ve(anh, null), V3.VATTU ? cho : '');
+    const nut = h('button', { type: 'button', class: 'btn pri', disabled: !!V3.VATTU, onclick: () => V3.IN.inRa(anh, null, kem) }, ico('print'), 'In / Lưu PDF');
+    V3.hop({ tieuDe: 'Bản số đo gốc · ' + (C().chotMoi(id, L) ? 'bản hiện tại' : 'bản nháp'), than: h('div', { class: 'hop-a4' }, cuon),
+      chan: h('div', { class: 'foot' }, nut) });
+    if (!V3.VATTU) return;
+    V3.VATTU.banIn(id).then(ds => { kem = ds; cho.replaceWith(...ds.map(a => V3.IN.ve(a, null))); })
+      .catch(e => { cho.textContent = 'Chưa tính được vật tư (' + e.message + '). Bản in chỉ có số đo.'; })
+      .finally(() => { nut.disabled = false; });
   }
 
   async function xacNhan(id) {

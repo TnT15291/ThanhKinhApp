@@ -591,9 +591,13 @@ table.ds tr.tang td { font-weight: 600; background: var(--surface-2); text-align
   body.dang-in > *:not(#vung-in) { display: none !important; }
   body.dang-in #vung-in { display: block; }
   body.dang-in .a4 { box-shadow: none; margin: 0; zoom: 1; min-height: 0; }
+  body.dang-in .a4 + .a4 { break-before: page; } /* bản in kèm (vật tư sau bản số đo gốc) sang trang mới */
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 /* ---------- GĐ7: Vật tư & cắt sập ---------- */
+/* 15/12/2026: phần Vật tư nằm dưới lưới số đo trong cùng tab; bản số đo gốc xem trước kèm các trang vật tư */
+.sd-phan { margin: 28px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 18px; scroll-margin-top: 72px; }
+.a4-cuon .a4 + .a4 { margin-top: 16px; }
 .vt-co { display: flex; gap: 10px; align-items: flex-start; border-radius: var(--r); padding: 12px 14px; font-size: 14px; border-left: 3px solid; }
 .vt-co svg.i { flex: none; margin-top: 2px; }
 .vt-co.do { background: var(--red-soft); color: var(--red); border-color: var(--red); }

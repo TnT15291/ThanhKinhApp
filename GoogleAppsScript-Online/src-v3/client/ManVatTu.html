@@ -1,6 +1,6 @@
 <script>
 /**
- * Tab Vật tư (GĐ7): bộ tính vật tư và cắt sập MS-1.1 (domain/vatTu.js) chạy ngay trên trình duyệt từ số đo đang có.
+ * Phần Vật tư & cắt sập (GĐ7), nằm dưới lưới số đo trong tab Số đo từ 15/12/2026: bộ tính MS-1.1 (domain/vatTu.js) chạy ngay trên trình duyệt từ số đo đang có.
  *  - Cần xác nhận: thay cột E của sheet Kiểm Tra Vật Tư. Chọn là lưu (gom ~0,7 giây, gộp theo ô, báo khi người khác chọn trước).
  *  - Đơn đặt vật tư: tồn, SL đặt (sửa tay được, xóa ô = về số tự tính), đơn giá, nhà cung cấp, dòng tự thêm (xóa có Hoàn tác).
  *  - Sơ đồ cắt sập: nhóm cây cùng sơ đồ, cắt hết từng loại số đo, chi tiết từng cây → tấm. In phiếu cắt giao thợ.
@@ -11,11 +11,13 @@
   'use strict';
   const { h, ico, K } = V3, VT = DomVatTu;
   const ST = {}, NGHE = [];
-  let cur = null, root = null, hen = 0;
-  const dangMo = () => !!root && root.isConnected && V3.R.man === 'ct' && V3.R.ct === cur && V3.R.tab === 'vat-tu';
+  let cur = null, root = null, hen = 0, henSD = 0;
+  // Từ 15/12/2026 phần này nằm dưới lưới số đo, trong tab Số đo (ManChiTiet dựng hai vùng riêng).
+  const dangMo = () => !!root && root.isConnected && V3.R.man === 'ct' && V3.R.ct === cur && V3.R.tab === 'so-do';
   const veSau = () => { cancelAnimationFrame(hen); hen = requestAnimationFrame(() => { if (dangMo()) V3.CTU.veGiu(root, ve); }); };
   const baoDoi = id => { NGHE.forEach(f => { try { f(id); } catch (e) { console.error(e); } }); if (id === cur) veSau(); };
-  V3.SODO.nghe((id, chiTT) => { if (id === cur && !chiTT) veSau(); });
+  // Số đo đổi ngay phía trên: chờ người nhập ngừng tay một chút rồi mới tính và vẽ lại vật tư, để gõ số không bị giật.
+  V3.SODO.nghe((id, chiTT) => { if (id === cur && !chiTT) { clearTimeout(henSD); henSD = setTimeout(veSau, 800); } });
 
   function st(id) { return ST[id] || (ST[id] = { du: null, tt: 'tai', loi: '', ban: VT.rongVT(), version: 0, cho: [], dangGui: [], ttLuu: '', luc: null, hen: null, henTai: null, memo: {} }); }
   function tai(id) {
@@ -407,7 +409,7 @@
     };
     veHop();
     V3.hop({ tieuDe: 'Đơn vật tư lần ' + kq.lanChot + ' (đã chốt)', than: h('div', { class: 'hop-a4' },
-      h('p', { class: 'muted', style: 'margin:0 0 10px;font-size:13px', text: 'Chốt ' + ngayGio(kq.luc) + ' bởi ' + (kq.boi || '?') + '. Bản này in lại y như lúc chốt (chi tiết từng cây tính lại từ số đo ở tab này).' }), seg, h('div', { style: 'height:10px' }), vung),
+      h('p', { class: 'muted', style: 'margin:0 0 10px;font-size:13px', text: 'Chốt ' + ngayGio(kq.luc) + ' bởi ' + (kq.boi || '?') + '. Bản này in lại y như lúc chốt (chi tiết từng cây tính lại từ số đo hiện tại).' }), seg, h('div', { style: 'height:10px' }), vung),
       chan: h('div', { class: 'foot' }, nutIn) });
   }
 
@@ -420,7 +422,7 @@
     const r = tinh(id);
     if (!r) return h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0 0 10px', text: 'Đang tính vật tư và sơ đồ cắt sập…' }), h('div', { class: 'skel', style: 'height:300px' }));
     if (r.loi) return h('div', { class: 'loi', text: 'Lỗi bộ tính vật tư: ' + r.loi });
-    if (!r.q.kinh.length && !r.q.dongLa.length) return h('div', { class: 'card trong' }, h('h2', { text: 'Chưa có số đo' }), h('p', { text: 'Bộ tính vật tư đọc kích thước từ tab Số đo.' }), V3.aDi({ man: 'ct', ct: id, tab: 'so-do' }, { class: 'btn' }, 'Nhập số đo'));
+    if (!r.q.kinh.length && !r.q.dongLa.length) return h('div', { class: 'card trong' }, h('p', { style: 'margin:0', text: 'Nhập số đo ở phía trên: vật tư và sơ đồ cắt sập tự tính theo kích thước từng tấm.' }));
     const kq = r.kq, n = kq.chan.length, lan = ((s.du.ketQua && s.du.ketQua.lanChot) || 0) + 1;
     const nhanLuu = (() => {
       const t = s.ttLuu;
@@ -440,7 +442,7 @@
     const choXN = kq.items.filter(i => !i.tieuDe && i.tt !== 'OK').length;
     const mucXN = h('section', { class: 'card' }, h('div', { class: 'hang', style: 'margin-bottom:4px' }, h('h2', { style: 'margin:0', text: 'Cần xác nhận' }),
       choXN ? h('span', { class: 'tag vang', text: choXN + ' mục chờ' }) : h('span', { class: 'tag xanh', text: 'đã đủ' })),
-      h('p', { class: 'muted', style: 'margin:0 0 6px;font-size:12px', text: 'Để "Theo đề xuất" là dùng cột đề xuất. Nhóm lấy theo ký hiệu tấm ở tab Số đo.' }),
+      h('p', { class: 'muted', style: 'margin:0 0 6px;font-size:12px', text: 'Để "Theo đề xuất" là dùng cột đề xuất. Nhóm lấy theo ký hiệu tấm ở lưới số đo phía trên.' }),
       phanMuc(id, kq.items), h('datalist', { id: 'dl-vt-mau' }, VT.VT.mau.map(t => h('option', { value: t }))));
     const chan = h('section', { class: 'card canhbao' + (n ? ' co' : '') }, h('h2', { text: 'Mục chặn' + (n ? ' (' + n + ')' : '') }),
       n ? h('ul', null, kq.chan.map(c => h('li', { class: 'do' }, ico('alert'), h('span', null, c.noiDung, h('small', { class: 'muted', style: 'display:block', text: c.nguon + ' · ' + c.cach })))))
@@ -453,8 +455,22 @@
       bangDon(id, r), bangCat(r));
   }
 
-  V3.VATTU = { st, tai, tinh, nghe: fn => NGHE.push(fn) };
-  // Mở tab lấy bản mới nhất, trừ khi vừa tải chưa tới 20 giây (chuyển qua lại giữa các tab).
+  /**
+   * Bản in vật tư đi kèm bản số đo gốc (15/12/2026): đơn vật tư (không giá) và phiếu cắt sập / cắt phôi sơn, tính từ số đo hiện tại.
+   * Thợ không có đơn vật tư (như nút In đơn vật tư). Chưa có tấm nào đủ rộng × cao hoặc chưa tải được thì trả [].
+   */
+  async function banIn(id) {
+    const s = st(id), sd = V3.SODO.st(id);
+    if (!s.du) await tai(id);
+    if (!sd.local) await (sd.henTai || V3.SODO.tai(id));
+    if (!sanSang(id)) return [];
+    const r = await tinhXong(id);
+    if (!r || r.loi || !r.q.kinh.length) return [];
+    return [anGia(id) ? null : anhIn(id, 'vat_tu_don', r), r.kq.coLot ? anhIn(id, 'vat_tu_cat', r) : null].filter(Boolean);
+  }
+
+  V3.VATTU = { st, tai, tinh, banIn, nghe: fn => NGHE.push(fn) };
+  // Mở phần Vật tư (trong tab Số đo) lấy bản mới nhất, trừ khi vừa tải chưa tới 20 giây (chuyển qua lại giữa các tab).
   V3.TAB['vat-tu'] = { mo(vung, ctx) { root = vung; cur = ctx.id; const s = st(cur); if (!(s.du && s.lucTai && Date.now() - s.lucTai < 20000 && !s.cho.length && !s.dangGui.length)) tai(cur); else if (!V3.SODO.st(cur).local) V3.SODO.tai(cur); ve(); } };
 })();
 </script>

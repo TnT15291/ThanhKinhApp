@@ -375,10 +375,14 @@
   // Bản in của tab khác (GĐ7: đơn vật tư, phiếu cắt sập) đăng ký vào đây, dùng chung đầu trang / chân trang / hộp in.
   const VE_THEM = {};
   // In bằng hộp in của trình duyệt (chọn "Lưu dưới dạng PDF" để có file). Chỉ in trang A4, ẩn phần còn lại.
-  async function inRa(a, meta) {
-    try { a = await chuanBiIn(await V3.coTen(a, meta)); } catch (e) { V3.bao('Chưa in được: ' + e.message, { loi: true }); return; }
+  // kem: các bản in đi kèm sau bản chính, mỗi bản sang trang mới (bản số đo gốc in kèm đơn vật tư, phiếu cắt sập).
+  async function inRa(a, meta, kem) {
+    try {
+      a = await chuanBiIn(await V3.coTen(a, meta));
+      kem = await Promise.all((kem || []).map(async x => chuanBiIn(await V3.coTen(x, null))));
+    } catch (e) { V3.bao('Chưa in được: ' + e.message, { loi: true }); return; }
     const vung = document.getElementById('vung-in') || document.body.appendChild(h('div', { id: 'vung-in' }));
-    vung.replaceChildren(veThat(a, meta));
+    vung.replaceChildren(veThat(a, meta), ...kem.map(x => veThat(x, null)));
     const tieuDe = document.title;
     document.title = [a.tieuDe, a.thongTin.tenKhach, a.thongTin.id, meta && meta.phienBan ? 'v' + meta.phienBan : (a.phienBan ? 'v' + a.phienBan : 'nháp')].filter(Boolean).join(' – ');
     document.body.classList.add('dang-in');
