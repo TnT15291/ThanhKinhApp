@@ -631,8 +631,19 @@ const DomPhieu = (function () {
     mauSap: ['Màu ghi', 'Màu Trắng', 'Màu Cà Phê', 'Màu đen', 'Khung hèm'], son: ['CÓ', 'Không'],
     kieuLap: ['Lọt khung', 'Phủ khung (phủ bì)', 'Khung hèm', 'Tùy chỉnh 10/10'],
     // Cột "Tầng / nhóm" (góp ý 13/12/2026: thợ bấm chọn). T… lọt khung, Tr… phủ khung như ký hiệu file cũ; chỗ lắp; nhãn Phụ kiện.
-    tang: ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'Tr1', 'Tr2', 'Tr3', 'Tr4', 'Phủ khung', 'Khung hèm', 'Hầm', 'Trệt', 'Lửng', 'Tum', 'Phụ kiện']
+    tang: ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'Tr1', 'Tr2', 'Tr3', 'Tr4', 'Phủ khung', 'Khung hèm', 'Hầm', 'Trệt', 'Lửng', 'Tum', 'Phụ kiện'],
+    // Ô "Khách hàng:" theo phiếu Drive của chủ (17/12/2026), ghép thêm tên khách đã có trên app (dsKhachPhieu).
+    khach: ['Hải Phát', 'Asahi', 'Minh Anh', 'Vĩnh Lương', 'Trường Thành', 'Thang HN', 'Fucasi', 'E Home']
   };
+  const SHEET_DS_KHACH = 'Danh sách khách'; // sheet ẩn chứa ô chọn Khách hàng (dài quá 255 ký tự nên không ghi thẳng vào ô chọn). doc() bỏ qua sheet này.
+  // Danh sách cho ô Khách hàng: mẫu cố định trước, rồi tên khách trên app theo ABC. Bỏ trùng (không phân biệt hoa thường, dấu cách).
+  function dsKhachPhieu(dsTen) {
+    const da = new Set(), kq = [];
+    const them = t => { const s = chu(t).replace(/\s+/g, ' ').trim(), k = fold(s); if (s && !da.has(k)) { da.add(k); kq.push(s); } };
+    DS_PHIEU.khach.forEach(them);
+    (dsTen || []).map(chu).filter(Boolean).sort((a, b) => a.localeCompare(b, 'vi', { numeric: true })).forEach(them);
+    return kq;
+  }
   // Chia chữ đã lưu trên app ra các ô của phiếu điền sẵn; đọc lại (docNhan) ghép ra đúng chữ cũ. Không chia được thì để cả chữ ở ô đầu.
   function tachKinh(s) {
     const goc = chu(s);
@@ -705,7 +716,7 @@ const DomPhieu = (function () {
       ['• Để trống một hàng giữa hai cụm số = hai nhóm khác nhau. Cụm sau không ghi tên thì app tự đặt tên tiếp theo.', {}],
       ['• Kiểu lắp chọn ở từng hàng: Lọt khung (trừ ' + ((du.truMacDinh && du.truMacDinh.rong) || 15) + '/' + ((du.truMacDinh && du.truMacDinh.cao) || 15) + ' mm), Phủ khung (phủ bì, không trừ), Khung hèm (rộng giữ nguyên, cao trừ 25 mm) hoặc "Tùy chỉnh 10/20" (trừ rộng/cao). Trong một nhóm mà đổi kiểu lắp thì app tách thành nhóm riêng cùng tên. Hàng không chọn thì theo hàng trên.', {}],
       ['• Phụ kiện: gõ tên vào cột Rộng (vd "V inox cây 3m"), đơn vị vào cột Cao (cây, bộ…), số lượng vào SL.', {}],
-      ['• Thông tin khách: loại kính chọn từng ô (Cường Lực / An Toàn, độ dày, hãng, màu), loại sập + màu sập, sơn ngoài (CÓ + màu), Lưu ý có ô Bát to, Bát nhỏ và ô ghi thêm. Ô chọn chỉ là gợi ý, gõ chữ khác vẫn được. App ghép các ô trên cùng hàng lại.', {}],
+      ['• Thông tin khách: Khách hàng chọn trong danh sách (các khách đã có trên app) hoặc gõ tên mới; loại kính chọn từng ô (Cường Lực / An Toàn, độ dày, hãng, màu), loại sập + màu sập, sơn ngoài (CÓ + màu), Lưu ý có ô Bát to, Bát nhỏ và ô ghi thêm. Ô chọn chỉ là gợi ý, gõ chữ khác vẫn được. App ghép các ô trên cùng hàng lại.', {}],
       ['• Có số đo trong phiếu thì bảng này là TOÀN BỘ số đo của công trình: tấm có trên app mà không có trong phiếu sẽ bị xóa. Muốn sửa số đo đã có, tải "phiếu điền sẵn" của công trình rồi sửa trên đó.', {}],
       ['• Cột "Cần hình vẽ": chọn "Có" ở tấm cần hình vẽ riêng khi đặt nhà máy (tấm xéo, khoét…). Vẫn ghi đủ Rộng, Cao để báo giá; đơn đặt kính bỏ số của tấm này và kèm hình vẽ của tầng (đính ở tab Đặt kính trên app).', {}],
       ...(ct ? [['• Ô "Thợ đo:" = người đi đo, phụ trách số liệu (người của bước đi đo ở Tiến độ). Tên này in ở đầu bản số đo gốc để thợ xác nhận trên app.', {}]] : []),
@@ -741,6 +752,10 @@ const DomPhieu = (function () {
     nhanO(4, 1, 'Mã công trình:', tt.id || '', 2, '@');
     nhanO(4, P2, 'Ngày đặt:', tt.ngayDat ? ngayExcel(tt.ngayDat) : '', rongP, 'dd/mm/yyyy');
     nhanO(5, 1, 'Khách hàng:', tt.tenKhach, 5);
+    const dsK = sua ? dsKhachPhieu(du.dsKhach) : [];
+    if (dsK.length) {
+      ws.getCell(5, 3).dataValidation = { type: 'list', allowBlank: true, formulae: ["'" + SHEET_DS_KHACH + "'!$A$1:$A$" + dsK.length], showErrorMessage: false };
+    }
     nhanO(5, P2, 'Điện thoại:', tt.sdt || '', rongP, '@');
     nhanO(6, 1, 'Địa chỉ thi công:', tt.diaChi, 5);
     nhanO(6, P2, 'Link Drive:', tt.linkDrive, rongP);
@@ -882,6 +897,11 @@ const DomPhieu = (function () {
         });
       }
     }
+    if (dsK.length) {
+      const wk = wb.addWorksheet(SHEET_DS_KHACH, { state: 'hidden' });
+      dsK.forEach((t, i) => { wk.getCell(i + 1, 1).value = t; });
+      wk.getColumn(1).width = 40;
+    }
     wb.views = [{ activeTab: 1 }];
     return wb;
   }
@@ -949,6 +969,6 @@ const DomPhieu = (function () {
   const tenTep = (vaiTro, ct) => ('Phiếu nhập V3 - ' + VAI[vaiTro].ten + (ct ? ' - ' + ct.id + ' - ' + (ct.tenKhach || '') : ' - mẫu trống'))
     .replace(/[\\/:*?"<>|\r\n\t]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120) + '.xlsx';
 
-  return { MAU_SO, SHEET, VAI, TRUONG_TT, DS_PHIEU, coQuyen, laSheet, tenSheet, docKieu, tenKieu, docBuoc, docLoaiTC, docNhan, doc, coCongTrinh, keHoach,
+  return { MAU_SO, SHEET, VAI, TRUONG_TT, DS_PHIEU, dsKhachPhieu, coQuyen, laSheet, tenSheet, docKieu, tenKieu, docBuoc, docLoaiTC, docNhan, doc, coCongTrinh, keHoach,
     soSanhSoDo, soSanhGia, giaTriExcel, docSo, taoSo, tenTep, layHienTai, thucHien };
 })();

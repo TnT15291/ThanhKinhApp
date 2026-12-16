@@ -47,7 +47,9 @@
     try {
       const ExcelJS = await V3.XUAT.napTV('exceljs');
       const du = { dsBuoc: V3.dsBuoc(), dsTrangThai: dsTrangThai(), dsNguoi: V3.danhMuc('tho').map(t => t.ten), danhMuc: (V3.S.du && V3.S.du.danhMuc) || {},
-        dsLoaiKinh: V3.danhMuc('loai_kinh').map(x => x.ten) };
+        dsLoaiKinh: V3.danhMuc('loai_kinh').map(x => x.ten),
+        // Ô chọn Khách hàng: tên khách trên app. Vai trò bị quản trị ẩn tên thì máy chủ đã bỏ tên khỏi dữ liệu, nên chỉ còn danh sách mẫu.
+        dsKhach: ((V3.S.du && V3.S.du.congTrinh) || []).filter(c => c.trangThai !== 'da_xoa').map(c => c.tenKhach) };
       if (ctId) Object.assign(du, await DomPhieu.layHienTai(V3.goi, ctId, v));
       if (du.congTrinh) du.congTrinh = (await V3.coTen({ thongTin: du.congTrinh })).thongTin; // phiếu tải về luôn có tên khách, kể cả khi màn hình đang ẩn
       const wb = DomPhieu.taoSo(ExcelJS, v, du);

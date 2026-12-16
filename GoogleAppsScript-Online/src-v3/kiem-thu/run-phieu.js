@@ -136,6 +136,19 @@ function phieuSoDo(info, dong, cot) {
     ok(trong.ws.getCell('D7').dataValidation && /An Toàn/.test(trong.ws.getCell('D7').dataValidation.formulae[0]) && /Khung hèm/.test(trong.ws.getCell('J13').dataValidation.formulae[0]), 'có ô chọn loại kính, kiểu lắp Khung hèm');
     ok(/T1,T2.*Tr1.*Trệt.*Phụ kiện/.test((trong.ws.getCell('B13').dataValidation || { formulae: [''] }).formulae[0]) && !trong.ws.getCell('B13').dataValidation.showErrorMessage && trong.ws.getCell('J12').value === 'Kiểu lắp', 'cột Tầng / nhóm có ô chọn (gõ tên khác vẫn được); tiêu đề Kiểu lắp', trong.ws.getCell('B13').dataValidation);
     ok(P.TRUONG_TT.every(k => !trong.p.thongTin[k]), 'phiếu trống đọc lại: không có thông tin nào', trong.p.thongTin);
+    // Ô chọn Khách hàng: mẫu cố định + tên khách trên app, ở sheet ẩn (danh sách dài quá 255 ký tự).
+    ok(P.dsKhachPhieu(['Đồng Hải Phát', 'asahi', ' Anh  Tuấn ', '', null]).join('|') === 'Hải Phát|Asahi|Minh Anh|Vĩnh Lương|Trường Thành|Thang HN|Fucasi|E Home|Anh Tuấn|Đồng Hải Phát', 'danh sách khách: mẫu trước, tên trên app theo ABC, bỏ trùng và ô trống');
+    {
+      const nhieu = Array.from({ length: 60 }, (_, i) => 'Khách số ' + (i + 1));
+      const wb = P.taoSo(ExcelJS, 'nhan_vien', { dsBuoc: [], dsKhach: nhieu }), wb2 = new ExcelJS.Workbook();
+      await wb2.xlsx.load(await wb.xlsx.writeBuffer());
+      const dv = wb2.getWorksheet('Số đo').getCell('C5').dataValidation || {}, wk = wb2.getWorksheet('Danh sách khách');
+      ok(dv.type === 'list' && dv.formulae[0] === "'Danh sách khách'!$A$1:$A$68" && !dv.showErrorMessage, 'ô Khách hàng có ô chọn lấy từ sheet ẩn, gõ tên mới vẫn được', dv);
+      ok(wk && wk.state === 'hidden' && wk.getCell('A1').value === 'Hải Phát' && wk.getCell('A68').value === 'Khách số 60', 'sheet ẩn có đủ 68 tên (sắp theo ABC)', wk && wk.getCell('A68').value);
+      ok(wb2.worksheets[wb2.worksheets.length - 1].name === 'Danh sách khách' && P.doc(P.docSo(wb2)).ok !== undefined && !P.tenSheet('Danh sách khách'), 'sheet ẩn nằm cuối, đọc phiếu bỏ qua sheet này');
+      const tho = P.taoSo(ExcelJS, 'tho', { dsBuoc: [], dsKhach: nhieu });
+      ok(!tho.getWorksheet('Danh sách khách') && !tho.getWorksheet('Số đo').getCell('C5').dataValidation, 'phiếu của thợ không có danh sách khách');
+    }
     const ct = { id: 'TK-26-099', tenKhach: 'Đồng Hải Phát', diaChi: 'Văn Hương – Đồ Sơn', loaiKinh: 'Kính An Toàn 8.38 mm Hải Long FTD', loaiSap: 'Sập 25mm, Màu sập: Màu ghi', mauSonNgoai: 'Khung màu vàng, sơn màu 1292', luuY: 'Bát to = 12, Bát nhỏ = 4, Giao trước 8h' };
     const lai = await docLai(ct);
     ok(lai.ws.getCell('D7').value === 'An Toàn' && lai.ws.getCell('G7').value === 'FTD' && lai.ws.getCell('D8').value === 'Màu ghi' && lai.ws.getCell('I8').value === 'CÓ' && lai.ws.getCell('C10').value === '12', 'chia đúng ô');
@@ -156,7 +169,7 @@ function phieuSoDo(info, dong, cot) {
     const ht = await P.layHienTai(goiCua(NV), 'TK-26-031', 'nhan_vien');
     const o = opts('nhan_vien');
     const wb = P.taoSo(ExcelJS, 'nhan_vien', Object.assign({}, ht, { dsBuoc: o.dsBuoc, dsTrangThai: o.dsTrangThai, dsNguoi: ['Tuấn', 'Phú'] }));
-    ok(wb.worksheets.map(w => w.name).join('|') === 'Hướng dẫn|Số đo|Tiến độ|Thu chi', 'các sheet của Nhân viên', wb.worksheets.map(w => w.name));
+    ok(wb.worksheets.map(w => w.name).join('|') === 'Hướng dẫn|Số đo|Tiến độ|Thu chi|Danh sách khách', 'các sheet của Nhân viên (Danh sách khách là sheet ẩn)', wb.worksheets.map(w => w.name));
     nvBuf = await wb.xlsx.writeBuffer();
     const wb2 = new ExcelJS.Workbook(); await wb2.xlsx.load(nvBuf);
     const p = P.doc(P.docSo(wb2, 'x.xlsx'));
