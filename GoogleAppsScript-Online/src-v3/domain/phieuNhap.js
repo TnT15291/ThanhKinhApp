@@ -81,6 +81,8 @@ const DomPhieu = (function () {
         }
         // Mẫu có chữ cố định "Kính " ở ô đầu loại kính: chỉ có chữ đó = chưa điền. Sơn ngoài "CÓ | màu" → lấy màu.
         if (k === 'loaiKinh' && phan.length === 1 && fold(phan[0].gt) === 'kinh') { out[k] = ''; continue; }
+        // Nhãn Lưu ý viết kiểu khác ("Kẹp Định vị=", "Vinox =") → chữ chuẩn, để phiếu điền sẵn đọc lại không báo đổi.
+        if (k === 'luuY') phan.forEach(p => { const x = p.goiY && LUU_Y.find(l => l[2].test(p.goiY + ' ')); if (x) p.goiY = x[1].trim(); });
         if (k === 'mauSonNgoai' && phan.length > 1 && !phan[0].goiY && fold(phan[0].gt) === 'co') phan.shift();
         if (phan.length === 1 && !phan[0].goiY) { out[k] = phan[0].gt; continue; }
         out[k] = phan.map((p, i) => (i ? (p.goiY || phan[i - 1].goiY ? ', ' : ' ') : '') + (p.goiY ? p.goiY + ' ' : '') + chu(p.gt)).join('');
@@ -657,11 +659,21 @@ const DomPhieu = (function () {
   }
   function tachSap(s) { const g = chu(s), m = /^(.*?), Màu sập: (.+)$/.exec(g); return m ? { sap: m[1], mau: m[2] } : { sap: g, mau: '' }; }
   function tachSon(s) { const g = chu(s), f = fold(g); return !g ? { co: '', mau: '' } : f === 'khong' || f === 'co' ? { co: g, mau: '' } : { co: 'CÓ', mau: g }; }
+  // Hàng Lưu ý theo phiếu Drive của chủ (17/12/2026): Bát to, Bát nhỏ, Kẹp định vị, V inox, rồi ô ghi thêm.
+  // Đọc được cả cách viết trên phiếu Drive ("Kẹp Định vị=", "Vinox =").
+  const LUU_Y = [['to', 'Bát to = ', /^Bát to\s*=\s*/iu], ['nho', 'Bát nhỏ = ', /^Bát nhỏ\s*=\s*/iu],
+    ['kep', 'Kẹp định vị = ', /^Kẹp định vị\s*=\s*/iu], ['vinox', 'V inox = ', /^V ?inox\s*=\s*/iu]];
   function tachLuuY(s) {
-    let con = String(s === null || s === undefined ? '' : s), to = '', nho = '';
-    const m1 = /^Bát to = ([^,\n]*)(?:, |$)/.exec(con); if (m1) { to = m1[1]; con = con.slice(m1[0].length); }
-    const m2 = /^Bát nhỏ = ([^,\n]*)(?:, |$)/.exec(con); if (m2) { nho = m2[1]; con = con.slice(m2[0].length); }
-    return { to, nho, khac: con };
+    let con = String(s === null || s === undefined ? '' : s);
+    const kq = {};
+    LUU_Y.forEach(([k, , re]) => {
+      kq[k] = '';
+      const m = re.exec(con); if (!m) return;
+      const sau = con.slice(m[0].length), g = /^([^,\n]*)(?:, |$)/.exec(sau);
+      kq[k] = g[1]; con = sau.slice(g[0].length);
+    });
+    kq.khac = con;
+    return kq;
   }
   const chuCot = n => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   // Ngày ghi dạng số sê-ri của Excel (số ngày từ 30/12/1899) + định dạng dd/mm/yyyy: Excel và Google Sheets đều hiện là ngày.
@@ -716,7 +728,7 @@ const DomPhieu = (function () {
       ['• Để trống một hàng giữa hai cụm số = hai nhóm khác nhau. Cụm sau không ghi tên thì app tự đặt tên tiếp theo.', {}],
       ['• Kiểu lắp chọn ở từng hàng: Lọt khung (trừ ' + ((du.truMacDinh && du.truMacDinh.rong) || 15) + '/' + ((du.truMacDinh && du.truMacDinh.cao) || 15) + ' mm), Phủ khung (phủ bì, không trừ), Khung hèm (rộng giữ nguyên, cao trừ 25 mm) hoặc "Tùy chỉnh 10/20" (trừ rộng/cao). Trong một nhóm mà đổi kiểu lắp thì app tách thành nhóm riêng cùng tên. Hàng không chọn thì theo hàng trên.', {}],
       ['• Phụ kiện: gõ tên vào cột Rộng (vd "V inox cây 3m"), đơn vị vào cột Cao (cây, bộ…), số lượng vào SL.', {}],
-      ['• Thông tin khách: Khách hàng chọn trong danh sách (các khách đã có trên app) hoặc gõ tên mới; loại kính chọn từng ô (Cường Lực / An Toàn, độ dày, hãng, màu), loại sập + màu sập, sơn ngoài (CÓ + màu), Lưu ý có ô Bát to, Bát nhỏ và ô ghi thêm. Ô chọn chỉ là gợi ý, gõ chữ khác vẫn được. App ghép các ô trên cùng hàng lại.', {}],
+      ['• Thông tin khách: Khách hàng chọn trong danh sách (các khách đã có trên app) hoặc gõ tên mới; loại kính chọn từng ô (Cường Lực / An Toàn, độ dày, hãng, màu), loại sập + màu sập, sơn ngoài (CÓ + màu), Lưu ý có ô Bát to, Bát nhỏ, Kẹp định vị, V inox và ô ghi thêm. Ô chọn chỉ là gợi ý, gõ chữ khác vẫn được. App ghép các ô trên cùng hàng lại.', {}],
       ['• Có số đo trong phiếu thì bảng này là TOÀN BỘ số đo của công trình: tấm có trên app mà không có trong phiếu sẽ bị xóa. Muốn sửa số đo đã có, tải "phiếu điền sẵn" của công trình rồi sửa trên đó.', {}],
       ['• Cột "Cần hình vẽ": chọn "Có" ở tấm cần hình vẽ riêng khi đặt nhà máy (tấm xéo, khoét…). Vẫn ghi đủ Rộng, Cao để báo giá; đơn đặt kính bỏ số của tấm này và kèm hình vẽ của tầng (đính ở tab Đặt kính trên app).', {}],
       ...(ct ? [['• Ô "Thợ đo:" = người đi đo, phụ trách số liệu (người của bước đi đo ở Tiến độ). Tên này in ở đầu bản số đo gốc để thợ xác nhận trên app.', {}]] : []),
@@ -782,7 +794,9 @@ const DomPhieu = (function () {
       nhanO(9, P2, 'Thợ đo:', bDo ? bDo.nguoi : '', rongP);
       if (sua && du.dsNguoi && du.dsNguoi.length) dsChon(ws, ws.getCell(9, P2 + 2), du.dsNguoi);
     }
-    nhan(10, 1, 'Lưu ý:'); oGoiY(10, 2, 'Bát to = '); oDien(10, 3, ly.to); oGoiY(10, 4, 'Bát nhỏ = '); oDien(10, 5, ly.nho); oDien(10, 6, ly.khac, null, soCot);
+    nhan(10, 1, 'Lưu ý:');
+    LUU_Y.forEach(([k, chuGoiY], i) => { oGoiY(10, 2 + 2 * i, chuGoiY); ws.getCell(10, 2 + 2 * i).alignment = { vertical: 'top', wrapText: true }; oDien(10, 3 + 2 * i, ly[k]); });
+    oDien(10, 2 + 2 * LUU_Y.length, ly.khac, null, soCot);
     ws.getRow(10).height = 32;
     // Hàng 11 (nhóm) + 12 (tên cột)
     hangTieuDe(ws, HANG_TIEU_DE, cot.map(c => [c[0], c[1], c[3]]));

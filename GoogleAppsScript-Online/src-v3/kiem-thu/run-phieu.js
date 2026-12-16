@@ -85,6 +85,10 @@ function phieuSoDo(info, dong, cot) {
     m[7][3] = ''; m[9][2] = 2; m[9][4] = 3;
     const t2 = P.doc({ sheets: { 'Số đo': m } }).thongTin;
     ok(t2.loaiSap === 'Sập 25mm' && t2.luuY === 'Bát to = 2, Bát nhỏ = 3', 'gợi ý có điền thì ghép; gợi ý trống thì bỏ', t2);
+    // Hàng Lưu ý như phiếu Drive 17/12/2026: thêm "Kẹp Định vị=", "Vinox =" và ô ghi thêm.
+    m[9] = ['Lưu ý:', 'Bát to = ', 2, 'Bát nhỏ = ', 3, 'Kẹp Định vị=', 6, 'Vinox =', 4, 'Giao trước 8h'];
+    const tLy = P.doc({ sheets: { 'Số đo': m } }).thongTin;
+    ok(tLy.luuY === 'Bát to = 2, Bát nhỏ = 3, Kẹp định vị = 6, V inox = 4, Giao trước 8h', 'Lưu ý có Kẹp định vị, V inox (nhãn "Kẹp Định vị=", "Vinox =" của phiếu Drive ghi thành chữ chuẩn)', tLy.luuY);
     const td = P.doc({ sheets: { 'Tiến độ': [['TIẾN ĐỘ'], [''], [''], ['Mã công trình:', '', '', '', '(lấy theo sheet Số đo)'], ['Bước', 'Công việc', 'Ngày', 'Người phụ trách', 'Trạng thái', 'Ghi chú']] } });
     ok(td.ok && td.ma === '', 'chú thích trong ngoặc không phải mã', td.ma);
     m[6] = ['Chủng loại kính:', '', 'Kính ', '', '', '', '']; m[7][8] = 'Không'; m[7][9] = '';
@@ -152,6 +156,13 @@ function phieuSoDo(info, dong, cot) {
     const ct = { id: 'TK-26-099', tenKhach: 'Đồng Hải Phát', diaChi: 'Văn Hương – Đồ Sơn', loaiKinh: 'Kính An Toàn 8.38 mm Hải Long FTD', loaiSap: 'Sập 25mm, Màu sập: Màu ghi', mauSonNgoai: 'Khung màu vàng, sơn màu 1292', luuY: 'Bát to = 12, Bát nhỏ = 4, Giao trước 8h' };
     const lai = await docLai(ct);
     ok(lai.ws.getCell('D7').value === 'An Toàn' && lai.ws.getCell('G7').value === 'FTD' && lai.ws.getCell('D8').value === 'Màu ghi' && lai.ws.getCell('I8').value === 'CÓ' && lai.ws.getCell('C10').value === '12', 'chia đúng ô');
+    ok(['B10', 'D10', 'F10', 'H10'].map(a => trong.ws.getCell(a).value).join('|') === 'Bát to = |Bát nhỏ = |Kẹp định vị = |V inox = ', 'hàng Lưu ý: Bát to, Bát nhỏ, Kẹp định vị, V inox như phiếu Drive', ['B10', 'D10', 'F10', 'H10'].map(a => trong.ws.getCell(a).value));
+    for (const luuY of ['Bát to = 12, Bát nhỏ = 4, Kẹp định vị = 6, V inox = 2, Giao trước 8h', 'Kẹp định vị = 6, V inox = 2', 'Bát to = 12, V inox = 3']) {
+      const l2 = await docLai(Object.assign({}, ct, { luuY }));
+      ok(l2.p.thongTin.luuY === luuY, 'Lưu ý chia ra ô rồi đọc lại đúng chữ cũ: ' + luuY, [l2.p.thongTin.luuY, ...['C10', 'E10', 'G10', 'I10', 'J10'].map(a => l2.ws.getCell(a).value)]);
+    }
+    const l3 = await docLai(Object.assign({}, ct, { luuY: 'Bát to = 12, Bát nhỏ = 4, Kẹp định vị = 6, V inox = 2, Giao trước 8h' }));
+    ok(['C10', 'E10', 'G10', 'I10', 'J10'].map(a => l3.ws.getCell(a).value).join('|') === '12|4|6|2|Giao trước 8h', 'mỗi số vào đúng ô của nó');
     ok(['tenKhach', 'diaChi', 'loaiKinh', 'loaiSap', 'mauSonNgoai', 'luuY'].every(k => String(lai.p.thongTin[k]) === ct[k]), 'điền sẵn đọc lại ra đúng chữ cũ', lai.p.thongTin);
     const khac = await docLai({ id: 'TK-26-098', loaiKinh: 'Cường lực 10 ly', loaiSap: 'Sập màu ghi bạc (sơn)', mauSonNgoai: 'Không', luuY: 'Nhà 3 tầng\nT3 có ô nhỏ' });
     ok(khac.p.thongTin.loaiKinh === 'Cường lực 10 ly' && khac.p.thongTin.loaiSap === 'Sập màu ghi bạc (sơn)' && khac.p.thongTin.mauSonNgoai === 'Không' && khac.p.thongTin.luuY === 'Nhà 3 tầng\nT3 có ô nhỏ', 'chữ không chia được: giữ nguyên', khac.p.thongTin);
