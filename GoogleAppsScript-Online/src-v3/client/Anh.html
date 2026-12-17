@@ -529,11 +529,12 @@ dialog.an-lon .an-gc .gian { flex: 1; }
   /** Hình vẽ cho bản in / PDF: { tangId: data URL } (máy chủ đọc ảnh thật, trình duyệt chụp được vào PDF). */
   // Tab Đặt kính gọi sẵn khi mở (bấm In không phải chờ máy chủ); các tầng tải song song, một hình chỉ hỏi máy chủ một lần (DANG_IN).
   const IN = {}, DANG_IN = {};
-  async function hinhIn(ctId, tangIds) {
+  // ma (GĐ13e, bản số đo đã xác nhận): { tangId: mã tệp } đã xác nhận, in đúng hình đó thay cho hình hiện có của tầng.
+  async function hinhIn(ctId, tangIds, ma) {
     if (cu(ctId)) await tai(ctId);
     const theo = hinhTang(ctId), out = {};
     await Promise.all(tangIds.map(async t => {
-      const r = theo[t];
+      const r = ma ? (ma[t] ? { id: ma[t] } : null) : theo[t];
       if (!r) return;
       if (IN[r.id] === undefined) {
         IN[r.id] = await (DANG_IN[r.id] || (DANG_IN[r.id] = V3.goi('anhTamIn', { congTrinh: ctId, id: r.id })

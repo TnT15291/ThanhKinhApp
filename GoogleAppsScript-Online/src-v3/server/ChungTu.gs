@@ -115,6 +115,8 @@ function v3ChotChungTu_(p, nd) {
     if (loai === 'so_do') {
       if (!anh.sd.dong.length && !anh.sd.phuKien.length) throw Error('Chưa có số đo để xác nhận.');
       anh.xacNhan = { ten: (nd && nd.tenTho) || v3Email_(), email: v3Email_(), vaiTro: (nd && nd.vaiTro) || '' };
+      // GĐ13e: ghi hình vẽ từng tầng lúc xác nhận (mã tệp); thay / gỡ hình sau đó → "cần xác nhận lại".
+      anh.hinh = DomChungTu.hinhSoDo(anh.sd, DomTaiLieu.hinhTheoTang(dbDocBang_(ss, 'TaiLieu').filter(r => r.congTrinh === id)));
       // Xác nhận cả vật tư (15/12/2026): tính lại từ số đo + lựa chọn vật tư MỚI NHẤT như khi chốt đơn vật tư, lưu bản không giá (thợ đọc được).
       const vtRow = dbTim_(ss, 'VatTu', id);
       if (p.vatTuVersion !== undefined && p.vatTuVersion !== null && Number(p.vatTuVersion) !== Number(vtRow ? vtRow.version : 0)) throw daDoi('Vật tư', p.vatTuVersion, vtRow ? vtRow.version : 0);

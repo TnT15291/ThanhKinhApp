@@ -39,7 +39,12 @@
   let henLogo = null;
   const logo = () => henLogo || (henLogo = V3.goi('logoCongTy').then(r => r.dataUrl || '').catch(() => ''));
   async function chuanBi(a) {
-    a = await V3.IN.chuanBiIn(a); // đặt kính: ảnh tấm hình đặc biệt
+    a = await V3.IN.chuanBiIn(a); // đặt kính, bản số đo gốc: hình vẽ từng tầng (data URL)
+    if (a.loai === 'so_do' && a._hinh) { // Excel cần kích thước ảnh để chèn (GĐ13e)
+      const kt = {};
+      await Promise.all(Object.keys(a._hinh).map(async t => { kt[t] = await kichThuocAnh(a._hinh[t]); }));
+      a = Object.assign({}, a, { _hinhKt: kt });
+    }
     const ct = a.congTy || {};
     if (!ct.logo || /^data:/.test(ct.logo)) return a;
     return Object.assign({}, a, { congTy: Object.assign({}, ct, { logo: await logo() }) });
@@ -242,8 +247,27 @@
     X.o(X.r, 1, X.r, 6, 'TỔNG =', Object.assign({ vien: true, al: GIUA }, DAM)); X.so(7, sd.tongTam, FMT.so, DAM); X.so(8, sd.tongM2, FMT.m2, DAM);
     X.o(X.r, 9, X.r, 11, sd.soHinhVe ? sd.soHinhVe + ' tấm cần hình vẽ khi đặt nhà máy' : '', { vien: true, al: { vertical: 'middle', wrapText: true } });
     X.r++;
+    hinhExcel(X, a);
     // Phần vật tư in chung (a._kem: đơn vật tư không giá, phiếu cắt sập / cắt phôi sơn), như V3.VATTU.phanIn.
     (a._kem || []).forEach(x => (x.loai === 'vat_tu_don' ? phanDonVT : phanCatVT)(X, x));
+  }
+  // Hình vẽ từng tầng (GĐ13e) như bản in: nhãn tầng + ảnh (rộng ≤ 80% trang, cao ≤ 320 px). Ảnh webp / lỗi: ghi chữ thay ảnh.
+  function hinhExcel(X, a) {
+    const ds = a._hinh && X.wb ? DomChungTu.tangHinhVe(a.sd.dong, 'hinhVe') : [];
+    if (!ds.length) return;
+    X.r++;
+    X.o(X.r, 1, X.r, X.N, 'Hình vẽ (' + ds.length + ' tầng)', { font: { bold: true, size: 11 } }); X.r++;
+    ds.forEach(t => {
+      X.o(X.r, 1, X.r, X.N, (t.ky.length ? t.ky.join(', ') : t.tangTen || 'Tầng') + ' · tấm ' + t.tam.join(', ') + ' · cần hình vẽ khi đặt nhà máy', { font: { bold: true } }); X.r++;
+      const u = a._hinh[t.tangId], m = u && /^data:image\/(png|jpe?g|gif);base64,/.exec(u), kt = a._hinhKt && a._hinhKt[t.tangId];
+      if (!m || !kt || !kt[0] || !kt[1]) { X.o(X.r, 1, X.r, X.N, u ? '(Hình không chèn được vào Excel, xem bản PDF)' : 'Chưa có hình vẽ', { font: { italic: true, color: { argb: 'FFBB0000' } } }); X.r++; return; }
+      const tl = Math.min(1, X.rong * 7 * 0.8 / kt[0], 320 / kt[1]), w = Math.round(kt[0] * tl), cao = Math.round(kt[1] * tl);
+      const id = X.wb.addImage({ base64: u.split(',')[1], extension: m[1] === 'jpg' ? 'jpeg' : m[1] });
+      X.ws.addImage(id, { tl: { col: 0.1, row: X.r - 1 + 0.1 }, ext: { width: w, height: cao } });
+      const n = Math.ceil(cao / 20) + 1;
+      for (let i = 0; i < n; i++) X.ws.getRow(X.r + i).height = 15;
+      X.r += n;
+    });
   }
   // Bảng con của phần vật tư: o = [[cột đầu, cột cuối, chữ]] cho tiêu đề; dong = mảng giá trị cùng thứ tự; so = chỉ số cột canh phải.
   function bangCon(X, nhom, tieuDe, dsDong, phai) {
@@ -459,7 +483,7 @@
     const FONT = Object.assign({ name: 'Arial', size: 10 }, mau.font), MANH = { style: 'thin', color: { argb: 'FF000000' } };
     const VIEN = { top: MANH, left: MANH, bottom: MANH, right: MANH };
     // X: con trỏ dòng + hàm ghi ô dùng chung cho các bảng.
-    const X = { r: 1, r0: 0, FONT, ws, N: mau.cot.length, rong: mau.cot.reduce((t, w) => t + w, 0) };
+    const X = { r: 1, r0: 0, FONT, ws, wb, N: mau.cot.length, rong: mau.cot.reduce((t, w) => t + w, 0) };
     X.o = (r1, c1, r2, c2, v, k) => {
       if (r1 !== r2 || c1 !== c2) ws.mergeCells(r1, c1, r2, c2);
       const c = ws.getCell(r1, c1);

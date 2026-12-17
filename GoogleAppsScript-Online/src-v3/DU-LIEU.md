@@ -27,6 +27,7 @@ Quy ước:
 | `suCo` | TRUE/FALSE | Tính lại mỗi lần ghi Buoc, để lọc nhanh |
 | `buocHienTai` | 6 | Tính lại mỗi lần ghi Buoc |
 | `nguon`, `fileCuId` | `v2` + id file khách cũ | Chỉ có ở công trình được chuyển sang (GĐ9, Cài đặt → Dữ liệu cũ). Một file cũ chỉ chuyển một lần (trừ khi công trình đã xóa) |
+| `mauKeo` | "" / Màu Trắng | Thêm 17/12/2026, cột cuối (tự thêm khi lưu lần đầu). Trống = theo màu sập thật (`DomCongTrinh.mauSapThat`: sơn ngoài có màu thì màu sơn, không thì màu sập). Chỉ ghi khi keo khác màu sập; đổi màu sập ở đâu cũng xóa màu keo riêng (`keoTheoSap`). Sửa ở form thông số đầu Số đo |
 |  | `nhan_ban` + mã công trình gốc | GĐ10: tạo bằng "Tạo mới từ đây" (YC-008). Trống = tạo mới bình thường |
 
 ## SoDo – một dòng mỗi công trình
@@ -91,11 +92,11 @@ Khi `tuDong = TRUE`, dòng này do đơn Đặt kính hoặc Vật tư sinh ra v
 | `anhChup` (JSON) | Toàn bộ số liệu lúc chốt, để in lại y nguyên (YC-056) và so khác biệt |
 | `tong`, `pdfId`, `chotLuc`, `chotBoi`, `daGui` | |
 
-Loại `so_do` (thêm 15/12/2026) = **bản số đo gốc**. Nháp không lưu dòng (dựng từ SoDo). "Xác nhận" = chốt `TK-…:so_do:vN`: `anhChup.sd` (các dòng tấm, phụ kiện, tổng), `anhChup.thoDo` (tên thợ phụ trách bước đi đo), `anhChup.xacNhan` = `{ten, email, vaiTro}` người bấm xác nhận, `anhChup.vt` (thêm 15/12/2026, xác nhận cả vật tư) = vật tư lúc xác nhận theo `DomVatTu.banXacNhan`: như `VatTu.ketQua` nhưng **không có giá** (thợ đọc được), chỉ dòng đơn có SL đặt; công trình rất lớn thì `rutGon` (bỏ bảng loại số đo). Bản xác nhận trước 15/12/2026 không có `vt`. `tong` để trống.
+Loại `so_do` (thêm 15/12/2026) = **bản số đo gốc**. Nháp không lưu dòng (dựng từ SoDo). "Xác nhận" = chốt `TK-…:so_do:vN`: `anhChup.sd` (các dòng tấm, phụ kiện, tổng), `anhChup.thoDo` (tên thợ phụ trách bước đi đo), `anhChup.xacNhan` = `{ten, email, vaiTro}` người bấm xác nhận, `anhChup.vt` (thêm 15/12/2026, xác nhận cả vật tư) = vật tư lúc xác nhận theo `DomVatTu.banXacNhan`: như `VatTu.ketQua` nhưng **không có giá** (thợ đọc được), chỉ dòng đơn có SL đặt; công trình rất lớn thì `rutGon` (bỏ bảng loại số đo). Bản xác nhận trước 15/12/2026 không có `vt`. `tong` để trống. GĐ13e (17/12/2026): `anhChup.hinh` = `{ tangId: mã TaiLieu }` hình vẽ từng tầng lúc xác nhận (bản cũ không có).
 
 ## VatTu – kết quả bộ tính vật tư
 
-`id` (= công trình), `ketQua` (JSON tóm tắt như `TKVT_KET_QUA` hiện tại), `xacNhan` (JSON), `donVatTu` (JSON: các dòng đã sửa tay, giữ lại khi tính lại), `tinhLuc`. Từ GĐ13d (17/12/2026) `xacNhan` chỉ còn dùng `MAU_KEO` và `PS:…` (vật tư phát sinh), `DONG:…`; khóa cũ `KIEU_SAP`, `MAU_SAP`, `LOAI:…`, `VAI:…`, `V_OPT`, `KEP`, `BAT_NHO` còn đọc được nhưng không ảnh hưởng: sơn ngoài, màu sập, bát, kẹp định vị, V inox lấy từ `mauSonNgoai`, `loaiSap`, `luuY` của CongTrinh; loại kính theo `kieuLap` từng tấm.
+`id` (= công trình), `ketQua` (JSON tóm tắt như `TKVT_KET_QUA` hiện tại), `xacNhan` (JSON), `donVatTu` (JSON: các dòng đã sửa tay, giữ lại khi tính lại), `tinhLuc`. Từ GĐ13d (17/12/2026) `xacNhan` chỉ còn dùng `PS:…` (vật tư phát sinh), `DONG:…`; khóa cũ `KIEU_SAP`, `MAU_SAP`, `MAU_KEO` (màu keo chuyển sang cột `mauKeo` của CongTrinh, 17/12/2026), `LOAI:…`, `VAI:…`, `V_OPT`, `KEP`, `BAT_NHO` còn đọc được nhưng không ảnh hưởng: sơn ngoài, màu sập, bát, kẹp định vị, V inox lấy từ `mauSonNgoai`, `loaiSap`, `luuY` của CongTrinh; loại kính theo `kieuLap` từng tấm.
 
 ## DanhMuc
 

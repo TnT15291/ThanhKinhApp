@@ -356,31 +356,39 @@
     return trang;
   }
   /**
-   * Hình vẽ đính kèm đơn đặt kính (15/12/2026): mỗi tầng có tấm cần hình vẽ một hình (có thể gồm nhiều tấm), in sau bảng.
-   * Hình lấy theo mã tầng lúc in (bản chốt cũng in hình hiện có). In / PDF / Telegram: a._hinh = { tangId: data URL } do chuanBiIn chuẩn bị;
-   * xem trước trên màn hình: ảnh nhỏ của Drive. Tầng chưa có hình: in ô trống "Chưa có hình vẽ" để nhà máy biết còn thiếu.
+   * Hình vẽ đính kèm (15/12/2026): mỗi tầng có tấm cần hình vẽ một hình (có thể gồm nhiều tấm), in sau bảng.
+   * Đơn đặt kính: hình lấy theo mã tầng lúc in (bản chốt cũng in hình hiện có). Bản số đo gốc (GĐ13e): bản đã xác nhận in đúng hình đã xác nhận
+   * (a.hinh = { tangId: mã tệp }), bản nháp in hình hiện có. In / PDF / Excel / Telegram: a._hinh = { tangId: data URL } do chuanBiIn chuẩn bị;
+   * xem trước trên màn hình: ảnh nhỏ của Drive. Tầng chưa có hình: in ô trống "Chưa có hình vẽ" để nhà máy / thợ biết còn thiếu.
    */
   const henAnh = {};
+  const tangCoHinh = a => (a.dk ? DomChungTu.tangHinhVe(a.dk.dong) : a.loai === 'so_do' && a.sd ? DomChungTu.tangHinhVe(a.sd.dong, 'hinhVe') : []);
+  // Dòng tệp hình của một tầng: theo mã đã xác nhận (nếu có) hoặc hình hiện có của tầng.
+  function dongHinh(a, ctId, tangId) {
+    const A = V3.ANH, ds = A.st(ctId).ds || [];
+    if (a.loai === 'so_do' && a.hinh) return a.hinh[tangId] ? ds.find(r => String(r.id) === a.hinh[tangId]) || { id: a.hinh[tangId] } : null;
+    return A.hinhTang(ctId)[tangId] || null;
+  }
   function hinhTang(a) {
-    if (!a.dk || !V3.ANH) return null;
-    const ds = DomChungTu.tangHinhVe(a.dk.dong);
+    if ((!a.dk && a.loai !== 'so_do') || !V3.ANH) return null;
+    const ds = tangCoHinh(a);
     if (!ds.length) return null;
     const ctId = a.thongTin && a.thongTin.id;
     if (!a._hinh && ctId && !V3.ANH.st(ctId).ds && V3.ANH.st(ctId).tt !== 'loi') { if (!henAnh[ctId]) henAnh[ctId] = V3.ANH.tai(ctId).then(() => { delete henAnh[ctId]; baoDoi(ctId); }); }
-    const theo = a._hinh ? null : V3.ANH.hinhTang(ctId);
-    const src = t => (a._hinh ? a._hinh[t.tangId] || null : theo[t.tangId] ? V3.ANH.srcXem(theo[t.tangId]) : null);
-    return h('section', { class: 'a4-hinh' }, h('h2', { text: 'Hình vẽ đính kèm (' + ds.length + ' tầng)' }),
+    const src = t => { if (a._hinh) return a._hinh[t.tangId] || null; const r = dongHinh(a, ctId, t.tangId); return r && r.fileId ? V3.ANH.srcXem(r) : null; };
+    const sd = a.loai === 'so_do';
+    return h('section', { class: 'a4-hinh' }, h('h2', { text: (sd ? 'Hình vẽ (' : 'Hình vẽ đính kèm (') + ds.length + ' tầng)' }),
       h('table', null, h('tbody', null, ds.map(t => { const u = src(t); return h('tr', null, h('td', null,
-        h('div', { class: 'a4-hinh-nhan' }, h('b', { text: (t.ky.length ? t.ky.join(', ') : t.tangTen || 'Tầng') }), ' · tấm ' + t.tam.join(', ') + ' · cắt theo hình vẽ'),
+        h('div', { class: 'a4-hinh-nhan' }, h('b', { text: (t.ky.length ? t.ky.join(', ') : t.tangTen || 'Tầng') }), ' · tấm ' + t.tam.join(', ') + (sd ? ' · cần hình vẽ khi đặt nhà máy' : ' · cắt theo hình vẽ')),
         h('div', { class: 'a4-hinh-anh' }, u ? (() => { const i = h('img', { src: u, alt: 'Hình vẽ ' + (t.tangTen || '') }); i.addEventListener('error', () => i.replaceWith(h('i', { class: 'muted', text: '(hình hiện khi In / PDF)' }))); return i; })()
           : h('i', { class: 'a4-hinh-thieu', text: 'Chưa có hình vẽ' })))); }))));
   }
-  // Trước khi in / xuất PDF / gửi: đổi hình vẽ sang data URL (trình duyệt chụp được vào PDF).
+  // Trước khi in / xuất PDF / Excel / gửi: đổi hình vẽ sang data URL (trình duyệt chụp được vào PDF).
   async function chuanBiIn(a) {
-    if (!a || a.loai !== 'dat_kinh' || !a.dk || !V3.ANH || a._hinh) return a;
-    const tg = DomChungTu.tangHinhVe(a.dk.dong).map(t => t.tangId);
+    if (!a || !(a.loai === 'dat_kinh' && a.dk || a.loai === 'so_do' && a.sd) || !V3.ANH || a._hinh) return a;
+    const tg = tangCoHinh(a).map(t => t.tangId);
     if (!tg.length) return a;
-    try { return Object.assign({}, a, { _hinh: await V3.ANH.hinhIn(a.thongTin.id, tg) }); }
+    try { return Object.assign({}, a, { _hinh: await V3.ANH.hinhIn(a.thongTin.id, tg, a.loai === 'so_do' ? a.hinh : null) }); }
     catch (e) { V3.bao('Chưa lấy được hình vẽ để in: ' + e.message, { loi: true }); return a; }
   }
   // Bản in của tab khác (GĐ7: đơn vật tư, phiếu cắt sập) đăng ký vào đây, dùng chung đầu trang / chân trang / hộp in.
@@ -420,6 +428,6 @@
   const baoDoiTang = (chot, khac) => h('p', { class: 'bao', style: 'margin:0', text: 'Tên, vị trí hoặc kiểu lắp của tầng đã đổi sau bản chốt v' + chot.phienBan + ' (số tấm và tiền không đổi). Bản chốt vẫn in theo tên cũ; chốt lại nếu muốn in tên mới.' });
   // Dòng tiêu đề tầng trong bảng trên màn hình: đặt trước dòng i nếu dòng đó mở đầu một tầng.
   const hangTang = (a, ds, i, soCot) => { const t = (a.tang || []).find(x => x.id === ds[i].tangId); return t && (!i || ds[i - 1].tangId !== ds[i].tangId) ? h('tr', { class: 'tang' }, h('td', { colspan: soCot, text: t.nhan })) : null; };
-  V3.IN = { baoDoiTang, hangTang, ve, veThat, inRa, chuanBiIn, so, tien, td, tdKy, thanTheoTang, dau, chan, congNo, them: (loai, fn) => { VE_THEM[loai] = fn; } };
+  V3.IN = { baoDoiTang, hangTang, ve, veThat, inRa, chuanBiIn, hinhTang, so, tien, td, tdKy, thanTheoTang, dau, chan, congNo, them: (loai, fn) => { VE_THEM[loai] = fn; } };
 })();
 </script>

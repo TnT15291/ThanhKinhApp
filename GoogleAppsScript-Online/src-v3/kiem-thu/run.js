@@ -692,7 +692,15 @@ phan('GĐ13b · Thông số công trình: tách / ghép loại kính, sập, sơ
   ok(L.every(x => D.ghepLuuY(D.tachLuuY(x)) === x), 'lưu ý: tách rồi ghép ra đúng chữ cũ (cả xuống dòng)', L.map(x => D.ghepLuuY(D.tachLuuY(x))));
   const ly = D.tachLuuY('Bát to = 3\nT7 có hộp');
   ok(ly.to === '3' && ly.khac === 'T7 có hộp' && D.ghepLuuY(Object.assign(ly, { kep: '6', to: '' })) === 'Kẹp định vị = 6\nT7 có hộp' && D.ghepLuuY({ to: '4', khac: '' }) === 'Bát to = 4',
-    'đổi một số: giữ chữ ghi thêm; số trống bỏ', D.ghepLuuY(ly));
+    'đổi một số: giữ chữ ghi thêm; số trống bỏ', D.ghepLuuY(ly));  // Màu keo (17/12/2026): theo màu sập, trống = theo; ghi chỉ khi khác màu sập
+  const ctK = { loaiSap: 'Sập 25mm, Màu sập: Màu ghi', mauSonNgoai: 'Không' };
+  ok(D.mauKeo(ctK) === 'Màu ghi' && D.mauKeo(Object.assign({}, ctK, { mauKeo: 'Màu Trắng' })) === 'Màu Trắng' && D.mauSapThat({ loaiSap: 'Màu sập: Màu ghi', mauSonNgoai: 'Đen mờ' }) === 'Đen mờ'
+    && D.mauSapThat({ loaiSap: 'Màu sập: Màu ghi', mauSonNgoai: 'CÓ' }) === 'Màu ghi' && D.mauKeo({}) === '', 'màu keo: theo màu sập thật (sơn ngoài có màu → màu sơn), ô riêng thắng');
+  ok(D.luuMauKeo('màu ghi', ctK) === '' && D.luuMauKeo(' Màu Trắng ', ctK) === 'Màu Trắng' && D.luuMauKeo('', ctK) === '', 'lưu màu keo: trùng màu sập (không phân biệt hoa thường) → trống');
+  const kts = (cu, td) => J(D.keoTheoSap(cu, Object.assign({}, td)));
+  ok(kts(Object.assign({ mauKeo: 'Trắng' }, ctK), { loaiSap: 'Sập 38mm, Màu sập: Màu đen' }).mauKeo === '' && kts(Object.assign({ mauKeo: 'Trắng' }, ctK), { loaiSap: 'Sập 38mm, Màu sập: Màu ghi' }).mauKeo === undefined
+    && kts(Object.assign({ mauKeo: 'Trắng' }, ctK), { loaiSap: 'Màu sập: Màu đen', mauKeo: 'Xám' }).mauKeo === 'Xám' && kts(ctK, { loaiSap: 'Màu sập: Màu đen' }).mauKeo === undefined
+    && kts(Object.assign({ mauKeo: 'Trắng' }, ctK), { luuY: 'x' }).mauKeo === undefined, 'đổi màu sập mà không gửi màu keo → bỏ màu keo riêng; cùng màu, có gửi keo, chưa có keo riêng → để nguyên');
 });
 
 phan('GĐ4 · Gộp, xung đột, gửi lại, hoàn tác', () => {
@@ -1009,7 +1017,11 @@ phan('15/12/2026 · Máy chủ: xác nhận bản số đo gốc, ghi người x
   ok(x.data.anhChup.thoDo === 'Phú' && x.data.anhChup.xacNhan.email === 'tho@gmail.com' && x.data.anhChup.sd.dong[0].hinhVe && x.data.anhChup.sd.dong[0].rong === 1284, 'bản xác nhận có tên thợ đo, số đo, đánh dấu hình vẽ', x.data.anhChup);
   const nk = D.g('dbDocBang_')(D.ss, 'NhatKy').filter(n => n.banGhi === id + ':so_do:v1');
   ok(nk.length === 1 && /xác nhận số đo gốc v1 · Phú/.test(nk[0].ghiChu) && nk[0].boi === 'tho@gmail.com', 'nhật ký ghi ai xác nhận', J(nk));
+  ok(JSON.stringify(x.data.anhChup.hinh) === '{}', 'GĐ13e: chưa có hình vẽ → bản xác nhận ghi hình rỗng', x.data.anhChup.hinh);
+  // GĐ13e: tải hình vẽ cho tầng T1 rồi xác nhận lại → bản ghi mã hình của tầng.
+  D.g('dbThem_')(D.ss, 'TaiLieu', { id: 'TL-hv1', congTrinh: id, fileId: 'f-hv1', ten: 'hinh.jpg', mime: 'image/jpeg', nhom: 'khao_sat', tangId: 't1', trangThai: '' });
   const y = goi('nv@gmail.com', 'xacNhanSoDo', { congTrinh: id });
+  ok(y.ok && y.data.anhChup.hinh && y.data.anhChup.hinh.t1 === 'TL-hv1', 'GĐ13e: xác nhận ghi mã hình vẽ từng tầng', y.data && y.data.anhChup.hinh);
   ok(y.ok && y.data.ban.phienBan === 2 && y.data.ban.chotBoi === 'nv@gmail.com', 'nhân viên cũng xác nhận được (v2)', y.error);
   const d = goi('tho@gmail.com', 'docChungTu', { congTrinh: id }).data;
   ok(d.moiNhat.so_do.phienBan === 2 && d.ban.filter(b => b.loai === 'so_do').length === 2, 'thợ thấy lịch sử xác nhận', d.ban);
@@ -1106,6 +1118,27 @@ phan('17/12/2026 · GĐ13c: kiểu lắp từng tấm (mặc định theo tầng
   ok(k2.coKhac && k2.doi.length === 1 && k2.doi[0].moi.tamId === 'a2', 'đổi kiểu lắp một tấm sau khi xác nhận → cần xác nhận lại', k2);
   const sd3 = JSON.parse(JSON.stringify(sd)); sd3.tang[0].tam[3].truRong = 6;
   ok(CTU.soSanh({ sd: CTU.soDoGoc(kq) }, { sd: CTU.soDoGoc(SD.tinh(sd3, MD)) }).coKhac, 'đổi mức trừ tùy chỉnh (in ở cột Kiểu lắp) → cần xác nhận lại');
+});
+
+phan('17/12/2026 · GĐ13e: hình vẽ của bản số đo gốc (ghi lúc xác nhận, so khác)', () => {
+  const CTU = T.g('DomChungTu');
+  const sd = { dong: [{ stt: 1, tangId: 'a', tangTen: 'T1', kyHieu: 'K1', hinhVe: true }, { stt: 2, tangId: 'a', tangTen: 'T1', hinhVe: false },
+    { stt: 3, tangId: 'b', tangTen: 'T2', hinhVe: true }, { stt: 4, tangId: 'c', tangTen: 'T3', hinhVe: false }] };
+  ok(CTU.tangHinhVe(sd.dong, 'hinhVe').map(t => t.tangId + ':' + t.tam.join('+')).join() === 'a:1,b:3' && CTU.tangHinhVe(sd.dong).length === 0, 'tầng cần hình theo cờ hinhVe (đặt kính vẫn theo theoHinh)');
+  const theo = { a: { id: 'H1' }, c: { id: 'H9' } };
+  ok(JSON.stringify(CTU.hinhSoDo(sd, theo)) === '{"a":"H1"}', 'chỉ ghi tầng có tấm cần hình vẽ và đã có hình');
+  ok(CTU.khacHinh(undefined, sd, theo).length === 0, 'bản xác nhận cũ (chưa ghi hình) → không báo');
+  ok(CTU.khacHinh({ a: 'H1' }, sd, theo).length === 0, 'cùng hình → khớp');
+  const k1 = CTU.khacHinh({ a: 'H1' }, sd, { a: { id: 'H2' }, b: { id: 'H3' } });
+  ok(k1.join('|') === 'Hình vẽ K1: đã thay|Hình vẽ T2: mới thêm', 'thay hình, thêm hình tầng khác', k1);
+  ok(CTU.khacHinh({ a: 'H1', b: 'H3' }, sd, { a: { id: 'H1' } }).join() === 'Hình vẽ T2: đã gỡ', 'gỡ hình');
+  const sd2 = { dong: sd.dong.map(d => Object.assign({}, d, { hinhVe: d.tangId === 'a' && d.hinhVe })) };
+  ok(CTU.khacHinh({ a: 'H1', b: 'H3' }, sd2, { a: { id: 'H1' }, b: { id: 'H3' } }).join() === 'Hình vẽ tầng đã bỏ: không còn tấm cần hình', 'tầng bỏ hết tấm cần hình sau xác nhận → báo');
+  // Hình theo tầng: hình mới nhất thắng, bỏ tệp đã xóa / không phải ảnh
+  const TL = T.g('DomTaiLieu');
+  const ht = TL.hinhTheoTang([{ id: 'x1', tangId: 'a', mime: 'image/jpeg', taoLuc: '2026-12-17T01:00:00Z' }, { id: 'x2', tangId: 'a', mime: 'image/png', taoLuc: '2026-12-17T02:00:00Z' },
+    { id: 'x3', tangId: 'b', mime: 'image/jpeg', trangThai: 'da_xoa' }, { id: 'x4', tangId: 'b', mime: 'application/pdf' }]);
+  ok(ht.a.id === 'x2' && !ht.b, 'hình của tầng: bản mới nhất, bỏ tệp đã xóa / không phải ảnh');
 });
 
 console.log('\n' + (soLoi ? '✗ ' + soLoi + ' lỗi, ' : '✓ 0 lỗi, ') + soDat + ' phép kiểm đạt.');

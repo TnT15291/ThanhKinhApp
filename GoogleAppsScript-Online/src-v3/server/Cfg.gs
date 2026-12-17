@@ -4,7 +4,7 @@
  * thêm cột mới vào cuối mảng là an toàn; KHÔNG đổi tên hay xóa cột đã có dữ liệu.
  */
 const V3 = Object.freeze({
-  phienBan: 'V3 · GĐ13d: vật tư đọc thẳng thông số công trình (sơn ngoài, màu sập, bát, kẹp định vị, V inox) và kiểu lắp từng tấm (17/12/2026)',
+  phienBan: 'V3 · GĐ13e: hình vẽ tải ở tab Số đo (dưới mỗi tầng), bản số đo gốc in kèm hình, xác nhận ghi hình (17/12/2026)',
   tenFileDuLieu: 'Thành Kính – Dữ liệu V3 (TEST)',
   tenFileMauIn: 'Thành Kính – Mẫu in V3 (TEST)',
   // Thư mục "Thành Kính V3 (TEST)" trong thư mục TEST. Bản thật sẽ có thư mục riêng (GĐ10).
@@ -23,7 +23,8 @@ const V3_META = ['id', 'version', 'taoLuc', 'taoBoi', 'capNhatLuc', 'capNhatBoi'
 // Tên sheet → danh sách cột. Bảng có META thì 6 cột META đứng sau các cột riêng (trừ id đứng đầu).
 const V3_BANG = Object.freeze({
   CongTrinh: ['id', 'tenKhach', 'sdt', 'diaChi', 'loaiKinh', 'loaiSap', 'mauSonNgoai', 'ngayDat', 'ngayLap', 'luuY',
-    'linkDrive', 'thuMucHoSo', 'trangThai', 'giaTri', 'suCo', 'buocHienTai', 'nguon', 'fileCuId'],
+    'linkDrive', 'thuMucHoSo', 'trangThai', 'giaTri', 'suCo', 'buocHienTai', 'nguon', 'fileCuId', 'mauKeo'],
+  // mauKeo (17/12/2026): màu keo ở form thông số đầu Số đo, chỉ ghi khi khác màu sập (trống = theo màu sập). Tự thêm cột khi lưu lần đầu.
   SoDo: ['id', 'json', 'json2', 'tongTam', 'tongM2', 'soTang'],
   Buoc: ['id', 'congTrinh', 'buoc', 'ngay', 'nguoi', 'trangThai', 'ghiChu'],
   ThanhToan: ['id', 'congTrinh', 'ngay', 'soTien', 'buoc', 'hinhThuc', 'nguoiThu', 'ghiChu', 'trangThai'],

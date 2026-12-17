@@ -164,15 +164,42 @@ const DomChungTu = (function () {
   }
   /**
    * Tầng có tấm cần hình vẽ (15/12/2026): [{ tangId, tangTen, tam: [stt], ky: [ký hiệu] }] theo thứ tự tầng. dong = dk.dong (hoặc ảnh chụp đã chốt).
-   * Mỗi tầng một hình vẽ (có thể gồm nhiều tấm), đính kèm ở tab Đặt kính, in sau bảng đặt kính.
+   * Mỗi tầng một hình vẽ (có thể gồm nhiều tấm). GĐ13e: tải hình ở tab Số đo & vật tư; in sau bảng đặt kính và bảng số đo gốc.
+   * truong: cờ của dòng ('theoHinh' với đơn đặt kính, 'hinhVe' với bản số đo gốc).
    */
-  function tangHinhVe(dong) {
-    const out = [], theo = {};
+  function tangHinhVe(dong, truong) {
+    const out = [], theo = {}, k = truong || 'theoHinh';
     (dong || []).forEach(d => {
-      if (!d.theoHinh) return;
+      if (!d[k]) return;
       if (!theo[d.tangId]) { theo[d.tangId] = { tangId: d.tangId, tangTen: d.tangTen || '', tam: [], ky: [] }; out.push(theo[d.tangId]); }
       theo[d.tangId].tam.push(d.stt);
       if (d.kyHieu && theo[d.tangId].ky.indexOf(d.kyHieu) < 0) theo[d.tangId].ky.push(d.kyHieu);
+    });
+    return out;
+  }
+
+  /**
+   * Hình vẽ của bản số đo gốc (GĐ13e): { tangId: mã tệp } của các tầng có tấm cần hình vẽ và đã có hình.
+   * theo = { tangId: dòng TaiLieu } (DomTaiLieu.hinhTheoTang). Lưu vào bản xác nhận để biết hình nào thợ đã xác nhận.
+   */
+  function hinhSoDo(sd, theo) {
+    const out = {};
+    tangHinhVe(sd && sd.dong, 'hinhVe').forEach(t => { const r = theo && theo[t.tangId]; if (r && r.id) out[t.tangId] = String(r.id); });
+    return out;
+  }
+  /**
+   * Hình vẽ đổi sau lần xác nhận: ['Hình vẽ T3: mới thêm' | 'đã thay' | 'đã gỡ']. cu = anhChup.hinh của bản xác nhận
+   * (bản cũ chưa ghi hình → không so). Chỉ xét tầng hiện có tấm cần hình vẽ, hoặc tầng đã có hình lúc xác nhận.
+   */
+  function khacHinh(cu, sd, theo) {
+    if (!cu || typeof cu !== 'object') return [];
+    const nay = hinhSoDo(sd, theo), ten = {}, out = [];
+    tangHinhVe(sd && sd.dong, 'hinhVe').forEach(t => { ten[t.tangId] = t.ky.length ? t.ky.join(', ') : t.tangTen || 'tầng'; });
+    const ds = Object.keys(ten).concat(Object.keys(cu).filter(t => !ten[t]));
+    ds.forEach(t => {
+      const a = cu[t] || '', b = nay[t] || '', nhan = 'Hình vẽ ' + (ten[t] || 'tầng đã bỏ');
+      if (a === b) return;
+      out.push(nhan + ': ' + (!a ? 'mới thêm' : !b ? (ten[t] ? 'đã gỡ' : 'không còn tấm cần hình') : 'đã thay'));
     });
     return out;
   }
@@ -447,5 +474,5 @@ const DomChungTu = (function () {
     return s;
   }
 
-  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, XIET_MAC_DINH, CHU_THEO_HINH, xietNhaMay, nangCapAnh, chuGhiChu, chuKieuLap, gopKieuLap, tangHinhVe, soDoGoc, soCham, IN_SDT, inSdt, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, gopKyHieu, congNoIn, kiemTraNhomTr, soSanh };
+  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, XIET_MAC_DINH, CHU_THEO_HINH, xietNhaMay, nangCapAnh, chuGhiChu, chuKieuLap, gopKieuLap, tangHinhVe, hinhSoDo, khacHinh, soDoGoc, soCham, IN_SDT, inSdt, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, gopKyHieu, congNoIn, kiemTraNhomTr, soSanh };
 })();

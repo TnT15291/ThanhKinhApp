@@ -164,7 +164,38 @@
     const co = DomSoDo.laCo(f.tam.hinhVe);
     lam([{ loai: 'suaTam', tamId, doi: { hinhVe: co ? '' : '1' }, goc: { hinhVe: f.tam.hinhVe || '' } }]);
     dongBoHinh(root.querySelector('.tr[data-tam="' + tamId + '"]'));
+    veHinh(root.querySelector('.sd-hinh[data-hinh="' + f.tang.id + '"]'));
   }
+  /**
+   * Hình vẽ của tầng (GĐ13e, chuyển từ tab Đặt kính sang đây để thợ đo tải và xác nhận cùng số đo): tầng có tấm cần hình vẽ
+   * hiện ô hình dưới lưới, nút Thêm / Thay / Gỡ. Mỗi tầng một hình; hình mới thay hình cũ (hình cũ vẫn ở tab Ảnh & tệp).
+   */
+  function oHinh(tg) {
+    const o = h('div', { class: 'hinhve-tang sd-hinh', 'data-hinh': tg.id });
+    veHinh(o, tg);
+    return o;
+  }
+  function veHinh(o, tg) {
+    if (!o) return;
+    const A = V3.ANH, sd = st(cur).local;
+    tg = tg || (sd && sd.tang.find(t => t.id === o.dataset.hinh));
+    const tam = tg ? tg.tam.filter(t => DomSoDo.laCo(t.hinhVe)) : [];
+    if (!A || !tam.length) { o.hidden = true; o.replaceChildren(); return; }
+    o.hidden = false;
+    if (A.cu(cur)) A.tai(cur);
+    const ds = A.st(cur).ds, r = ds ? A.hinhTang(cur)[tg.id] : null, dang = A.dangTaiHinh(cur, tg.id), ten = tg.ten || 'Tầng';
+    const ky = [...new Set(tam.map(t => String(t.kyHieu || '').trim()).filter(Boolean))];
+    const anh = r ? h('div', { class: 'hv-anh' }, (() => { const i = A.anhNho(cur, r, 480); i.addEventListener('click', () => A.xemLon(cur, [r], r)); return i; })())
+      : h('div', { class: 'hv-anh thieu', text: dang.length ? A.trangThaiChu(dang[0]) : ds ? 'Chưa có hình vẽ' : A.st(cur).tt === 'loi' ? 'Chưa tải được' : 'Đang tải…' });
+    o.replaceChildren(h('div', { class: 'hv-o' }, anh, h('div', null,
+      h('b', { text: 'Hình vẽ ' + ten }),
+      h('div', { class: 'muted', style: 'font-size:13px', text: tam.length + ' tấm cần hình vẽ' + (ky.length ? ' (' + ky.join(', ') + ')' : '') + ' · đơn đặt kính không ghi số, kèm hình này' }),
+      h('div', { class: 'hv-nut' }, A.nutHinh(cur, tg.id, 'Hình vẽ ' + ten, !!r),
+        r && A.duocSua(r) ? h('button', { type: 'button', class: 'btn nho', onclick: e => { e.currentTarget.disabled = true; A.goHinh(cur, r); } }, 'Gỡ hình') : null))));
+  }
+  // Ảnh / tệp đổi (tải xong, thay, gỡ): vẽ lại các ô hình đang hiện.
+  let ngheAnh = false;
+  const ngheHinh = () => { if (!ngheAnh && V3.ANH) { ngheAnh = true; V3.ANH.nghe(() => { if (dangMo()) root.querySelectorAll('.sd-hinh[data-hinh]').forEach(o => veHinh(o)); }); } };
   // Cập nhật nút hình vẽ của một dòng tại chỗ (không vẽ lại ô nhập).
   function dongBoHinh(r) {
     if (!r) return;
@@ -206,6 +237,7 @@
     const tieuDe = h('div', { class: 'tr th', role: 'row' }, ['#', 'Ký hiệu', 'Rộng', 'Cao', 'SL', 'm²', 'Nhà máy', 'Kiểu lắp'].concat(rieng ? ['Trừ R', 'Trừ C'] : [], ['Ghi chú NM · Hình vẽ', '']).map(t => h('span', { text: t })));
     return h('article', { class: 'tang' + (rieng ? ' rieng' : ''), 'data-tang': tg.id }, dau,
       h('div', { class: 'luoi', role: 'table', 'aria-label': 'Số đo ' + (tg.ten || '') }, tieuDe, tg.tam.map(t => veDong(t, dongCua.get(t.id), lyDo.get(t.id), tg.ten, tg, rieng))),
+      oHinh(tg),
       sua ? h('button', { type: 'button', class: 'btn nho them', onclick: () => themTam(tg.id, null) }, ico('plus'), 'Thêm tấm vào ' + (tg.ten || 'tầng')) : null);
   }
   function vePhuKien(sd) {
@@ -227,7 +259,7 @@
       h('section', { class: 'tongso' }, h('small', { text: 'Tổng số đo' }),
         h('div', { class: 'hai' }, h('div', null, h('b', { text: String(kq.tongTam) }), h('span', { text: 'tấm kính' })), h('div', null, h('b', { text: fmtM2(kq.tongM2) }), h('span', { text: 'm² thành phẩm' }))),
         h('small', { text: kq.soTang + ' tầng · nhà máy ' + fmtM2(kq.nmTongM2) + ' m² · ' + s.local.phuKien.length + ' phụ kiện' }),
-        kq.soHinhVe ? h('small', { class: 'hv-dem', text: kq.soHinhVe + ' tấm cần hình vẽ (đính kèm ở tab Đặt kính)' }) : null),
+        kq.soHinhVe ? h('small', { class: 'hv-dem', text: kq.soHinhVe + ' tấm cần hình vẽ (tải hình dưới mỗi tầng)' }) : null),
       V3.SDG ? V3.SDG.the(cur) : '',
       h('section', { class: 'card canxem' + (xem.length ? ' co' : '') }, h('h2', { text: 'Cần xem lại (' + xem.length + ')' }),
         xem.length ? h('ul', null, xem.slice(0, 40).map(c => h('li', null, h('button', { type: 'button', class: 'lk', onclick: () => denO(c.tamId) },
@@ -519,6 +551,7 @@
       const s = st(cur);
       if (doiCT || !s.local) tai(cur); // mỗi lần mở tab lấy bản mới nhất
       if (V3.CTU) V3.CTU.taiNeuCu(cur); // bản số đo gốc (SoDoGoc.html): bản đã xác nhận
+      ngheHinh();
       ve();
     }
   };

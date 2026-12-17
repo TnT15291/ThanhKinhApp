@@ -123,22 +123,22 @@
 
   /**
    * Hình vẽ đính kèm (15/12/2026): mỗi tầng có tấm "cần hình vẽ" (bật ở tab Số đo) đính một hình, có thể gồm nhiều tấm.
-   * Hình in sau bảng đặt kính (In, PDF, Telegram). Hình mới thay hình cũ; hình cũ vẫn ở tab Ảnh & tệp.
+   * Hình in sau bảng đặt kính (In, PDF, Telegram). GĐ13e (17/12/2026): tải / thay / gỡ hình ở tab Số đo & vật tư (thợ đo xác nhận cùng số đo); ở đây chỉ xem.
    */
   function mucHinh(id, dk, hinh, anhSan) {
     const ds = DomChungTu.tangHinhVe(dk.dong);
     if (!ds.length) return null;
     const A = V3.ANH;
     return h('section', { class: 'card' }, h('div', { class: 'hang', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0', text: 'Hình vẽ đính kèm (' + ds.length + ' tầng)' }),
-      h('span', { class: 'muted', style: 'font-size:12px', text: 'Mỗi tầng một hình. Tấm theo hình vẽ không ghi số trên đơn.' })),
+      h('span', { class: 'muted', style: 'font-size:12px' }, 'Mỗi tầng một hình. Tấm theo hình vẽ không ghi số trên đơn. ',
+        V3.aDi({ man: 'ct', ct: id, tab: 'so-do' }, { class: 'lk' }, 'Tải / thay hình ở tab Số đo & vật tư'))),
       h('div', { class: 'hinhve-tang' }, ds.map(t => {
         const r = hinh[t.tangId], dang = A ? A.dangTaiHinh(id, t.tangId) : [], ten = t.tangTen || 'Tầng';
         const o = r ? h('div', { class: 'hv-anh' }, (() => { const i = A.anhNho(id, r, 480); i.addEventListener('click', () => A.xemLon(id, [r], r)); return i; })())
           : h('div', { class: 'hv-anh thieu', text: dang.length ? A.trangThaiChu(dang[0]) : anhSan ? 'Chưa có hình vẽ' : 'Đang tải…' });
         return h('div', { class: 'hv-o' }, o, h('div', null,
           h('b', { text: (t.ky.length ? t.ky.join(', ') : ten) }), h('div', { class: 'muted', style: 'font-size:13px', text: 'Tấm ' + t.tam.join(', ') + ' · cắt theo hình vẽ' }),
-          h('div', { class: 'hv-nut' }, A ? A.nutHinh(id, t.tangId, 'Hình vẽ ' + ten + ' (tấm ' + t.tam.join(', ') + ')', !!r) : null,
-            r && A.duocSua(r) ? h('button', { type: 'button', class: 'btn nho', onclick: e => { e.currentTarget.disabled = true; A.goHinh(id, r); } }, 'Gỡ hình') : null)));
+          r ? null : h('div', { class: 'hv-nut' }, V3.aDi({ man: 'ct', ct: id, tab: 'so-do' }, { class: 'btn nho' }, ico('upload'), 'Tải hình ở tab Số đo'))));
       })));
   }
 
