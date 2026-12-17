@@ -177,6 +177,22 @@ function v3SuaCongTrinh_(p, nd) {
   return { banGhi: dbSach_(r.banGhi), gop: !!r.gop, khongDoi: !!r.khongDoi };
 }
 
+/**
+ * Form thông số đầu tab Số đo (GĐ13b, 17/12/2026): loại kính, sập, sơn ngoài, bát / kẹp / V inox (trong Lưu ý).
+ * Thợ được sửa (công trình mình phụ trách), nên chỉ nhận 4 ô này. p = { id, thayDoi, version, goc } như suaCongTrinh.
+ */
+const V3_TRUONG_THONG_SO = ['loaiKinh', 'loaiSap', 'mauSonNgoai', 'luuY'];
+function v3SuaThongSo_(p, nd) {
+  const ss = v3Ss_(), id = String(p.id || ''), vao = {};
+  V3_TRUONG_THONG_SO.forEach(k => { if (p.thayDoi && p.thayDoi[k] !== undefined) vao[k] = p.thayDoi[k]; });
+  if (!Object.keys(vao).length) throw Error('Không có gì để lưu.');
+  v3ChanThoNgoai_(ss, nd, id);
+  const td = v3SachThongTin_(vao), goc = {};
+  Object.keys(td).forEach(k => { if (p.goc && p.goc[k] !== undefined) goc[k] = p.goc[k]; });
+  const r = dbGhi_(ss, 'CongTrinh', id, td, { version: p.version, goc }, 'sửa thông số');
+  return { banGhi: v3CtGui_(r.banGhi, nd), gop: !!r.gop, khongDoi: !!r.khongDoi };
+}
+
 // Xóa mềm / khôi phục (hoàn tác "Tạo công trình" cũng dùng xóa).
 function v3XoaCongTrinh_(p) {
   const r = dbXoa_(v3Ss_(), 'CongTrinh', String(p.id), { version: p.version, goc: { trangThai: p.trangThaiCu || 'dang_lam' } }, p.lyDo || 'xóa');

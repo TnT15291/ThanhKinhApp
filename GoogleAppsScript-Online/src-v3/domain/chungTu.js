@@ -250,9 +250,11 @@ const DomChungTu = (function () {
   // ---------- Ảnh chụp: số liệu đủ để in (dùng cho xem trước VÀ lưu lúc chốt) ----------
   // Dòng "Loại sập" ghép loại sập + màu sơn ngoài như In Bảng Kê / Biên Bản cũ ("Sập màu ghi – Sơn ngoài màu: Đen mờ").
   function thongTin(ct) {
-    const c = ct || {}, sap = String(c.loaiSap || '').trim(), son = String(c.mauSonNgoai || '').trim();
+    const c = ct || {}, sap = String(c.loaiSap || '').trim(), ts = DomCongTrinh.tachSon(c.mauSonNgoai);
+    // Ô sơn ngoài "Không" → không ghi gì; "CÓ" chưa có màu → "Sơn ngoài"; có màu → "Sơn ngoài màu: …" (GĐ13b, ô chọn Có / Không).
+    const son = ts.mau ? 'Sơn ngoài màu: ' + ts.mau : C().fold(ts.co) === 'co' ? 'Sơn ngoài' : '';
     return { id: c.id || '', tenKhach: c.tenKhach || '', sdt: c.sdt || '', diaChi: c.diaChi || '', loaiKinh: c.loaiKinh || '',
-      loaiSap: sap + (son ? (sap ? '  –  ' : '') + 'Sơn ngoài màu: ' + son : ''), ngayLap: C().isoNgay(c.ngayLap) || '', luuY: c.luuY || '' };
+      loaiSap: sap + (son ? (sap ? '  –  ' : '') + son : ''), ngayLap: C().isoNgay(c.ngayLap) || '', luuY: c.luuY || '' };
   }
   const gonDongBG = d => ({ stt: d.stt, tangId: d.tangId, tangTen: d.tangTen, tamId: d.tamId, kyHieu: d.kyHieu, rong: d.rong, cao: d.cao,
     m2Tam: d.m2Tam, sl: d.sl, m2: d.m2, donGia: d.donGia, thanhTien: d.thanhTien });

@@ -17,25 +17,30 @@
         return;
       }
       const o = {}, f = {}, tuDan = new Set();
+      // GĐ13b: loại kính, loại sập, sơn ngoài là ô chọn có "Khác…" (V3.TS), cùng danh sách với phiếu nhập.
+      const GHEP = { loaiKinh: 'oKinh', loaiSap: 'oSap', mauSonNgoai: 'oSon' };
       const truong = (k, kieu, full, goiY) => {
         const t = DomCongTrinh.TEN_TRUONG[k];
-        o[k] = kieu === 'area' ? h('textarea', { name: k, rows: 3 }) : h('input', { name: k, type: kieu || 'text', list: k === 'tenKhach' ? 'dl-tm-khach' : k === 'loaiKinh' ? 'dl-tm-kinh' : k === 'loaiSap' ? 'dl-tm-sap' : null, inputmode: k === 'sdt' ? 'tel' : null, autocomplete: 'off' });
+        if (GHEP[k] && V3.TS) {
+          o[k] = V3.TS[GHEP[k]]();
+          o[k].addEventListener('change', () => tuDan.delete(k));
+          f[k] = h('div', { class: 'fld' + (full ? ' full' : '') }, h('span', { text: t }), o[k], h('span', { class: 'err' }));
+          return f[k];
+        }
+        o[k] = kieu === 'area' ? h('textarea', { name: k, rows: 3 }) : h('input', { name: k, type: kieu || 'text', list: k === 'tenKhach' ? 'dl-tm-khach' : null, inputmode: k === 'sdt' ? 'tel' : null, autocomplete: 'off' });
         o[k].addEventListener('input', () => tuDan.delete(k)); // người dùng tự gõ thì lần dán sau không ghi đè
         f[k] = h('label', { class: 'fld' + (full ? ' full' : '') }, h('span', null, t, k === 'tenKhach' ? h('em', { text: ' *' }) : null), o[k],
           goiY ? h('span', { class: 'goi', text: goiY }) : null, h('span', { class: 'err' }));
         return f[k];
       };
-      const tu = (loai, cot) => [...new Set(V3.danhMuc(loai).map(x => x.ten).concat(((V3.S.du && V3.S.du.congTrinh) || []).map(x => x[cot])).filter(Boolean))];
       const henDo = h('input', { type: 'date', name: 'henDo' });
-      const nguoiDo = h('select', { name: 'nguoiDo' }), dlKinh = h('datalist', { id: 'dl-tm-kinh' }), dlSap = h('datalist', { id: 'dl-tm-sap' });
+      const nguoiDo = h('select', { name: 'nguoiDo' });
       const dlKhach = h('datalist', { id: 'dl-tm-khach' });
       // Tự hoàn thành tên khách (17/12/2026). Đang ẩn tên khách thì không có danh sách, để không lộ tên.
       const napKhach = () => dlKhach.replaceChildren(...(V3.anTen() ? [] : DomCongTrinh.dsTenKhach((V3.S.du && V3.S.du.congTrinh) || []).map(t => h('option', { value: t }))));
       function napDanhSach() {
         const chon = nguoiDo.value, ds = V3.danhMuc('tho').map(t => h('option', { value: t.ten, text: t.ten }));
         nguoiDo.replaceChildren(h('option', { value: '', text: '— Chưa giao —' }), ...ds); nguoiDo.value = chon || '';
-        dlKinh.replaceChildren(...tu('loai_kinh', 'loaiKinh').map(t => h('option', { value: t })));
-        dlSap.replaceChildren(...tu('loai_sap', 'loaiSap').map(t => h('option', { value: t })));
         napKhach();
       }
       napDanhSach();
@@ -44,10 +49,10 @@
       const nut = h('button', { type: 'submit', class: 'btn pri lon' }, ico('plus'), 'Tạo công trình');
       const form = h('form', { class: 'card', novalidate: true, onsubmit: e => { e.preventDefault(); tao(); } },
         h('div', { class: 'form' },
-          truong('tenKhach'), truong('sdt', 'tel'), goiKh, truong('diaChi', 'text', true), truong('loaiKinh'), truong('loaiSap'), truong('mauSonNgoai'),
+          truong('tenKhach'), truong('sdt', 'tel'), goiKh, truong('diaChi', 'text', true), truong('loaiKinh', 'text', true), truong('loaiSap'), truong('mauSonNgoai'),
           truong('ngayDat', 'date'), truong('ngayLap', 'date', false, 'Không bắt buộc'), truong('luuY', 'area', true), truong('linkDrive', 'url', true, 'Thư mục Drive ảnh/video của khách'),
           fHen, h('label', { class: 'fld' }, h('span', { text: 'Người đi đo' }), nguoiDo),
-          dlKinh, dlSap, dlKhach, thongBao),
+          dlKhach, thongBao),
         h('div', { class: 'foot', style: 'margin-top:16px' }, aDi({ man: 'cong-trinh' }, { class: 'btn lon' }, 'Hủy'), nut));
       o.ngayDat.value = V3.homNay();
 

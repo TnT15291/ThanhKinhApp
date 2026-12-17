@@ -628,9 +628,9 @@ const DomPhieu = (function () {
   const MAU = { nen: 'FFF1F5F9', vien: 'FFCBD5E1', dien: 'FFFFF7E6', goiY: 'FFFEF1CC', chi: 'FF64748B', cam: 'FFC2410C', tieuDe: 'FF0F172A' };
   // Ô chọn của mẫu Drive "Phiếu nhập V3 - Quản trị - mẫu trống" (13/12/2026). Chỉ gợi ý: gõ chữ khác vẫn được.
   const DS_PHIEU = {
-    loaiKinh: ['Cường Lực', 'An Toàn'], doDay: ['8.38 mm', '10.38 mm', '10.0 mm', '6.38 mm', '8.00mm'], hang: ['Hải Long', 'Việt Nhật', 'Thành Đồng'],
-    mauKinh: ['Màu Trắng trong', 'Màu ghi', 'Màu Trà', 'TFD', 'HL102'], sap: ['Sập 25mm', 'Sập 38mm', 'Khung hèm'],
-    mauSap: ['Màu ghi', 'Màu Trắng', 'Màu Cà Phê', 'Màu đen', 'Khung hèm'], son: ['CÓ', 'Không'],
+    // Loại kính, độ dày, hãng, màu kính, sập, màu sập, sơn: dùng chung với Tạo mới và form đầu Số đo (DomCongTrinh.TS).
+    loaiKinh: DomCongTrinh.TS.loaiKinh, doDay: DomCongTrinh.TS.doDay, hang: DomCongTrinh.TS.hang, mauKinh: DomCongTrinh.TS.mauKinh,
+    sap: DomCongTrinh.TS.sap, mauSap: DomCongTrinh.TS.mauSap, son: DomCongTrinh.TS.son,
     kieuLap: ['Lọt khung', 'Phủ khung (phủ bì)', 'Khung hèm', 'Tùy chỉnh 10/10'],
     // Cột "Tầng / nhóm" (góp ý 13/12/2026: thợ bấm chọn). T… lọt khung, Tr… phủ khung như ký hiệu file cũ; chỗ lắp; nhãn Phụ kiện.
     tang: ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'Tr1', 'Tr2', 'Tr3', 'Tr4', 'Phủ khung', 'Khung hèm', 'Hầm', 'Trệt', 'Lửng', 'Tum', 'Phụ kiện'],
@@ -647,34 +647,10 @@ const DomPhieu = (function () {
     return kq;
   }
   // Chia chữ đã lưu trên app ra các ô của phiếu điền sẵn; đọc lại (docNhan) ghép ra đúng chữ cũ. Không chia được thì để cả chữ ở ô đầu.
-  function tachKinh(s) {
-    const goc = chu(s);
-    if (!goc) return { loai: '', day: '', hang: '', mau: '' };
-    let con = goc.replace(/^kính\s+/i, '');
-    if (con === goc) return { ca: goc };
-    const lay = ds => { const f = fold(con); const x = ds.filter(v => f === fold(v) || f.indexOf(fold(v) + ' ') === 0).sort((a, b) => b.length - a.length)[0];
-      if (!x) return null; const v = con.slice(0, x.length); con = con.slice(x.length).trim(); return v; };
-    const loai = lay(DS_PHIEU.loaiKinh), day = loai && lay(DS_PHIEU.doDay), hang = day && lay(DS_PHIEU.hang);
-    return hang ? { loai, day, hang, mau: con } : { ca: goc };
-  }
-  function tachSap(s) { const g = chu(s), m = /^(.*?), Màu sập: (.+)$/.exec(g); return m ? { sap: m[1], mau: m[2] } : { sap: g, mau: '' }; }
-  function tachSon(s) { const g = chu(s), f = fold(g); return !g ? { co: '', mau: '' } : f === 'khong' || f === 'co' ? { co: g, mau: '' } : { co: 'CÓ', mau: g }; }
-  // Hàng Lưu ý theo phiếu Drive của chủ (17/12/2026): Bát to, Bát nhỏ, Kẹp định vị, V inox, rồi ô ghi thêm.
-  // Đọc được cả cách viết trên phiếu Drive ("Kẹp Định vị=", "Vinox =").
-  const LUU_Y = [['to', 'Bát to = ', /^Bát to\s*=\s*/iu], ['nho', 'Bát nhỏ = ', /^Bát nhỏ\s*=\s*/iu],
-    ['kep', 'Kẹp định vị = ', /^Kẹp định vị\s*=\s*/iu], ['vinox', 'V inox = ', /^V ?inox\s*=\s*/iu]];
-  function tachLuuY(s) {
-    let con = String(s === null || s === undefined ? '' : s);
-    const kq = {};
-    LUU_Y.forEach(([k, , re]) => {
-      kq[k] = '';
-      const m = re.exec(con); if (!m) return;
-      const sau = con.slice(m[0].length), g = /^([^,\n]*)(?:, |$)/.exec(sau);
-      kq[k] = g[1]; con = sau.slice(g[0].length);
-    });
-    kq.khac = con;
-    return kq;
-  }
+  // Hàm tách / ghép và danh sách ô chọn dùng chung ở DomCongTrinh (GĐ13b). Phiếu chỉ chia ô khi ghép lại ra đúng chữ cũ (khop).
+  function tachKinh(s) { const k = DomCongTrinh.tachKinh(s); return k.khop ? k : { ca: chu(s) }; }
+  const tachSap = s => DomCongTrinh.tachSap(s), tachSon = s => DomCongTrinh.tachSon(s), tachLuuY = s => DomCongTrinh.tachLuuY(s);
+  const LUU_Y = DomCongTrinh.LUU_Y;
   const chuCot = n => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   // Ngày ghi dạng số sê-ri của Excel (số ngày từ 30/12/1899) + định dạng dd/mm/yyyy: Excel và Google Sheets đều hiện là ngày.
   const ngayExcel = iso => { const n = C().isoNgay(iso); if (!n) return iso || ''; const p = n.split('-').map(Number); return Math.round((Date.UTC(p[0], p[1] - 1, p[2]) - Date.UTC(1899, 11, 30)) / 864e5); };

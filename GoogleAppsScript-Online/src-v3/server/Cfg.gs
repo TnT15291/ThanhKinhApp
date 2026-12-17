@@ -4,7 +4,7 @@
  * thêm cột mới vào cuối mảng là an toàn; KHÔNG đổi tên hay xóa cột đã có dữ liệu.
  */
 const V3 = Object.freeze({
-  phienBan: 'V3 · Tạo mới tự hoàn thành tên khách, SĐT lên báo giá, bảng kê, biên bản, NT, quyết toán (17/12/2026)',
+  phienBan: 'V3 · GĐ13b: thông số công trình (loại kính 4 ô, sập, sơn ngoài, bát / kẹp / V inox) ở đầu Số đo, Tạo mới, Sửa thông tin (17/12/2026)',
   tenFileDuLieu: 'Thành Kính – Dữ liệu V3 (TEST)',
   tenFileMauIn: 'Thành Kính – Mẫu in V3 (TEST)',
   // Thư mục "Thành Kính V3 (TEST)" trong thư mục TEST. Bản thật sẽ có thư mục riêng (GĐ10).

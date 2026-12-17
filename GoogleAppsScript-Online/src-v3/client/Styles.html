@@ -368,6 +368,27 @@ dialog.tim { width: min(620px, calc(100vw - 24px)); margin-top: 10vh; }
 
 /* ---------- Số đo (GĐ4) ---------- */
 .sd-thanh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* GĐ13b · Thông số công trình (ThongSo.html): ô chọn + "Khác…", dùng ở form đầu Số đo, Tạo mới, Sửa thông tin */
+.ts { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.ts-dau { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.ts-dau h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.ts-dong { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 12px; align-items: start; }
+.ts-nhan { font-size: 13px; font-weight: 600; color: var(--text-2); padding-top: 10px; }
+.ts-hang { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.ts-kinh { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ts-o { display: flex; gap: 6px; flex: 1 1 120px; min-width: 0; }
+.ts-o.rong { flex: 2 1 180px; }
+.ts-o[hidden], .ts-o input[hidden], .ts-cu[hidden] { display: none; }
+.ts-o select, .ts-o input { flex: 1 1 0; min-width: 0; width: 100%; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+.ts-o select:focus, .ts-o input:focus, .ts-so input:focus { outline: 0; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.ts-o select:disabled, .ts-o input[readonly], .ts-so input[readonly] { background: var(--surface-2); }
+.ts-cu { font-size: 12px; color: var(--amber); }
+.ts-o.son { flex: 0 1 220px; }
+.ts-so { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.ts-so input { flex: 0 0 64px; width: 64px; min-height: 40px; padding: 6px 8px; text-align: right; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+.ts .sync.ok { color: var(--ok); }
+.ts .sync.loi { color: var(--red); }
+@media (max-width: 599px) { .ts-dong { grid-template-columns: minmax(0, 1fr); gap: 4px; } .ts-nhan { padding-top: 0; } }
 .sd-thanh .gian, .tg-dau .gian { flex: 1; }
 /* Thanh trên cùng tab Số đo & vật tư (16/12/2026): In / PDF / Excel file tổng + Chốt đơn vật tư */
 .sd-tong > .muted { font-size: 13px; } .sd-chot { display: contents; }

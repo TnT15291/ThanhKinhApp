@@ -136,11 +136,13 @@
       const ctx = { id: c.id, congTrinh: c };
       if (tab === 'so-do' && V3.TAB['vat-tu']) {
         // Hai vùng riêng: tab Số đo và phần Vật tư tự vẽ lại vùng của mình, không xóa vùng của nhau.
-        const vSD = h('div'), dauVT = h('h2', { class: 'sd-phan', id: 'phan-vat-tu', text: 'Vật tư & cắt sập' }), vVT = h('div');
+        // GĐ13b: form thông số (loại kính, sập, sơn, bát / kẹp / V inox) ở trên lưới số đo, vùng riêng để lưới vẽ lại không mất chữ đang gõ.
+        const vTS = h('div'), vSD = h('div'), dauVT = h('h2', { class: 'sd-phan', id: 'phan-vat-tu', text: 'Vật tư & cắt sập' }), vVT = h('div');
         // Thanh trên cùng (16/12/2026): In / PDF / Excel file tổng (số đo + vật tư) và nút Chốt đơn vật tư (phần Vật tư tự vẽ vào oChot).
         const oChot = h('span', { class: 'sd-chot' });
         const tong = h('div', { class: 'sd-thanh sd-tong' }, h('span', { class: 'muted', text: 'File tổng (số đo + vật tư):' }), ...(V3.SDG ? V3.SDG.nutTong(c.id) : []), h('span', { class: 'gian' }), oChot);
-        E.than.replaceChildren(tong, vSD, dauVT, vVT);
+        E.than.replaceChildren(tong, vTS, vSD, dauVT, vVT);
+        if (V3.TS) V3.TS.mo(vTS, ctx);
         V3.TAB['so-do'].mo(vSD, ctx);
         V3.TAB['vat-tu'].mo(vVT, Object.assign({ oChot }, ctx));
         if (V3.R.den === 'vat-tu') {
@@ -150,7 +152,7 @@
           den(0);
         }
       } else V3.TAB[tab].mo(E.than, ctx);
-    }
+    } else if (tab === 'so-do' && V3.TS) V3.TS.capNhat(c); // dữ liệu mới: form thông số lấy bản mới nếu không đang sửa
   }
 
   // GĐ10: công trình ở hệ nào (KE-HOACH mục 8 "hai hệ chạy song song"): chuyển từ file V2.3, hoặc tạo từ đơn cũ.
@@ -173,12 +175,17 @@
     let goc = {}, version = c.version;
     DomCongTrinh.TRUONG.forEach(([k]) => { goc[k] = c[k] || ''; });
     const o = {}, f = {};
-    const loaiKinh = V3.danhMuc('loai_kinh').map(x => x.ten).concat((S.du ? S.du.congTrinh : []).map(x => x.loaiKinh)).filter(Boolean);
-    const dl = h('datalist', { id: 'dl-loai-kinh' }, [...new Set(loaiKinh)].map(t => h('option', { value: t })));
+    // GĐ13b: loại kính, loại sập, sơn ngoài là ô chọn (V3.TS), cùng danh sách với phiếu nhập và form đầu Số đo.
+    const GHEP = { loaiKinh: 'oKinh', loaiSap: 'oSap', mauSonNgoai: 'oSon' };
     const truong = (k, kieu, full) => {
       const t = DomCongTrinh.TEN_TRUONG[k];
+      if (GHEP[k] && V3.TS) {
+        o[k] = V3.TS[GHEP[k]](); o[k].value = goc[k];
+        f[k] = h('div', { class: 'fld' + (full ? ' full' : '') }, h('span', { text: t }), o[k], h('span', { class: 'err' }));
+        return f[k];
+      }
       const v = k === 'ngayLap' || k === 'ngayDat' ? K.isoNgay(goc[k]) : goc[k];
-      o[k] = kieu === 'area' ? h('textarea', { name: k, rows: 3, text: v }) : h('input', { name: k, type: kieu || 'text', value: v, list: k === 'loaiKinh' ? 'dl-loai-kinh' : null, inputmode: k === 'sdt' ? 'tel' : null });
+      o[k] = kieu === 'area' ? h('textarea', { name: k, rows: 3, text: v }) : h('input', { name: k, type: kieu || 'text', value: v, inputmode: k === 'sdt' ? 'tel' : null });
       if (kieu === 'area') o[k].value = v;
       f[k] = h('label', { class: 'fld' + (full ? ' full' : '') }, h('span', null, t, k === 'tenKhach' ? h('em', { text: ' *' }) : null), o[k], h('span', { class: 'err' }));
       return f[k];
@@ -188,8 +195,8 @@
       thongBao,
       // Đang ẩn tên: không đưa tên ra ô sửa (muốn sửa tên thì hiện lại tên trước).
       V3.anTen() ? h('p', { class: 'muted full', style: 'margin:0;font-size:13px', text: 'Tên khách đang ẩn' + (V3.epAn ? ' với vai trò của bạn; cần sửa tên thì nhờ quản trị.' : '. Muốn sửa tên, bấm lại nút Ẩn tên khách để hiện tên.') }) : truong('tenKhach'),
-      truong('sdt', 'tel'), truong('diaChi', 'text', true), truong('loaiKinh'), truong('loaiSap'), truong('mauSonNgoai'),
-      truong('ngayDat', 'date'), truong('ngayLap', 'date'), truong('luuY', 'area', true), truong('linkDrive', 'url', true), dl);
+      truong('sdt', 'tel'), truong('diaChi', 'text', true), truong('loaiKinh', 'text', true), truong('loaiSap'), truong('mauSonNgoai'),
+      truong('ngayDat', 'date'), truong('ngayLap', 'date'), truong('luuY', 'area', true), truong('linkDrive', 'url', true));
     const nut = h('button', { type: 'submit', class: 'btn pri', form: 'f-sua' }, 'Lưu');
     form.id = 'f-sua';
     const thayDoi = () => { const td = {}; Object.keys(o).forEach(k => { const v = o[k].value.trim(); if (v !== String(k === 'ngayLap' || k === 'ngayDat' ? K.isoNgay(goc[k]) : goc[k]).trim()) td[k] = v; }); return td; };

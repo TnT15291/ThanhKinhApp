@@ -190,5 +190,110 @@ const DomCongTrinh = (function () {
     return [...da.values()].sort((a, b) => a.localeCompare(b, 'vi'));
   }
 
-  return { goiYKhach, dsTenKhach, TRUONG, TEN_TRUONG, GIAI_DOAN, phanTichThongTin, kiemTra, chuanSdt, giaiDoanCuaBuoc, dong, dsDong, loc, timNhanh };
+  // ---------- Thông số công trình: loại kính, sập, sơn ngoài, bát / kẹp / V inox (GĐ13b, 17/12/2026) ----------
+  // Ô chọn theo phiếu Drive của chủ (chuyển từ phieuNhap.js để Tạo mới, Sửa thông tin, form đầu Số đo và phiếu dùng chung).
+  // Lưu vào các cột có sẵn của CongTrinh, đúng chữ phiếu nhập đang ghi: loaiKinh "Kính Cường Lực 8.38 mm Hải Long Màu Trà",
+  // loaiSap "Sập 25mm, Màu sập: Màu ghi", mauSonNgoai "Không" / "CÓ" / tên màu, luuY mở đầu "Bát to = 3, Bát nhỏ = 0, …".
+  const TS = Object.freeze({
+    loaiKinh: ['Cường Lực', 'An Toàn'], doDay: ['8.38 mm', '10.38 mm', '10.0 mm', '6.38 mm', '8.00mm'], hang: ['Hải Long', 'Việt Nhật', 'Thành Đồng'],
+    mauKinh: ['Màu Trắng trong', 'Màu ghi', 'Màu Trà', 'TFD', 'HL101', 'HL102', 'Màu fim'], sap: ['Sập 25mm', 'Sập 38mm', 'Khung hèm'],
+    mauSap: ['Màu ghi', 'Màu Trắng', 'Màu Cà Phê', 'Màu đen', 'Khung hèm'], son: ['CÓ', 'Không']
+  });
+  const PHAN_KINH = ['loai', 'day', 'hang', 'mau'], DS_KINH = { loai: 'loaiKinh', day: 'doDay', hang: 'hang', mau: 'mauKinh' };
+  const gonChu = s => String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim();
+  /** Ghép 4 phần loại kính. Phần trống bỏ qua; cả 4 trống → ''. */
+  function ghepKinh(o) {
+    const p = PHAN_KINH.map(k => gonChu(o && o[k])).filter(Boolean);
+    return p.length ? 'Kính ' + p.join(' ') : '';
+  }
+  /**
+   * Tách chữ loại kính → { loai, day, hang, mau, khop, ca }.
+   *  - khop: ghép lại ra đúng chữ cũ (phiếu điền sẵn chỉ chia ô khi khop, để đọc lại không báo đổi).
+   *  - Chữ gõ tay kiểu cũ ("Kính 8.38 trà Thanh Đồng"): nhận theo từng chữ, không phân biệt dấu, "8.38" = "8.38 mm", "trà" = "Màu Trà".
+   *    Còn chữ không nhận ra → ca = cả chữ (ô chọn để trống, giữ nguyên chữ cho tới khi người dùng chọn lại).
+   */
+  function tachKinh(s) {
+    const K = C(), goc = gonChu(s), kq = { loai: '', day: '', hang: '', mau: '', khop: !goc, ca: '' };
+    if (!goc) return kq;
+    // Cách 1: đúng thứ tự phiếu "Kính <loại> <dày> <hãng> <màu>", màu là phần còn lại (có thể chữ khác danh sách).
+    const theoThuTu = () => {
+      let con = goc.replace(/^kính\s+/i, '');
+      if (con === goc) return null;
+      const o = {};
+      ['loai', 'day', 'hang'].forEach(k => {
+        const f = K.fold(con), x = TS[DS_KINH[k]].filter(v => f === K.fold(v) || f.indexOf(K.fold(v) + ' ') === 0).sort((a, b) => b.length - a.length)[0];
+        o[k] = x ? con.slice(0, x.length) : '';
+        if (x) con = con.slice(x.length).trim();
+      });
+      o.mau = con;
+      if (ghepKinh(o) !== goc) return null;
+      o.chac = o.mau === '' || TS.mauKinh.some(v => K.fold(v) === K.fold(o.mau)) || !!(o.loai && o.day && o.hang);
+      o.duoc = o.chac || !!(o.loai || o.day || o.hang); // có ít nhất một phần trong danh sách, màu gõ ở "Khác…"
+      return o.duoc ? o : null;
+    };
+    const tt = theoThuTu(), lay = o => { PHAN_KINH.forEach(k => { kq[k] = o[k] || ''; }); return kq; };
+    if (tt && tt.chac) return Object.assign(lay(tt), { khop: true });
+    // Cách 2: nhận từng chữ ở bất kỳ chỗ nào.
+    let con = ' ' + K.fold(goc).replace(/[(),]/g, ' ').replace(/\s+/g, ' ') + ' ';
+    const loi = v => K.fold(v).replace(/^mau /, '').replace(/ ?mm$/, '');
+    const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const o = {};
+    PHAN_KINH.forEach(k => {
+      const ds = TS[DS_KINH[k]].map(v => ({ v, mau: [K.fold(v), loi(v)] })).sort((a, b) => b.mau[0].length - a.mau[0].length);
+      for (const x of ds) {
+        const m = x.mau.map(t => new RegExp(' ' + esc(t) + (k === 'day' ? '(?: ?mm)?' : '') + ' ').exec(con)).find(Boolean);
+        if (m) { o[k] = x.v; con = con.slice(0, m.index) + ' ' + con.slice(m.index + m[0].length); break; }
+      }
+    });
+    if (!con.replace(/\b(kinh|mau)\b/g, ' ').trim()) { lay(o); kq.khop = ghepKinh(kq) === goc; return kq; }
+    // Cách 3: đúng thứ tự phiếu, màu gõ ở "Khác…" ("Kính Cường Lực 10.0 mm xanh lá").
+    if (tt) return Object.assign(lay(tt), { khop: true });
+    return Object.assign(kq, { ca: goc });
+  }
+  /** "Sập 25mm, Màu sập: Màu ghi" ↔ { sap, mau }. Chỉ có màu: "Màu sập: Màu ghi" (như phiếu đọc khi bỏ trống ô sập). */
+  function tachSap(s) {
+    const g = gonChu(s), m = /^(.*?), Màu sập: (.+)$/.exec(g) || /^()Màu sập: (.+)$/.exec(g);
+    return m ? { sap: m[1], mau: m[2] } : { sap: g, mau: '' };
+  }
+  function ghepSap(o) {
+    const sap = gonChu(o && o.sap), mau = gonChu(o && o.mau);
+    return sap && mau ? sap + ', Màu sập: ' + mau : sap || (mau ? 'Màu sập: ' + mau : '');
+  }
+  /** Sơn ngoài: "" (chưa rõ) | "Không" | "CÓ" (chưa ghi màu) | tên màu (có sơn). → { co: '' | 'CÓ' | 'Không' (viết như ô), mau }. */
+  function tachSon(s) {
+    const g = gonChu(s), f = C().fold(g);
+    if (!g) return { co: '', mau: '' };
+    if (f === 'khong' || f === 'co') return { co: g, mau: '' }; // giữ cách viết cũ ("không") để phiếu đọc lại không báo đổi
+    return { co: 'CÓ', mau: g };
+  }
+  function ghepSon(o) {
+    const co = C().fold(o && o.co), mau = gonChu(o && o.mau);
+    return co === 'khong' ? 'Không' : mau ? mau : co === 'co' ? 'CÓ' : '';
+  }
+  // Hàng Lưu ý theo phiếu Drive của chủ (17/12/2026): Bát to, Bát nhỏ, Kẹp định vị, V inox, rồi chữ ghi thêm.
+  // Đọc được cả cách viết trên phiếu Drive ("Kẹp Định vị=", "Vinox =").
+  const LUU_Y = [['to', 'Bát to = ', /^Bát to\s*=\s*/iu], ['nho', 'Bát nhỏ = ', /^Bát nhỏ\s*=\s*/iu],
+    ['kep', 'Kẹp định vị = ', /^Kẹp định vị\s*=\s*/iu], ['vinox', 'V inox = ', /^V ?inox\s*=\s*/iu]];
+  /** Lưu ý → { to, nho, kep, vinox, khac, noi (dấu ngăn trước khac) }. Chữ ghi thêm (khac) giữ nguyên, kể cả xuống dòng. */
+  function tachLuuY(s) {
+    let con = String(s === null || s === undefined ? '' : s);
+    const kq = {};
+    LUU_Y.forEach(([k, , re]) => {
+      kq[k] = '';
+      const m = re.exec(con); if (!m) return;
+      const sau = con.slice(m[0].length), g = /^([^,\n]*)(, ?|\n|$)/.exec(sau);
+      kq[k] = g[1].trim(); kq.noi = g[2]; con = sau.slice(g[0].length);
+    });
+    kq.khac = con;
+    return kq;
+  }
+  /** Ngược của tachLuuY. Số trống bỏ qua; dấu phẩy, xuống dòng trong số bị bỏ (để đọc lại đúng). */
+  function ghepLuuY(o) {
+    const p = LUU_Y.map(([k, nhan]) => { const v = gonChu(o && o[k]).replace(/,/g, ''); return v ? nhan + v : ''; }).filter(Boolean);
+    const khac = String((o && o.khac) || '').replace(/^\s+|\s+$/g, '');
+    const noi = o && o.noi === '\n' ? '\n' : o && o.noi === ',' ? ',' : ', '; // giữ dấu ngăn cũ trước chữ ghi thêm
+    return p.join(', ') + (p.length && khac ? noi : '') + khac;
+  }
+
+  return { TS, LUU_Y, ghepKinh, tachKinh, tachSap, ghepSap, tachSon, ghepSon, tachLuuY, ghepLuuY, goiYKhach, dsTenKhach, TRUONG, TEN_TRUONG, GIAI_DOAN, phanTichThongTin, kiemTra, chuanSdt, giaiDoanCuaBuoc, dong, dsDong, loc, timNhanh };
 })();

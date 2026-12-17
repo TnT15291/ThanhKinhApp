@@ -1,0 +1,160 @@
+<script>
+/**
+ * Thông số công trình (GĐ13b, 17/12/2026): loại kính 4 ô, sập + màu sập, sơn ngoài Có/Không + màu, bát / kẹp / V inox.
+ *  - V3.TS.oKinh(), oSap(), oSon(): ô ghép dùng ở Tạo mới và Sửa thông tin. Trả một phần tử có .value (chữ ghép như phiếu nhập,
+ *    DomCongTrinh.ghepKinh …) nên form cũ dùng như một ô nhập. Mỗi ô chọn có dòng "Khác…" để gõ giá trị ngoài danh sách.
+ *  - V3.TS.mo(vung, ctx): form ở đầu tab Số đo & vật tư. Đổi ô nào lưu ngay ô đó (lệnh suaThongSo, quyền Thợ).
+ *  - Chữ cũ không tách được (gõ tay trước GĐ13b): giữ nguyên chữ cho tới khi người dùng chọn lại ở các ô.
+ */
+(function () {
+  'use strict';
+  const { h, K } = V3;
+  const D = () => DomCongTrinh;
+  const KHAC = '__khac';
+
+  // Một ô chọn có dòng "Khác…". Trả { el, get(), set(v) }.
+  function oChon(ds, nhan, rong) {
+    const sel = h('select', { 'aria-label': nhan }, h('option', { value: '', text: '— ' + nhan + ' —' }), ds.map(v => h('option', { value: v, text: v })), h('option', { value: KHAC, text: 'Khác…' }));
+    const go = h('input', { type: 'text', hidden: true, 'aria-label': nhan + ' (khác)', placeholder: 'Gõ ' + nhan.toLowerCase(), maxlength: 60, autocomplete: 'off' });
+    sel.addEventListener('change', () => { go.hidden = sel.value !== KHAC; if (!go.hidden) go.focus(); });
+    const el = h('span', { class: 'ts-o' + (rong ? ' rong' : '') }, sel, go);
+    return {
+      el, sel,
+      get: () => (sel.value === KHAC ? go.value.trim() : sel.value),
+      set(v) {
+        const s = String(v || '').trim(), f = K.fold(s), co = ds.find(x => K.fold(x) === f);
+        if (!s) { sel.value = ''; go.value = ''; go.hidden = true; } else if (co) { sel.value = co; go.value = ''; go.hidden = true; } else { sel.value = KHAC; go.value = s; go.hidden = false; }
+      },
+      khoa(b) { sel.disabled = b; go.readOnly = b; }
+    };
+  }
+  // Phần tử có .value / .focus như một ô nhập (form cũ đọc o[k].value).
+  function giongO(el, get, set, dau) {
+    Object.defineProperty(el, 'value', { get, set, configurable: true });
+    el.focus = () => dau.focus();
+    return el;
+  }
+
+  // Loại kính: 4 ô. Chữ cũ (goc) giữ nguyên tới khi chạm vào ô nào (cham).
+  function oKinh() {
+    const P = { loai: oChon(D().TS.loaiKinh, 'Loại'), day: oChon(D().TS.doDay, 'Độ dày'), hang: oChon(D().TS.hang, 'Hãng'), mau: oChon(D().TS.mauKinh, 'Màu kính') };
+    const ghi = h('small', { class: 'ts-cu', hidden: true });
+    let goc = '', cham = false;
+    // Gốc là div: form cũ có luật ".fld > span" (chữ nhãn đậm) không được áp vào ô chọn.
+    const el = h('div', { class: 'ts-kinh' }, h('span', { class: 'ts-hang' }, P.loai.el, P.day.el, P.hang.el, P.mau.el), ghi);
+    el.addEventListener('input', () => { cham = true; ghi.hidden = true; });
+    el.addEventListener('change', () => { cham = true; ghi.hidden = true; });
+    const ghep = () => D().ghepKinh({ loai: P.loai.get(), day: P.day.get(), hang: P.hang.get(), mau: P.mau.get() });
+    const dat = v => {
+      goc = String(v || '').trim(); cham = false;
+      const t = D().tachKinh(goc);
+      Object.keys(P).forEach(k => P[k].set(t.ca ? '' : t[k]));
+      ghi.hidden = !t.ca && t.khop;
+      ghi.textContent = t.ca ? 'Đang ghi: "' + goc + '". Chọn ở các ô trên để thay.' : 'Đang ghi: "' + goc + '".';
+    };
+    el.khoa = b => Object.values(P).forEach(x => x.khoa(b));
+    return giongO(el, () => (cham ? ghep() : goc), dat, P.loai.sel);
+  }
+  function oSap() {
+    const P = { sap: oChon(D().TS.sap, 'Loại sập'), mau: oChon(D().TS.mauSap, 'Màu sập') };
+    const el = h('div', { class: 'ts-hang' }, P.sap.el, P.mau.el);
+    const dat = v => { const t = D().tachSap(v); P.sap.set(t.sap); P.mau.set(t.mau); };
+    el.khoa = b => Object.values(P).forEach(x => x.khoa(b));
+    return giongO(el, () => D().ghepSap({ sap: P.sap.get(), mau: P.mau.get() }), dat, P.sap.sel);
+  }
+  function oSon() {
+    const co = h('select', { 'aria-label': 'Sơn ngoài' }, h('option', { value: '', text: '— Sơn ngoài —' }), h('option', { value: 'CÓ', text: 'Có sơn ngoài' }), h('option', { value: 'Không', text: 'Không sơn' }));
+    const mau = h('input', { type: 'text', 'aria-label': 'Màu sơn ngoài', placeholder: 'Màu sơn (không bắt buộc)', maxlength: 60, autocomplete: 'off' });
+    const oMau = h('span', { class: 'ts-o rong' }, mau);
+    const hien = () => { oMau.hidden = co.value !== 'CÓ'; };
+    co.addEventListener('change', () => { hien(); if (co.value === 'CÓ') mau.focus(); });
+    let cuCo = ''; // giữ cách viết cũ ("không") khi không đổi
+    const el = h('div', { class: 'ts-hang' }, h('span', { class: 'ts-o son' }, co), oMau);
+    hien();
+    const dat = v => { const t = D().tachSon(v); cuCo = t.co; co.value = K.fold(t.co) === 'co' ? 'CÓ' : K.fold(t.co) === 'khong' ? 'Không' : ''; mau.value = t.mau; hien(); };
+    const lay = () => { const c = co.value; return D().ghepSon({ co: K.fold(c) === K.fold(cuCo) ? cuCo : c, mau: c === 'CÓ' ? mau.value : '' }); };
+    el.khoa = b => { co.disabled = b; mau.readOnly = b; };
+    return giongO(el, lay, dat, co);
+  }
+
+  // ================= Form ở đầu tab Số đo & vật tư =================
+  const SO = [['to', 'Bát to'], ['nho', 'Bát nhỏ'], ['kep', 'Kẹp định vị'], ['vinox', 'V inox']];
+  let F = null; // { id, rec, o, so, tt, dangLuu, cho, hen }
+  const sua = () => V3.coQuyen('tho');
+
+  function giaTri(c) { return { loaiKinh: c.loaiKinh || '', loaiSap: c.loaiSap || '', mauSonNgoai: c.mauSonNgoai || '', luuY: c.luuY || '' }; }
+  function datForm(c) {
+    const g = giaTri(c);
+    F.o.loaiKinh.value = g.loaiKinh; F.o.loaiSap.value = g.loaiSap; F.o.mauSonNgoai.value = g.mauSonNgoai;
+    const ly = D().tachLuuY(g.luuY);
+    SO.forEach(([k]) => { F.so[k].value = ly[k]; });
+  }
+  // Giá trị mới của 4 ô theo form. Lưu ý: chỉ thay phần bát / kẹp / V inox, giữ chữ ghi thêm.
+  function docForm() {
+    const ly = D().tachLuuY(F.rec.luuY || '');
+    SO.forEach(([k]) => { ly[k] = F.so[k].value.trim(); });
+    const cu = D().tachLuuY(F.rec.luuY || ''), doiSo = SO.some(([k]) => String(cu[k]) !== String(ly[k]));
+    return { loaiKinh: F.o.loaiKinh.value, loaiSap: F.o.loaiSap.value, mauSonNgoai: F.o.mauSonNgoai.value, luuY: doiSo ? D().ghepLuuY(ly) : (F.rec.luuY || '') };
+  }
+  function thayDoi() {
+    const moi = docForm(), cu = giaTri(F.rec), td = {};
+    Object.keys(moi).forEach(k => { if (String(moi[k]).trim() !== String(cu[k]).trim()) td[k] = moi[k]; });
+    return td;
+  }
+  const baoTT = (chu, loai) => { if (F && F.tt) { F.tt.textContent = chu; F.tt.className = 'sync' + (loai ? ' ' + loai : ''); } };
+
+  async function luu() {
+    if (!F || F.dangLuu) { if (F) F.cho = true; return; }
+    const td = thayDoi();
+    if (!Object.keys(td).length) { baoTT(''); return; }
+    const id = F.id, goc = {}; Object.keys(td).forEach(k => { goc[k] = giaTri(F.rec)[k]; });
+    F.dangLuu = true; baoTT('Đang lưu…');
+    try {
+      const r = await V3.goi('suaThongSo', { id, thayDoi: td, version: F.rec.version, goc });
+      if (!F || F.id !== id) return;
+      F.rec = Object.assign({}, F.rec, r.banGhi);
+      V3.apCongTrinh(r.banGhi);
+      baoTT(r.gop ? 'Đã lưu (gộp với thay đổi của người khác)' : 'Đã lưu', 'ok');
+      if (V3.MAN.ct && V3.MAN.ct.capNhat) V3.MAN.ct.capNhat();
+    } catch (e) {
+      if (!F || F.id !== id) return;
+      if (e.ma === 'XUNG_DOT' && e.banGhi) {
+        F.rec = Object.assign({}, F.rec, e.banGhi); V3.apCongTrinh(e.banGhi); datForm(F.rec);
+        baoTT('Người khác vừa sửa ô này, đã hiện bản mới. Chọn lại nếu cần.', 'loi');
+      } else baoTT('Chưa lưu được: ' + e.message, 'loi');
+    } finally {
+      if (F && F.id === id) { F.dangLuu = false; if (F.cho) { F.cho = false; luu(); } }
+    }
+  }
+  function henLuu() { if (!F) return; clearTimeout(F.hen); F.hen = setTimeout(luu, 300); }
+
+  function mo(vung, ctx) {
+    const c = Object.assign({}, ctx.congTrinh, V3.timCT(ctx.id) || {});
+    const o = { loaiKinh: oKinh(), loaiSap: oSap(), mauSonNgoai: oSon() }, so = {};
+    // Ô số: chỉ nhận chữ số khi gõ (chữ cũ "6 cái" giữ nguyên tới khi sửa, để không tự lưu khi chưa đụng tới).
+    SO.forEach(([k, t]) => { so[k] = h('input', { type: 'text', inputmode: 'numeric', 'aria-label': t, maxlength: 6, autocomplete: 'off', class: 'c' });
+      so[k].addEventListener('input', () => { const v = so[k].value.replace(/\D/g, ''); if (v !== so[k].value) so[k].value = v; }); });
+    F = { id: ctx.id, rec: c, o, so, tt: h('span', { class: 'sync', role: 'status' }), dangLuu: false, cho: false, hen: 0, vung };
+    const coSua = sua();
+    Object.values(o).forEach(x => x.khoa(!coSua)); Object.values(so).forEach(x => { x.readOnly = !coSua; });
+    const nhan = (t, x) => h('div', { class: 'ts-dong' }, h('span', { class: 'ts-nhan', text: t }), x);
+    const form = h('form', { class: 'card ts', novalidate: true, onsubmit: e => e.preventDefault(), onchange: () => { if (coSua) henLuu(); } },
+      h('div', { class: 'ts-dau' }, h('h2', { text: 'Thông số công trình' }), F.tt),
+      nhan('Loại kính', o.loaiKinh),
+      nhan('Loại sập', o.loaiSap),
+      nhan('Sơn ngoài', o.mauSonNgoai),
+      nhan('Phụ kiện', h('span', { class: 'ts-hang' }, SO.map(([k, t]) => h('label', { class: 'ts-so' }, h('span', { text: t }), so[k])))));
+    vung.replaceChildren(form);
+    datForm(c);
+  }
+  // Dữ liệu vừa tải lại (ManChiTiet vẽ lại): đang gõ / đang lưu thì giữ form, không thì lấy bản mới hơn.
+  function capNhat(c) {
+    if (!F || !c || c.id !== F.id || !F.vung.isConnected) return;
+    if (Number(c.version) <= Number(F.rec.version)) return;
+    if (F.dangLuu || Object.keys(thayDoi()).length || F.vung.contains(document.activeElement)) return;
+    F.rec = Object.assign({}, F.rec, c); datForm(F.rec);
+  }
+
+  V3.TS = { oChon, oKinh, oSap, oSon, mo, capNhat };
+})();
+</script>

@@ -53,6 +53,7 @@ const LENH = {
   ghiBuoc: [{ congTrinh: CT, buoc: 'b02', thayDoi: { trangThai: 'Sự cố' }, version: 1, goc: { trangThai: 'Chưa làm' } }, { congTrinh: CT, buoc: 'b02', thayDoi: { trangThai: 'Đã xong' }, version: 0, goc: { trangThai: 'la' } }],
   luuSoDo: [{ id: CT, ops: [{ loai: 'suaTam', tamId: 'a1', doi: { ghiChuNM: 'khoét lỗ' }, goc: { ghiChuNM: '' } }] }],
   xacNhanSoDo: [{ congTrinh: CT }, { congTrinh: NGOAI }],
+  suaThongSo: [{ id: CT, thayDoi: { loaiSap: 'Sập 25mm, Màu sập: Màu ghi' } }, { id: NGOAI, thayDoi: { loaiSap: 'x' } }],
   logoCongTy: [{}], guiGopY: [{ loai: 'loi', noiDung: 'thử góp ý', man: 'hom-nay' }], dsGopY: [{}], docThuChi: [{}, { congTrinh: CT }],
   ghiPhieu: [{ bang: 'ThanhToan', id: 'PT-thogia01', congTrinh: CT, du: { ngay: '2026-12-01', soTien: 1000 } }, { bang: 'ChiPhi', id: 'CP-thogia01', congTrinh: NGOAI, du: { loai: 'khac', ngay: '2026-12-01', soTien: 1000 } }],
   xoaPhieu: [{ bang: 'ThanhToan', id: 'PT-thogia01', version: 1 }], docVatTu: [{ congTrinh: CT }, { congTrinh: NGOAI }],

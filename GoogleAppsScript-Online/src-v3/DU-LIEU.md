@@ -15,10 +15,11 @@ Quy ước:
 | `id` | `TK-26-031` | Năm + số thứ tự, cấp dưới khóa. Cùng một khách có thể có nhiều công trình (YC-001) |
 | `tenKhach`, `sdt` | Đồng Hải Phát, 09… | `sdt` lưu dạng chữ để giữ số 0 đầu |
 | `diaChi` | Số 43, ngõ 548, Nguyễn Văn Cừ | |
-| `loaiKinh` | Kính 8.38 trà Thanh Đồng | Gợi ý lấy từ DanhMuc, gõ tự do được |
-| `loaiSap`, `mauSonNgoai` | Màu ghi / Trắng / … | Thay cho ô C8/D8/G8 |
+| `loaiKinh` | Kính Cường Lực 8.38 mm Hải Long Màu Trà | Từ GĐ13b ghép từ 4 ô chọn (loại, độ dày, hãng, màu; `DomCongTrinh.ghepKinh`), phần trống bỏ qua. Chữ cũ gõ tay ("Kính 8.38 trà Thanh Đồng") giữ nguyên tới khi chọn lại |
+| `loaiSap` | Sập 25mm, Màu sập: Màu ghi | Ô chọn sập + màu sập (`ghepSap`). Chỉ có màu: "Màu sập: Màu ghi". Thay cho ô C8/D8 |
+| `mauSonNgoai` | "" / Không / CÓ / Đen mờ | Trống = chưa rõ; "Không" = không sơn; "CÓ" = có sơn, chưa ghi màu; chữ khác = có sơn, màu đó (`tachSon`). Thay cho G8 |
 | `ngayDat`, `ngayLap` | | YC-003 |
-| `luuY` | T7 có hộp 40×40 sơn 3 đoạn | Nhiều dòng |
+| `luuY` | Bát to = 4, Kẹp định vị = 6, T7 có hộp 40×40 | Nhiều dòng. Mở đầu bằng số Bát to / Bát nhỏ / Kẹp định vị / V inox (như phiếu nhập; form đầu Số đo sửa phần này, `tachLuuY` / `ghepLuuY`), sau là chữ ghi thêm |
 | `linkDrive` | | Thư mục ảnh/video (cũ là N11) |
 | `thuMucHoSo` | Drive folder id | Do app tạo, chứa file xuất |
 | `trangThai` | `dang_lam` / `xong` / `luu_tru` / `da_xoa` | |

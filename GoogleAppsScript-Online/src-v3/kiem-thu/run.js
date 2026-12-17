@@ -666,6 +666,28 @@ phan('13/12/2026 · Gợi ý khách đã có khi tạo công trình', () => {
     && !CTU.inSdt({ loai: 'bao_gia', thongTin: { sdt: ' ' } }) && CTU.thongTin({ sdt: '0912' }).sdt === '0912', 'SĐT: có ở báo giá, bảng kê, biên bản, NT, quyết toán; không ở đặt kính, số đo gốc, vật tư');
 });
 
+phan('GĐ13b · Thông số công trình: tách / ghép loại kính, sập, sơn ngoài, bát / kẹp / V inox', () => {
+  const D = DomCongTrinh, k = s => { const x = D.tachKinh(s); return [x.loai, x.day, x.hang, x.mau, x.khop ? 'khớp' : '', x.ca].join('|'); };
+  ok(k('Kính Cường Lực 8.38 mm Hải Long Màu Trà') === 'Cường Lực|8.38 mm|Hải Long|Màu Trà|khớp|' && k('Kính An Toàn') === 'An Toàn||||khớp|' && k('') === '||||khớp|',
+    'chữ của phiếu: tách đúng thứ tự, ghép lại khớp', [k('Kính Cường Lực 8.38 mm Hải Long Màu Trà'), k('Kính An Toàn')]);
+  ok(k('Kính Cường Lực 10.0 mm Thành Đồng xanh lá') === 'Cường Lực|10.0 mm|Thành Đồng|xanh lá|khớp|', 'đủ loại + dày + hãng: màu là phần còn lại (chữ khác danh sách)');
+  ok(k('Kính 8.38 trà Thanh Đồng') === '|8.38 mm|Thành Đồng|Màu Trà||' && k('kính an toàn 10.38mm việt nhật màu ghi') === 'An Toàn|10.38 mm|Việt Nhật|Màu ghi||',
+    'chữ gõ tay cũ: nhận từng chữ, không phân biệt dấu, 8.38 = 8.38 mm, trà = Màu Trà', [k('Kính 8.38 trà Thanh Đồng')]);
+  ok(k('Kính Cường Lực 10.0 mm xanh lá') === 'Cường Lực|10.0 mm||xanh lá|khớp|' && k('Kính An Toàn Việt Nhật vân gỗ') === 'An Toàn||Việt Nhật|vân gỗ|khớp|',
+    'màu gõ ở "Khác…" (thiếu hãng / độ dày): vẫn tách lại được', [k('Kính Cường Lực 10.0 mm xanh lá')]);
+  ok(k('Cường lực 8 ly') === '|||||Cường lực 8 ly' && k('Kính 8.38 trà (dán)') === '|||||Kính 8.38 trà (dán)', 'còn chữ không nhận ra: giữ cả chữ (ca)');
+  ok(D.ghepKinh({ loai: 'An Toàn', day: '', hang: 'Hải Long', mau: ' Màu Trà ' }) === 'Kính An Toàn Hải Long Màu Trà' && D.ghepKinh({}) === '', 'ghép: phần trống bỏ qua');
+  ok(J(D.tachSap('Sập 25mm, Màu sập: Màu ghi')).mau === 'Màu ghi' && J(D.tachSap('Màu sập: Màu đen')).sap === '' && J(D.tachSap('Sập màu ghi bạc (sơn)')).sap === 'Sập màu ghi bạc (sơn)'
+    && D.ghepSap({ sap: 'Sập 38mm', mau: 'Màu Trắng' }) === 'Sập 38mm, Màu sập: Màu Trắng' && D.ghepSap({ mau: 'Màu đen' }) === 'Màu sập: Màu đen' && D.ghepSap({ sap: 'Sập 25mm' }) === 'Sập 25mm', 'sập + màu sập');
+  const son = v => D.ghepSon(D.tachSon(v));
+  ok(['', 'Không', 'CÓ', 'Đen mờ'].every(v => son(v) === v) && D.tachSon('Đen mờ').co === 'CÓ' && D.ghepSon({ co: 'Không', mau: 'Đen' }) === 'Không' && D.ghepSon({ co: 'CÓ', mau: '' }) === 'CÓ', 'sơn ngoài Có / Không + màu');
+  const L = ['Bát to = 3, Bát nhỏ = 2, Kẹp định vị = 6, V inox = 2, T7 có hộp', 'Bát to = 3\nT7 có hộp 40 × 40\nghi thêm', 'T7 có hộp', 'Bát nhỏ = 2', ''];
+  ok(L.every(x => D.ghepLuuY(D.tachLuuY(x)) === x), 'lưu ý: tách rồi ghép ra đúng chữ cũ (cả xuống dòng)', L.map(x => D.ghepLuuY(D.tachLuuY(x))));
+  const ly = D.tachLuuY('Bát to = 3\nT7 có hộp');
+  ok(ly.to === '3' && ly.khac === 'T7 có hộp' && D.ghepLuuY(Object.assign(ly, { kep: '6', to: '' })) === 'Kẹp định vị = 6\nT7 có hộp' && D.ghepLuuY({ to: '4', khac: '' }) === 'Bát to = 4',
+    'đổi một số: giữ chữ ghi thêm; số trống bỏ', D.ghepLuuY(ly));
+});
+
 phan('GĐ4 · Gộp, xung đột, gửi lại, hoàn tác', () => {
   const S = DomSoDo, ap = (sd, ops) => S.apDung(sd, ops);
   const goc = ap(S.rong(), [{ loai: 'themTang', tang: { id: 't1', ten: 'T1', tam: [{ id: 'a', rong: 1200, cao: 1500, sl: 1 }, { id: 'b', rong: 1300, cao: 1400, sl: 1 }] } }]).soDo;
@@ -753,6 +775,8 @@ phan('GĐ5 · Báo giá Đồng HP: bản in đúng từng số như file cũ', 
   ok(a.bg.phuKien.length === 2 && a.bg.phuKien[0].thanhTien === 3780000 && a.bg.phuKien[1].sl === 1 && a.bg.phuKien[1].donGia === 2000000, 'phụ kiện hàng 70–71');
   ok(a.bg.bangChu === 'Bảy mươi tám triệu không trăm bốn mươi sáu nghìn ba trăm bốn mươi đồng' && a.ghiChuIn === 'Giá trên chưa bao gồm VAT', 'bằng chữ, lưu ý VAT (hàng 73–74)');
   ok(a.thongTin.loaiSap === 'Sập màu ghi bạc (sơn)' && J(DomChungTu.thongTin({ loaiSap: 'Màu ghi', mauSonNgoai: 'Đen mờ' })).loaiSap === 'Màu ghi  –  Sơn ngoài màu: Đen mờ', 'Loại sập ghép sơn ngoài như In Bảng Kê cũ');
+  const sonIn = v => J(DomChungTu.thongTin({ loaiSap: 'Sập 25mm', mauSonNgoai: v })).loaiSap;
+  ok(sonIn('Không') === 'Sập 25mm' && sonIn('không') === 'Sập 25mm' && sonIn('CÓ') === 'Sập 25mm  –  Sơn ngoài' && sonIn('') === 'Sập 25mm', 'GĐ13b: sơn ngoài "Không" không in, "CÓ" chưa có màu in "Sơn ngoài"');
   // Bảng kê từ báo giá đã chốt: số giữ nguyên dù số đo đổi sau đó
   const sd2 = J(sd); sd2.tang[0].tam[0].rong = 1300;
   const bk = J(DomChungTu.anhChup({ loai: 'bang_ke', congTrinh: CT_HP, congTy: CTY, soDo: sd2, dieuChinh: {}, chotBaoGia: Object.assign({ phienBan: 1 }, a), homNay: '2026-12-08' }));

@@ -75,6 +75,7 @@ const V3_API = {
   tenKhachIn: { quyen: 'xem', fn: (p, nd) => v3TenKhachIn_(p, nd) },
   taoCongTrinh: { quyen: 'nhan_vien', fn: (p, nd) => v3TaoCongTrinh_(p, nd) },
   suaCongTrinh: { quyen: 'nhan_vien', fn: (p, nd) => v3SuaCongTrinh_(p, nd) },
+  suaThongSo: { quyen: 'tho', fn: (p, nd) => v3SuaThongSo_(p, nd) }, // GĐ13b: form đầu Số đo (4 ô), thợ chỉ công trình mình phụ trách
   xoaCongTrinh: { quyen: 'nhan_vien', fn: p => v3XoaCongTrinh_(p) },
   khoiPhucCongTrinh: { quyen: 'nhan_vien', fn: p => v3KhoiPhucCongTrinh_(p) },
   ghiBuoc: { quyen: 'tho', fn: (p, nd) => v3GhiBuoc_(p, nd) },
