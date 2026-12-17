@@ -657,6 +657,13 @@ phan('13/12/2026 · Gợi ý khách đã có khi tạo công trình', () => {
   ok(b.length === 2 && b[0].ma.join() === 'TK-2,TK-1' && b[0].sdt === '0912345678' && b[0].diaChi === 'Yên Mỹ' && b[1].ma[0] === 'TK-3', 'gộp cùng khách, cùng tên khác số là hai khách, bỏ công trình đã xóa', b);
   ok(g({ sdt: '+84 988' }).length === 1 && g({ sdt: '0988.000' })[0].tenKhach === 'Anh Bình' && g({ tenKhach: 'b' }).length === 0 && g({}).length === 0 && g({ tenKhach: 'binh' }, 1).length === 1, 'tìm theo số điện thoại; chữ quá ngắn thì không gợi ý');
   ok(J(DomCongTrinh.goiYKhach([{ id: 'TK-9', sdt: '0912345678' }], { sdt: '0912' })).length === 0, 'máy chủ đã ẩn tên khách: không gợi ý');
+  // 17/12/2026: ô tự hoàn thành tên khách
+  const t = J(DomCongTrinh.dsTenKhach(ds.concat([{ id: 'TK-6', tenKhach: 'anh  bình', capNhatLuc: '2026-10-01' }, { id: 'TK-7', tenKhach: 'Đồng Hải Phát' }, { id: 'TK-8', tenKhach: 'Asahi' }])));
+  ok(t.join('|') === 'Anh Bình|Asahi|Đồng Hải Phát', 'tên khách bỏ trùng (hoa thường, dấu cách), bỏ đã xóa và chưa có tên, theo ABC', t);
+  // 17/12/2026: SĐT khách chỉ in ở bản gửi khách
+  const CTU = T.g('DomChungTu'), tt = { sdt: '0912345678' }, co = l => CTU.inSdt({ loai: l, thongTin: tt });
+  ok(['bao_gia', 'bang_ke', 'bien_ban', 'nt_khoi_luong', 'quyet_toan'].every(co) && !['dat_kinh', 'so_do', 'don_vat_tu', ''].some(co)
+    && !CTU.inSdt({ loai: 'bao_gia', thongTin: { sdt: ' ' } }) && CTU.thongTin({ sdt: '0912' }).sdt === '0912', 'SĐT: có ở báo giá, bảng kê, biên bản, NT, quyết toán; không ở đặt kính, số đo gốc, vật tư');
 });
 
 phan('GĐ4 · Gộp, xung đột, gửi lại, hoàn tác', () => {

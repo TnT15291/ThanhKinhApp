@@ -161,6 +161,7 @@ const DomQuyetToan = (function () {
       L('• Căn cứ Đơn đặt hàng (PO) số: ' + soNgay(hd.canCuPO, hd.ngayPO))];
     if (!kl) canCu.push(L('• Căn cứ Biên bản nghiệm thu khối lượng hoàn thành và bàn giao đưa vào sử dụng ngày: ' + (a.ngayKL ? K.ngayVN(a.ngayKL) : TRONG)));
     canCu.push(L('• Địa điểm công trình (Nơi lắp đặt): ' + (t.diaChi || TRONG)));
+    if (DomChungTu.inSdt(a)) canCu.push(L('• Điện thoại liên hệ: ' + String(t.sdt).trim())); // 17/12/2026: SĐT khách trên bản gửi khách
     const gio = g => gioChu(g, a.ngay) || '…… giờ …… phút ngày ' + (K.isoNgay(a.ngay) ? K.ngayVN(K.isoNgay(a.ngay)) : TRONG);
     // File mẫu: "Kết thúc" xuống dòng, thụt vào bằng khoảng trắng cho thẳng "Bắt đầu".
     const thoiGian = kl ? L('- Thời gian tiến hành nghiệm thu: Bắt đầu: ' + gio(hd.gioBatDau) + '\n' + ' '.repeat(57) + 'Kết thúc: ' + gio(hd.gioKetThuc)) : null;

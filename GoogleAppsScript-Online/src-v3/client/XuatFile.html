@@ -518,7 +518,7 @@
         X.cao(gt, phai ? rongChu - 45 : rongChu);
         X.r++;
       }
-      tt('Khách hàng:', t.tenKhach); tt('Địa chỉ thi công:', t.diaChi); tt('Chủng loại kính:', t.loaiKinh); tt('Loại sập:', t.loaiSap);
+      tt('Khách hàng:', t.tenKhach); if (DomChungTu.inSdt(a2)) tt('Điện thoại:', t.sdt); tt('Địa chỉ thi công:', t.diaChi); tt('Chủng loại kính:', t.loaiKinh); tt('Loại sập:', t.loaiSap);
       mau.thongTin(a2).forEach(x => tt(x[0], x[1], x[2]));
       tt('Lưu ý:', t.luuY);
       X.r++;

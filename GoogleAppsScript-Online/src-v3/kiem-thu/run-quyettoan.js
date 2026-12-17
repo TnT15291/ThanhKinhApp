@@ -67,6 +67,10 @@ phan('Ảnh chụp, chữ trên bản in, công nợ sau quyết toán, khác bi
   const c = J(QT.chuBan(a, null)), t = ds => ds.map(x => x.t);
   ok(c.canCu.length === 3 && c.canCu[0].t === '• Căn cứ vào Hợp đồng nguyên tắc số: 0108/HĐNT/2026/TK-ABC ký ngày 01/08/2026.' && c.canCu[1].t === '• Căn cứ Đơn đặt hàng (PO) số: 1510/2026/ABC-TK ký ngày 15/10/2026'
     && /^• Địa điểm công trình \(Nơi lắp đặt\): Lô 12, Khu đô thị mới/.test(c.canCu[2].t), 'các dòng căn cứ', t(c.canCu));
+  // 17/12/2026: SĐT khách in dưới địa điểm (bản gửi khách); không có số thì không có dòng
+  const coSo = J(CTU.anhChup({ loai: 'quyet_toan', congTrinh: Object.assign({}, CT, { sdt: '0912345678' }), congTy: CTY, soDo: sd, dieuChinh: {}, homNay: '2026-12-17' }));
+  const cs = J(QT.chuBan(coSo, null)).canCu;
+  ok(cs[cs.length - 1].t === '• Điện thoại liên hệ: 0912345678' && cs[cs.length - 2].t.indexOf('• Địa điểm công trình') === 0, 'quyết toán: dòng điện thoại sau địa điểm', t(cs));
   ok(c.thoiGian.t === '- Thời gian tiến hành nghiệm thu: Bắt đầu: 9 giờ 30 phút ngày 31/10/2026\n' + ' '.repeat(57) + 'Kết thúc: 10 giờ 30 phút ngày 31/10/2026', 'thời gian nghiệm thu: Kết thúc xuống dòng như mẫu', c.thoiGian);
   ok(c.thanhPhan[0].t === 'I. THÀNH PHẦN THAM GIA NGHIỆM THU:' && c.thanhPhan[1].t === '1. ĐẠI DIỆN BÊN MUA (BÊN ĐẶT HÀNG): CÔNG TY THANG MÁY ABC' && c.thanhPhan[1].b && /^\+ Ông: TRẦN VĂN MUA +Chức vụ: Giám đốc$/.test(c.thanhPhan[2].t) && !c.thanhPhan[2].b
     && c.thanhPhan[3].t === '2. ĐẠI DIỆN BÊN BÁN (BÊN CUNG CẤP & LẮP ĐẶT): CÔNG TY TNHH KÍNH THÀNH TÍN PV' && /^\+ Ông: NGUYỄN VĂN BÁN +Chức vụ: Giám đốc$/.test(c.thanhPhan[4].t), 'thành phần: bên mua mặc định tên khách, bên bán theo Cài đặt, tên in hoa', t(c.thanhPhan));

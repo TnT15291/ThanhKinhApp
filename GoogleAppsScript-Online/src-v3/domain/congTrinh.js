@@ -178,5 +178,17 @@ const DomCongTrinh = (function () {
       .slice(0, toiDa || 5).map(g => ({ tenKhach: g.tenKhach, sdt: g.sdt, diaChi: g.diaChi, ma: g.ma }));
   }
 
-  return { goiYKhach, TRUONG, TEN_TRUONG, GIAI_DOAN, phanTichThongTin, kiemTra, chuanSdt, giaiDoanCuaBuoc, dong, dsDong, loc, timNhanh };
+  /**
+   * Tên khách cho ô tự hoàn thành ở Tạo mới (17/12/2026): mỗi khách một tên, bỏ trùng không phân biệt hoa thường, dấu cách.
+   * Cách viết lấy theo công trình mới sửa nhất. Sắp theo ABC tiếng Việt.
+   */
+  function dsTenKhach(ds) {
+    const K = C(), da = new Map();
+    (ds || []).filter(c => c.trangThai !== 'da_xoa' && String(c.tenKhach || '').trim())
+      .sort((a, b) => String(b.capNhatLuc || '').localeCompare(String(a.capNhatLuc || '')))
+      .forEach(c => { const t = String(c.tenKhach).replace(/\s+/g, ' ').trim(), f = K.fold(t); if (!da.has(f)) da.set(f, t); });
+    return [...da.values()].sort((a, b) => a.localeCompare(b, 'vi'));
+  }
+
+  return { goiYKhach, dsTenKhach, TRUONG, TEN_TRUONG, GIAI_DOAN, phanTichThongTin, kiemTra, chuanSdt, giaiDoanCuaBuoc, dong, dsDong, loc, timNhanh };
 })();

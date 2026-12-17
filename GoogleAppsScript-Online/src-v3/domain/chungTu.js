@@ -242,6 +242,11 @@ const DomChungTu = (function () {
     return p.join(', ') || 'đổi thứ tự';
   }
 
+  // Số điện thoại khách in ở đầu các bản gửi khách (17/12/2026). Không in ở đặt kính, bản số đo gốc, đơn vật tư, phiếu cắt
+  // (bản gửi nhà máy / thợ / nhà cung cấp). NT khối lượng, quyết toán in trong phần căn cứ (DomQuyetToan.chuBan).
+  const IN_SDT = ['bao_gia', 'bang_ke', 'bien_ban', 'nt_khoi_luong', 'quyet_toan'];
+  const inSdt = a => !!(a && IN_SDT.indexOf(a.loai) >= 0 && a.thongTin && String(a.thongTin.sdt || '').trim());
+
   // ---------- Ảnh chụp: số liệu đủ để in (dùng cho xem trước VÀ lưu lúc chốt) ----------
   // Dòng "Loại sập" ghép loại sập + màu sơn ngoài như In Bảng Kê / Biên Bản cũ ("Sập màu ghi – Sơn ngoài màu: Đen mờ").
   function thongTin(ct) {
@@ -421,5 +426,5 @@ const DomChungTu = (function () {
     return s;
   }
 
-  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, XIET_MAC_DINH, CHU_THEO_HINH, xietNhaMay, nangCapAnh, chuGhiChu, chuKieuLap, tangHinhVe, soDoGoc, soCham, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, gopKyHieu, congNoIn, kiemTraNhomTr, soSanh };
+  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, XIET_MAC_DINH, CHU_THEO_HINH, xietNhaMay, nangCapAnh, chuGhiChu, chuKieuLap, tangHinhVe, soDoGoc, soCham, IN_SDT, inSdt, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, gopKyHieu, congNoIn, kiemTraNhomTr, soSanh };
 })();

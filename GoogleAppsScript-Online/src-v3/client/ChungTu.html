@@ -267,7 +267,7 @@
           ct.taiKhoan && (a.loai === 'bao_gia' || a.loai === 'bang_ke') ? h('div', { text: ct.taiKhoan }) : null)),
       h('div', { class: 'a4-td' }, h('h1', { text: a.tieuDe }), h('span', { text: 'Ngày: ' + (a.ngay ? K.ngayVN(a.ngay) : '…') })),
       h('table', { class: 'a4-tt' }, h('tbody', null,
-        dong('Khách hàng:', t.tenKhach), dong('Địa chỉ thi công:', t.diaChi), dong('Chủng loại kính:', t.loaiKinh), dong('Loại sập:', t.loaiSap),
+        dong('Khách hàng:', t.tenKhach), DomChungTu.inSdt(a) ? dong('Điện thoại:', t.sdt) : null, dong('Địa chỉ thi công:', t.diaChi), dong('Chủng loại kính:', t.loaiKinh), dong('Loại sập:', t.loaiSap),
         (phai || []).map(x => dong(x[0], x[1], x[2])), dong('Lưu ý:', t.luuY)))];
   }
   const benB = a => { const c = DomCaiDat.dongCongTy(a.congTy); return c.nguoiDaiDien ? c.nguoiDaiDien + (c.chucVu ? ' – ' + c.chucVu : '') : ''; };
