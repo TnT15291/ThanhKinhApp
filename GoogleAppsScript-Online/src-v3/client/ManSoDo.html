@@ -12,6 +12,7 @@
   const O = ['kyHieu', 'rong', 'cao', 'sl', 'ghiChuNM', 'truRong', 'truCao'];
   const TEN_O = { kyHieu: 'Ký hiệu', rong: 'Rộng', cao: 'Cao', sl: 'SL', ghiChuNM: 'Ghi chú nhà máy', truRong: 'Trừ rộng', truCao: 'Trừ cao' };
   const KIEU = DomSoDo.KIEU_LAP.map(k => [k, DomSoDo.TEN_KIEU[k]]);
+  const TEN_NGAN = { lot_khung: 'Lọt khung', phu_bi: 'Phủ khung', khung_hem: 'Khung hèm', tuy_chinh: 'Tùy chỉnh' }; // ô chọn kiểu của tấm (cột hẹp)
   const LS_Q = id => 'v3:sodo:q:' + id;
   const ST = {}; // trạng thái theo công trình: { ban, version, truMD, local, cho, dangGui, tt, loi, luc, xungDot }
   let cur = null, root = null, el = {};
@@ -118,17 +119,33 @@
       inputmode: k === 'kyHieu' || k === 'ghiChuNM' ? 'text' : k === 'rong' ? 'text' : 'decimal', 'aria-label': TEN_O[k] + ' ' + phu, readonly: !coSua(), placeholder: k === 'ghiChuNM' && coSua() ? 'Ghi chú NM' : null });
     return i;
   }
-  function veDong(tam, d, lyDo, tangTen) {
+  function veDong(tam, d, lyDo, tangTen, tg, rieng) {
     const nhan = (d ? 'tấm ' + d.stt : 'tấm trống') + ' ' + (tangTen || '');
-    const rieng = truRieng();
     return h('div', { class: 'tr' + (lyDo && lyDo.length ? ' xem' : '') + (d ? '' : ' trong') + (DomSoDo.laCo(tam.hinhVe) ? ' hv' : ''), 'data-tam': tam.id, role: 'row' },
       h('span', { class: 'stt', text: d ? String(d.stt) : '·' }),
       o(tam, 'kyHieu', nhan), o(tam, 'rong', nhan), o(tam, 'cao', nhan), o(tam, 'sl', nhan),
       h('span', { class: 'm2 mono', text: d ? fmtM2(d.m2) : '' }),
       h('span', { class: 'nm mono', text: d && d.nmRong ? d.nmRong + '×' + d.nmCao : '', title: d ? 'Trừ ' + d.truRong + '×' + d.truCao + ' mm' : '' }),
+      chonKieu(tam, tg, nhan),
       rieng ? o(tam, 'truRong', nhan) : null, rieng ? o(tam, 'truCao', nhan) : null,
       h('span', { class: 'gco' }, o(tam, 'ghiChuNM', nhan), nutHinh(tam, d)),
       coSua() ? h('button', { type: 'button', class: 'x xoa', tabindex: '-1', 'aria-label': 'Xóa ' + nhan, onclick: () => xoaTam(tam.id) }, ico('x')) : h('span'));
+  }
+  // Kiểu lắp của tấm (GĐ13c 17/12/2026): mặc định theo tầng; chọn kiểu khác thì tấm mang kiểu riêng (mức trừ, mài xiết theo kiểu tấm).
+  // Chọn lại đúng kiểu tầng = bỏ kiểu riêng. Rời Tùy chỉnh thì bỏ luôn mức trừ riêng của tấm.
+  function chonKieu(tam, tg, nhan) {
+    const kTang = tg.kieuLap || 'lot_khung', k = DomSoDo.kieuTam(tam, tg), khac = k !== kTang;
+    const s = h('select', { class: 'kl' + (khac ? ' rieng' : ''), 'data-kl': tam.id, 'aria-label': 'Kiểu lắp ' + nhan, disabled: !coSua(),
+      title: khac ? 'Tấm có kiểu lắp riêng, khác kiểu tầng (' + DomSoDo.TEN_KIEU[kTang] + ')' : 'Theo kiểu của tầng',
+      onchange: () => {
+        const f = DomSoDo.timTam(st(cur).local, tam.id);
+        if (!f || !coSua()) return;
+        const moi = s.value === (f.tang.kieuLap || 'lot_khung') ? '' : s.value, doi = { kieuLap: moi }, goc = { kieuLap: f.tam.kieuLap || '' };
+        if (DomSoDo.kieuTam(f.tam, f.tang) === 'tuy_chinh' && s.value !== 'tuy_chinh') ['truRong', 'truCao'].forEach(x => { if (f.tam[x] !== undefined) { doi[x] = ''; goc[x] = f.tam[x]; } });
+        lam([{ loai: 'suaTam', tamId: tam.id, doi, goc }], { veLai: true });
+      } }, KIEU.map(([v]) => h('option', { value: v, text: TEN_NGAN[v] }))); // tấm khác kiểu tầng: ô chữ đỏ (kiểu tầng là nút đỏ ở đầu tầng)
+    s.value = k;
+    return s;
   }
   // Tấm cần hình vẽ riêng khi đặt nhà máy (15/12/2026, thay cho ảnh từng tấm): bật / tắt cạnh ghi chú nhà máy.
   // Số đo vẫn giữ và vào báo giá; đơn đặt kính bỏ số của tấm này, kèm hình vẽ của tầng (tab Đặt kính).
@@ -169,7 +186,8 @@
     const viTri = sua || tg.viTri ? h('input', { class: 'vitri', value: tg.viTri || '', 'aria-label': 'Vị trí của tầng ' + (tg.ten || ''), title: 'Vị trí trong nhà: Trệt, Tầng 1, Tum… In ở tiêu đề tầng.', placeholder: 'Vị trí…', list: 'dl-sd-vitri',
       'data-tang': tg.id, 'data-k': 'viTri', readonly: !sua, maxlength: 40, autocomplete: 'off' }) : null;
     const tru = s.truMD;
-    const kieu = h('div', { class: 'seg nho', role: 'group', 'aria-label': 'Kiểu lắp ' + (tg.ten || '') }, KIEU.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': (tg.kieuLap || 'lot_khung') === k ? 'true' : 'false', disabled: !sua, title: k === 'phu_bi' || k === 'khung_hem' ? 'Không trừ: kích thước nhà máy = kích thước đo' : null,
+    // Kiểu tầng (GĐ13c): nút đang chọn nền đỏ; là kiểu mặc định của mọi tấm trong tầng.
+    const kieu = h('div', { class: 'seg nho kieu', role: 'group', 'aria-label': 'Kiểu lắp ' + (tg.ten || '') + ' (mặc định cho các tấm)' }, KIEU.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': (tg.kieuLap || 'lot_khung') === k ? 'true' : 'false', disabled: !sua, title: k === 'phu_bi' || k === 'khung_hem' ? 'Không trừ: kích thước nhà máy = kích thước đo' : null,
       onclick: () => { if ((tg.kieuLap || 'lot_khung') !== k) lam([{ loai: 'suaTang', tangId: tg.id, doi: { kieuLap: k }, goc: { kieuLap: tg.kieuLap || 'lot_khung' } }], { veLai: true }); } },
       k === 'lot_khung' ? t + ' −' + (tg.truRong !== undefined && tg.kieuLap !== 'phu_bi' ? tg.truRong : tru.rong) : t)));
     const tuyChinh = (tg.kieuLap === 'tuy_chinh') ? h('span', { class: 'trutang' }, 'Trừ ',
@@ -183,10 +201,11 @@
       h('button', { type: 'button', class: 'x', 'aria-expanded': gon ? 'false' : 'true', 'aria-label': (gon ? 'Mở ' : 'Thu gọn ') + (tg.ten || 'tầng'), onclick: () => { const g = lsDoc('v3:sodo:gon') || {}; g[tg.id] = !gon; lsGhi('v3:sodo:gon', g); ve(); } }, ico(gon ? 'right' : 'down')),
       ten, viTri, h('span', { class: 'tong', 'data-tong-tang': tg.id, text: tt.soTam + ' tấm · ' + fmtM2(tt.m2) + ' m²' }), h('span', { class: 'gian' }), kieu, tuyChinh, menu);
     if (gon) return h('article', { class: 'tang', 'data-tang': tg.id }, dau);
-    const rieng = truRieng();
-    const tieuDe = h('div', { class: 'tr th', role: 'row' }, ['#', 'Ký hiệu', 'Rộng', 'Cao', 'SL', 'm²', 'Nhà máy'].concat(rieng ? ['Trừ R', 'Trừ C'] : [], ['Ghi chú NM · Hình vẽ', '']).map(t => h('span', { text: t })));
+    // Hiện 2 cột mức trừ khi bật "Mức trừ từng tấm" hoặc tầng có tấm kiểu Tùy chỉnh riêng.
+    const rieng = truRieng() || tg.tam.some(t => t.kieuLap === 'tuy_chinh' && tg.kieuLap !== 'tuy_chinh');
+    const tieuDe = h('div', { class: 'tr th', role: 'row' }, ['#', 'Ký hiệu', 'Rộng', 'Cao', 'SL', 'm²', 'Nhà máy', 'Kiểu lắp'].concat(rieng ? ['Trừ R', 'Trừ C'] : [], ['Ghi chú NM · Hình vẽ', '']).map(t => h('span', { text: t })));
     return h('article', { class: 'tang' + (rieng ? ' rieng' : ''), 'data-tang': tg.id }, dau,
-      h('div', { class: 'luoi', role: 'table', 'aria-label': 'Số đo ' + (tg.ten || '') }, tieuDe, tg.tam.map(t => veDong(t, dongCua.get(t.id), lyDo.get(t.id), tg.ten))),
+      h('div', { class: 'luoi', role: 'table', 'aria-label': 'Số đo ' + (tg.ten || '') }, tieuDe, tg.tam.map(t => veDong(t, dongCua.get(t.id), lyDo.get(t.id), tg.ten, tg, rieng))),
       sua ? h('button', { type: 'button', class: 'btn nho them', onclick: () => themTam(tg.id, null) }, ico('plus'), 'Thêm tấm vào ' + (tg.ten || 'tầng')) : null);
   }
   function vePhuKien(sd) {
@@ -410,7 +429,9 @@
     const macDinh = chon.value;
     let kq = null, tuChon = false;
     const bangXem = ds => h('div', { class: 'luoi xemtruoc' }, h('div', { class: 'tr th' }, ['Ký hiệu', 'Rộng', 'Cao', 'SL'].map(t => h('span', { text: t }))), ds);
-    const dongTam = t => h('div', { class: 'tr' }, h('span', { text: t.kyHieu || '—' }), h('span', { class: 'mono', text: t.rong }), h('span', { class: 'mono', text: t.cao }), h('span', { class: 'mono', text: t.sl }));
+    // Kiểu lắp của tấm (GĐ13c): xem trước nhóm thì chỉ kiểu riêng khác tầng; xem trước danh sách thì kiểu ghi ở hàng.
+    const tenK = t => { const k = t.kieuLap || (t.kieu && t.kieu.kieuLap); return k ? ' · ' + DomSoDo.TEN_KIEU[k] : ''; };
+    const dongTam = t => h('div', { class: 'tr' }, h('span', { text: (t.kyHieu || '—') + tenK(t) }), h('span', { class: 'mono', text: t.rong }), h('span', { class: 'mono', text: t.cao }), h('span', { class: 'mono', text: t.sl }));
     function xemTang(nhom) {
       let con = 300; // vẽ tối đa 300 tấm cho nhẹ, tiêu đề tầng thì luôn đủ
       return bangXem(nhom.flatMap(g => {
@@ -445,9 +466,16 @@
     const nut = h('button', { type: 'button', class: 'btn pri', disabled: true, onclick: () => {
       let soTang = 0;
       const ops = [], cur2 = st(cur).local, tenMoi = DomSoDo.tenTangMoi(cur2, 'lot_khung');
-      const tam = kq.tam.map(t => ({ id: DomSoDo.idMoi(cur2) + String(ops.length), kyHieu: t.kyHieu, rong: t.rong, cao: t.cao, sl: t.sl }));
+      // Kiểu lắp ghi ở hàng (GĐ13c): tầng mới lấy kiểu hàng đầu có ghi; tấm khác kiểu tầng mang kiểu riêng.
+      const dau = kq.tam.find(t => t.kieu), kMoi = dau ? dau.kieu : { kieuLap: 'lot_khung' };
+      const tgDich = chon.value === '_moi' ? kMoi : cur2.tang.find(t => t.id === chon.value);
+      const tam = kq.tam.map(t => Object.assign({ id: DomSoDo.idMoi(cur2) + String(ops.length), kyHieu: t.kyHieu, rong: t.rong, cao: t.cao, sl: t.sl }, DomSoDo.kieuRieng(t.kieu, tgDich)));
       tam.forEach((t, i) => { t.id = t.id + i.toString(36); });
-      if (chon.value === '_moi') ops.push({ loai: 'themTang', tang: { id: DomSoDo.idMoi(cur2) + 'n', ten: tenMoi, kieuLap: 'lot_khung', tam: tam.map(t => Object.assign({}, t, { kyHieu: t.kyHieu || tenMoi })) } });
+      if (chon.value === '_moi') {
+        const tg = { id: DomSoDo.idMoi(cur2) + 'n', ten: tenMoi, kieuLap: kMoi.kieuLap, tam: tam.map(t => Object.assign({}, t, { kyHieu: t.kyHieu || tenMoi })) };
+        if (kMoi.kieuLap === 'tuy_chinh') { tg.truRong = kMoi.truRong; tg.truCao = kMoi.truCao; }
+        ops.push({ loai: 'themTang', tang: tg });
+      }
       else if (chon.value === '_ky') {
         const nhom = DomSoDo.chiaTangDan(cur2, kq.tam);
         ops.push(...DomSoDo.opsDanTang(cur2, nhom)); soTang = nhom.length;

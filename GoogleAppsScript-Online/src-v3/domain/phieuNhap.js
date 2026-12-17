@@ -155,9 +155,6 @@ const DomPhieu = (function () {
     if (!fold(v)) return null;
     return DomSoDo.docKieu(v) || { loi: 'Kiểu lắp "' + chu(v) + '" không hiểu (chọn Lọt khung, Phủ khung, Khung hèm hoặc gõ Tùy chỉnh 10/20): giữ kiểu lắp cũ.' };
   }
-  // Kiểu lắp của nhóm đang đọc: ghi ở phiếu, không thì theo tên (như khi tạo tầng mới ở soSanhSoDo).
-  const kieuNhom = t => t.kieu || { kieuLap: DomSoDo.kieuTheoTen(t.ten) };
-  const tenLaKieu = ten => /^(phu ?(khung|bi)|khung ?hem|lot ?khung)( \d+)?$/.test(fold(ten));
   // Mã bước trong phiếu: "B3", "3", "b03" → { so, ma }
   function docBuoc(v) {
     if (typeof v === 'number') return { so: v, ma: '' };
@@ -174,7 +171,7 @@ const DomPhieu = (function () {
     const td = timTieuDe(m, NHAN_SD, ['rong', 'cao'], 20);
     if (!td) { cb.push('Sheet "' + SHEET.soDo + '": không thấy hàng tiêu đề có cột Rộng, Cao: bỏ qua số đo.'); return null; }
     // coHinhVe: phiếu có cột "Cần hình vẽ" (15/12/2026). Phiếu cũ không có cột này thì giữ nguyên đánh dấu trên app.
-    const c = td.cot, out = { tang: [], phuKien: [], coNT: false, coGia: false, coSoDo: false, thieuGia: 0, coHinhVe: !!c.hinhVe };
+    const c = td.cot, out = { tang: [], phuKien: [], coNT: false, coGia: false, coSoDo: false, thieuGia: 0, coHinhVe: !!c.hinhVe, coKieu: !!c.kieuLap };
     let tg = null, ngat = false; // ngat: vừa qua hàng trống sau một cụm số đo
     const nhomMoi = (ten, kieu, r) => { tg = { ten: ten.slice(0, 60), kieu, tam: [], dong: r }; out.tang.push(tg); return tg; };
     for (let r = td.hang + 1; r <= Math.min(m.length, TOI_DA.hang); r++) {
@@ -187,8 +184,9 @@ const DomPhieu = (function () {
       if (ten && /^phu kien/.test(fold(ten))) tg = null; // nhóm "Phụ kiện": chỉ là nhãn
       else if (ten) nhomMoi(ten, null, r);
       if (ten) ngat = false;
-      // Kiểu lắp đọc theo TỪNG hàng: đổi kiểu lắp giữa một tầng → nhóm mới cùng tên (dòng in "T4 · Phủ khung").
-      // Hàng trống ngăn hai cụm số đo, cụm sau không ghi tên tầng → nhóm mới (tên tiếp theo). Phiếu cũ ghi kiểu lắp ở dòng đầu tầng vẫn đọc như trước.
+      // Kiểu lắp đọc theo TỪNG hàng (GĐ13c 17/12/2026): là kiểu của riêng tấm đó, đổi kiểu giữa một tầng vẫn chung tầng; kiểu tầng là kiểu
+      // của hàng đầu tiên có ghi. Hàng trống ngăn hai cụm số đo, cụm sau không ghi tên tầng → nhóm mới (tên tiếp theo).
+      // Phiếu cũ ghi kiểu lắp ở dòng đầu tầng vẫn đọc như trước (hàng không ghi = theo tầng).
       let k = chu(kieu) && tg ? docKieu(kieu) : null;
       if (k && k.loi) { if (laTam || ten) cb.push('Hàng ' + r + ': ' + k.loi); k = null; }
       if (laTam && tg && !ten) {
@@ -196,10 +194,6 @@ const DomPhieu = (function () {
           const moi = DomSoDo.tenTangMoi({ tang: out.tang }, k ? k.kieuLap : 'lot_khung');
           nhomMoi(moi, null, r);
           cb.push('Hàng ' + r + ': sau hàng trống, cột "Tầng / nhóm" chưa ghi tên → tách thành nhóm mới "' + moi + '". Muốn gộp với nhóm trên thì xóa hàng trống.');
-        } else if (k && tg.tam.length && DomSoDo.khoaKieu(k) !== DomSoDo.khoaKieu(kieuNhom(tg))) {
-          const moi = tenLaKieu(tg.ten) ? DomSoDo.tenTangMoi({ tang: out.tang }, k.kieuLap) : tg.ten;
-          nhomMoi(moi, k, r);
-          cb.push('Hàng ' + r + ': kiểu lắp đổi sang ' + tenKieu(k) + ' → tách thành nhóm "' + moi + ' · ' + tenKieu(k) + '".');
         }
       }
       if (laTam || ten) ngat = false;
@@ -217,7 +211,7 @@ const DomPhieu = (function () {
       if (chu(vR) === '' && chu(vC) === '') continue;
       if (!tg) { tg = { ten: 'T1', kieu: null, tam: [], dong: r }; out.tang.push(tg); cb.push('Hàng ' + r + ': chưa ghi tầng ở cột "Tầng / nhóm" → xếp vào tầng T1.'); }
       const tam = { kyHieu: chu(o(m, r, c.kyHieu)).slice(0, 30), rong: coSo(vR) ? soO(vR) : chu(vR), cao: coSo(vC) ? soO(vC) : chu(vC),
-        sl: soO(vSL), ghiChuNM: chu(o(m, r, c.ghiChuNM)).slice(0, 200), donGia: chu(gia) ? tien(gia) : null, tt: {}, dong: r };
+        sl: soO(vSL), ghiChuNM: chu(o(m, r, c.ghiChuNM)).slice(0, 200), donGia: chu(gia) ? tien(gia) : null, tt: {}, dong: r, kieu: k || null };
       if (c.hinhVe) tam.hinhVe = DomSoDo.giaTriO('hinhVe', o(m, r, c.hinhVe));
       if (tam.sl === null) { if (chu(vSL)) cb.push('Hàng ' + r + ': SL "' + chu(vSL) + '" không phải số → 1.'); tam.sl = 1; }
       if (chu(gia) && tam.donGia === null) cb.push('Hàng ' + r + ': đơn giá "' + chu(gia) + '" không đọc được.');
@@ -317,16 +311,23 @@ const DomPhieu = (function () {
     const gt = (k, v) => SD.giaTriO(k, v);
     const TRUONG = f.coHinhVe ? TRUONG_TAM_PHIEU.concat('hinhVe') : TRUONG_TAM_PHIEU;
     const tamMoi = x => { const t = { id: idMoi() }; TRUONG.forEach(k => { const v = gt(k, x[k]); if (v !== '') t[k] = v; }); x.id = t.id; return t; };
+    // Kiểu riêng của tấm (GĐ13c) so với kiểu tầng: chỉ khi phiếu ghi kiểu ở hàng đó; hàng không ghi = theo tầng.
+    const rieng = (x, tang) => { const o = SD.kieuRieng(x.kieu, tang); x.kieuLap = o.kieuLap || ''; return o; };
+    const tamMoiK = (x, tang) => { const o = rieng(x, tang), t = tamMoi(x); if (o.kieuLap) t.kieuLap = o.kieuLap; ['truRong', 'truCao'].forEach(k => { if (o[k] !== undefined) t[k] = o[k]; }); return t; };
     f.tang.forEach(ft => {
       const ct = cu.tang.find(t => !dung.has(t.id) && fold(t.ten) === fold(ft.ten));
       if (!ct) {
         const kl = ft.kieu || { kieuLap: DomSoDo.kieuTheoTen(ft.ten) }; // Tr1, Phủ khung → không trừ
-        const tg = Object.assign({ id: idMoi(), ten: ft.ten }, kl, { tam: ft.tam.map(tamMoi) });
+        const tg = Object.assign({ id: idMoi(), ten: ft.ten }, kl, { tam: ft.tam.map(x => tamMoiK(x, kl)) });
         ops.push({ loai: 'themTang', sau: '', tang: tg });
         thuTu.push(tg.id); dem.tangMoi++; dem.them += ft.tam.length;
         return;
       }
       dung.add(ct.id); thuTu.push(ct.id);
+      // Tầng đã có: giữ kiểu tầng nếu phiếu còn hàng ghi đúng kiểu đó (xuất phiếu ghi kiểu mọi hàng, tấm đầu có thể mang kiểu riêng).
+      const kCu = { kieuLap: ct.kieuLap || 'lot_khung', truRong: ct.truRong, truCao: ct.truCao };
+      if (ft.kieu && ft.tam.some(x => x.kieu && SD.khoaKieu(x.kieu) === SD.khoaKieu(kCu))) ft.kieu = null;
+      const kTang = ft.kieu || kCu;
       if (ft.kieu) {
         const doi = {}, goc = {};
         ['kieuLap', 'truRong', 'truCao'].forEach(k => {
@@ -338,10 +339,12 @@ const DomPhieu = (function () {
       let truoc = '^';
       ft.tam.forEach((x, j) => {
         const c = ct.tam[j];
-        if (!c) { const t = tamMoi(x); ops.push({ loai: 'themTam', tangId: ct.id, sau: truoc, tam: t }); dem.them++; truoc = t.id; return; }
+        if (!c) { const t = tamMoiK(x, kTang); ops.push({ loai: 'themTam', tangId: ct.id, sau: truoc, tam: t }); dem.them++; truoc = t.id; return; }
         x.id = c.id; truoc = c.id;
-        const doi = {}, goc = {};
-        TRUONG.forEach(k => { const moi = gt(k, x[k]), cuV = gt(k, c[k]); if (!giong(moi, cuV)) { doi[k] = moi; goc[k] = c[k] === undefined ? '' : c[k]; } });
+        const doi = {}, goc = {}, o = f.coKieu ? rieng(x, kTang) : null;
+        const TR = o ? TRUONG.concat('kieuLap', Object.keys(o).filter(k => k !== 'kieuLap')) : TRUONG; // mức trừ riêng: chỉ ghi khi phiếu ghi Tùy chỉnh, không xóa
+        if (o) Object.assign(x, o);
+        TR.forEach(k => { const moi = gt(k, x[k]), cuV = gt(k, c[k]); if (!giong(moi, cuV)) { doi[k] = moi; goc[k] = c[k] === undefined ? '' : c[k]; } });
         if (Object.keys(doi).length) { ops.push({ loai: 'suaTam', tamId: c.id, doi, goc }); dem.sua++; }
       });
       ct.tam.slice(ft.tam.length).forEach(c => { ops.push({ loai: 'xoaTam', tamId: c.id }); dem.xoa++; });
@@ -785,7 +788,11 @@ const DomPhieu = (function () {
       (t.tam.length ? t.tam : [null]).forEach((x, j) => {
         const nt = x ? sd.nghiemThu[x.id] || {} : {};
         const gia = x ? (g((dc.giaTam || {})[x.id]) !== null ? g((dc.giaTam || {})[x.id]) : giaNen) : null;
-        dong.push({ tang: j ? '' : t.ten, kieuLap: j ? '' : tenKieu(t), rong: x ? x.rong : '', cao: x ? x.cao : '', sl: x ? x.sl : '', kyHieu: x ? x.kyHieu || '' : '',
+        // Kiểu lắp ghi ở mọi hàng (GĐ13c: tấm có kiểu riêng); hàng đầu là kiểu tầng trừ khi tấm đầu mang kiểu riêng.
+        const kieuX = x && DomSoDo.KIEU_LAP.indexOf(x.kieuLap) >= 0 ? { kieuLap: x.kieuLap, truRong: x.kieuLap === 'tuy_chinh' ? x.truRong : null, truCao: x.kieuLap === 'tuy_chinh' ? x.truCao : null } : null;
+        const kieuTg = t.kieuLap === 'tuy_chinh' && x && x.kieuLap === undefined && (x.truRong !== undefined || x.truCao !== undefined)
+          ? { kieuLap: 'tuy_chinh', truRong: x.truRong !== undefined ? x.truRong : t.truRong, truCao: x.truCao !== undefined ? x.truCao : t.truCao } : t;
+        dong.push({ tang: j ? '' : t.ten, kieuLap: tenKieu(kieuX || kieuTg) || tenKieu({ kieuLap: 'lot_khung' }), rong: x ? x.rong : '', cao: x ? x.cao : '', sl: x ? x.sl : '', kyHieu: x ? x.kyHieu || '' : '',
           ghiChuNM: x ? x.ghiChuNM || '' : '', hinhVe: x && DomSoDo.laCo(x.hinhVe) ? 'Có' : '', donGia: gia === null ? '' : gia, ttRong: nt.rong, ttCao: nt.cao, ttSl: nt.sl });
       });
     });

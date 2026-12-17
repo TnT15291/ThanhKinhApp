@@ -140,17 +140,24 @@ phan('13/12/2026 · Dán bảng chép từ phiếu nhập: kiểu lắp từng h
     '9\t2\t1458\t1468\t2,140\t2\t0,000\t\t\tLọt khung', '\t\t\t\t\t\t\t\t\tLọt khung', '33\t\t1458\t1127\t1,643\t\t0,000\t\t\tLọt khung', '34\t\t1458\t1310\t1,910\t\t0,000\t\t\tLọt khung',
     '\t\t\t\t\t\t\t\t\tLọt khung', '42\t\t355\t2400\t0,852\t\t0,000\t\t\tPhủ bì', '43\t\t355\t2400\t0,852\t\t0,000\t\t\tPhủ bì', '47\t\t355\t2400\t0,852\t\t0,000\t\t\tKhung hèm'];
   const a = chia(H + '\n' + P.join('\n'));
-  ok(gon(a.n) === 'Tầng 1 · Lọt khung: 1458x1473x1, 1458x1455x1 | Tầng 2 · Lọt khung: 1458x1468x2 | T3 · Lọt khung: 1458x1127x1, 1458x1310x1 | Phủ khung (phủ bì): 355x2400x1, 355x2400x1 | Khung hèm: 355x2400x1',
-    'có hàng tiêu đề: 5 nhóm; SL trống = 1 (không lấy đơn giá 1.000); dòng trống không báo lỗi', gon(a.n));
+  ok(gon(a.n) === 'Tầng 1 · Lọt khung: 1458x1473x1, 1458x1455x1 | Tầng 2 · Lọt khung: 1458x1468x2 | T3 · Lọt khung: 1458x1127x1, 1458x1310x1 | Phủ khung (phủ bì): 355x2400x1, 355x2400x1, 355x2400x1',
+    'có hàng tiêu đề: 4 nhóm, tấm Khung hèm chung nhóm Phủ khung (GĐ13c); SL trống = 1 (không lấy đơn giá 1.000); dòng trống không báo lỗi', gon(a.n));
   ok(a.r.coTang && !a.r.loi.length && !a.r.dongBo.length, 'màn hình tự chọn "Tự chia theo tầng"', [a.r.coTang, J(a.r.loi), J(a.r.dongBo)]);
   const b = chia(P.join('\n'));
-  ok(gon(b.n) === 'T1 · Lọt khung: 1458x1473x1, 1458x1455x1 | T2 · Lọt khung: 1458x1468x2 | T3 · Lọt khung: 1458x1127x1, 1458x1310x1 | Phủ khung (phủ bì): 355x2400x1, 355x2400x1 | Khung hèm: 355x2400x1' && b.r.coTang,
+  ok(gon(b.n) === 'T1 · Lọt khung: 1458x1473x1, 1458x1455x1 | T2 · Lọt khung: 1458x1468x2 | T3 · Lọt khung: 1458x1127x1, 1458x1310x1 | Phủ khung (phủ bì): 355x2400x1, 355x2400x1, 355x2400x1' && b.r.coTang,
     'không có hàng tiêu đề: vẫn đọc chữ kiểu lắp, SL', gon(b.n));
-  // Đổi kiểu lắp giữa một tầng: tách nhóm cùng tên. Tùy chỉnh mang theo mức trừ.
+  // GĐ13c: đổi kiểu lắp giữa một tầng vẫn chung tầng; kiểu tầng = kiểu hàng đầu, tấm khác kiểu mang kiểu riêng (Tùy chỉnh mang mức trừ).
   const c = chia('Tầng\tRộng\tCao\tSL\tKiểu lắp\nT4\t1000\t1500\t1\tLọt khung\n\t1000\t1500\t1\tLọt khung\n\t400\t2300\t2\tPhủ khung (phủ bì)\n\t800\t900\t1\tTùy chỉnh 10/20');
-  ok(gon(c.n) === 'T4 · Lọt khung: 1000x1500x1, 1000x1500x1 | T4 · Phủ khung (phủ bì): 400x2300x2 | T4: 800x900x1' && c.n[2].truRong === 10 && c.n[2].truCao === 20, 'kiểu lắp đổi giữa tầng → nhóm cùng tên T4', [gon(c.n), c.n[2]]);
-  const sdT = { tang: [], phuKien: [], nghiemThu: {} }, opsT = J(DomSoDo.opsDanTang(sdT, c.n)), sauT = DomSoDo.apDung(sdT, opsT).soDo;
-  ok(sauT.tang.map(t => t.kieuLap).join() === 'lot_khung,phu_bi,tuy_chinh' && sauT.tang[2].truRong === 10 && DomSoDo.tinh(sauT).dong[3].nmRong === 790, 'tạo tầng đúng kiểu, Tùy chỉnh trừ 10/20', sauT.tang.map(t => t.kieuLap));
+  ok(gon(c.n) === 'T4 · Lọt khung: 1000x1500x1, 1000x1500x1, 400x2300x2, 800x900x1' && c.n[0].tam.map(t => t.kieuLap || '-').join() === '-,-,phu_bi,tuy_chinh' && c.n[0].tam[3].truRong === 10 && c.n[0].tam[3].truCao === 20,
+    'kiểu lắp đổi giữa tầng → chung tầng T4, tấm mang kiểu riêng', [gon(c.n), J(c.n[0].tam)]);
+  const sdT = { tang: [], phuKien: [], nghiemThu: {} }, opsT = J(DomSoDo.opsDanTang(sdT, c.n)), sauT = DomSoDo.apDung(sdT, opsT).soDo, kqT = DomSoDo.tinh(sauT);
+  ok(sauT.tang.map(t => t.kieuLap).join() === 'lot_khung' && kqT.dong.map(d => d.kieuLap + ':' + d.nmRong).join() === 'lot_khung:985,lot_khung:985,phu_bi:400,tuy_chinh:790',
+    'tạo một tầng; nhà máy theo kiểu từng tấm (lọt khung −15, phủ khung giữ nguyên, tùy chỉnh −10)', kqT.dong.map(d => d.kieuLap + ':' + d.nmRong));
+  const ch2 = chia('Tầng\tRộng\tCao\tKiểu lắp\nT5\t400\t2300\tPhủ khung\n\t410\t2300\tPhủ khung\n\t1000\t1500\tLọt khung');
+  ok(ch2.n.length === 1 && ch2.n[0].kieuLap === 'phu_bi' && ch2.n[0].tam.map(t => t.kieuLap || '-').join() === '-,-,lot_khung', 'kiểu tầng = kiểu của hàng đầu tiên', J(ch2.n));
+  const sdV = { tang: [{ id: 'v', ten: 'T6', kieuLap: 'phu_bi', tam: [] }], phuKien: [], nghiemThu: {} };
+  const ch3 = chia('Tầng\tRộng\tCao\tKiểu lắp\nT6\t500\t600\tLọt khung\n\t500\t700\tPhủ khung', sdV);
+  ok(ch3.n[0].tangId === 'v' && ch3.n[0].tam.map(t => t.kieuLap || '-').join() === 'lot_khung,-', 'vào tầng đã có: tấm khác kiểu tầng đó mang kiểu riêng', J(ch3.n));
   // Bảng V2 (ký hiệu gộp, hàng 0 của file mẫu) vẫn như cũ, hàng 0 không báo lỗi.
   const d = chia('1\tT1\t1303\t1720\t2,241\t1\n2\t\t1303\t1642\t2,140\t1\n3\t\t0\t0\t0,000\t1\n4\tT2\t1303\t1580\t2,059\t1\n25\tTr1\t410\t2350\t0,964\t1\n26\t\t410\t2350\t0,964\t1\n29\tTr2\t750\t1170\t0,878\t1');
   ok(gon(d.n) === 'T1 · Lọt khung: 1303x1720x1, 1303x1642x1 | T2 · Lọt khung: 1303x1580x1 | Tr1 · Phủ khung (phủ bì): 410x2350x1, 410x2350x1 | Tr2 · Phủ khung (phủ bì): 750x1170x1' && !d.r.loi.length, 'bảng V2: nhóm theo ký hiệu, hàng 0 bỏ qua', [gon(d.n), J(d.r.loi)]);
@@ -1058,6 +1065,46 @@ phan('16/12/2026 · Đơn đặt kính đã chốt trước khi đổi chữ: đ
     'mở bản chốt / tải chứng từ: chữ mới', [b1.loi, d1.loi]);
   const luu = D.g('dbTim_')(D.ss, 'ChungTu', id + ':dat_kinh:v1');
   ok(luu.anhChup.dk.dong[0].xiet.chu === 'Mài xiết 2 cạnh', 'dòng trong bảng ChungTu giữ nguyên (đổi khi đọc)');
+});
+
+phan('17/12/2026 · GĐ13c: kiểu lắp từng tấm (mặc định theo tầng)', () => {
+  const SD = DomSoDo, CTU = T.g('DomChungTu'), MD = { truMacDinh: { rong: 15, cao: 15 } };
+  const sd = { tang: [
+    { id: 'a', ten: 'T1', kieuLap: 'lot_khung', truRong: 12, truCao: 12, tam: [
+      { id: 'a1', kyHieu: 'T1', rong: 1000, cao: 2000, sl: 1 },
+      { id: 'a2', rong: 1000, cao: 2000, sl: 1, kieuLap: 'phu_bi' },
+      { id: 'a3', rong: 1000, cao: 2000, sl: 1, kieuLap: 'khung_hem' },
+      { id: 'a4', rong: 1000, cao: 2000, sl: 1, kieuLap: 'tuy_chinh', truRong: 5, truCao: 7 },
+      { id: 'a5', rong: 1000, cao: 2000, sl: 1, kieuLap: 'tuy_chinh' }] },
+    { id: 'b', ten: 'Tr', kieuLap: 'tuy_chinh', truRong: 10, truCao: 20, tam: [
+      { id: 'b1', kyHieu: 'Tr', rong: 500, cao: 600, sl: 1 },
+      { id: 'b2', rong: 500, cao: 600, sl: 1, kieuLap: 'lot_khung' },
+      { id: 'b3', rong: 500, cao: 600, sl: 1, kieuLap: 'bay_ba' }] }], phuKien: [], nghiemThu: {} };
+  const kq = SD.tinh(sd, MD), nm = kq.dong.map(d => d.kieuLap + ':' + d.nmRong + 'x' + d.nmCao);
+  ok(nm.join() === 'lot_khung:988x1988,phu_bi:1000x2000,khung_hem:1000x1975,tuy_chinh:995x1993,tuy_chinh:988x1988,tuy_chinh:490x580,lot_khung:485x585,tuy_chinh:490x580',
+    'mức trừ theo kiểu tấm: phủ khung giữ nguyên, khung hèm cao −25, tùy chỉnh theo tấm rồi theo tầng lọt khung, lọt khung trong tầng tùy chỉnh trừ mặc định, kiểu lạ theo tầng', nm);
+  ok(kq.dong.map(d => d.kieuRieng ? 1 : 0).join('') === '01111010' && kq.dong[1].kieuTang === 'lot_khung' && kq.tang.every(t => t.honHop), 'dòng ghi kiểu tầng, tấm khác kiểu, tầng hỗn hợp', kq.dong.map(d => d.kieuRieng));
+  const tgMoi = SD.apDung({ tang: [], phuKien: [], nghiemThu: {} }, [{ loai: 'themTang', tang: { id: 'x', ten: 'X', kieuLap: 'bay_ba', tam: [{ id: 'x1', rong: 1, cao: 1, kieuLap: 'bay_ba' }, { id: 'x2', rong: 1, cao: 1, kieuLap: 'khung_hem' }] } }]).soDo.tang[0];
+  ok(SD.giaTriO('kieuLap', 'bay_ba') === '' && tgMoi.kieuLap === 'lot_khung' && tgMoi.tam[0].kieuLap === undefined && tgMoi.tam[1].kieuLap === 'khung_hem', 'tấm: kiểu lạ = theo tầng; tầng kiểu lạ = Lọt khung', tgMoi);
+  const op = [{ loai: 'suaTam', tamId: 'a2', doi: { kieuLap: '' }, goc: { kieuLap: 'phu_bi' } }], sau = SD.apDung(sd, op).soDo;
+  ok(sau.tang[0].tam[1].kieuLap === undefined && SD.tinh(sau, MD).dong[1].nmRong === 988, 'chọn lại kiểu tầng = bỏ kiểu riêng (theo tầng)', sau.tang[0].tam[1]);
+  ok(JSON.stringify(SD.apDung(sau, SD.nguocNhom(sd, op)).soDo) === JSON.stringify(SD.chuan(sd)), 'hoàn tác đổi kiểu tấm');
+  // Đặt kính: mài xiết theo kiểu từng tấm; cảnh báo kể tấm khác kiểu; nhóm Tr: tấm chọn kiểu riêng không báo
+  const dk = CTU.datKinh(kq, {});
+  ok(dk.dong.map(d => d.xiet ? d.xiet.chu : '-').join('|') === '-|Mài xiết 4 cạnh|Mài xiết 2 cạnh chiều cao|-|-|-|-|-', 'mài xiết theo kiểu từng tấm', dk.dong.map(d => d.xiet));
+  const cb = CTU.canhBaoDatKinh({ kq, soDo: sd, dk, chotBaoGia: { phienBan: 1 } }).map(c => c.cau);
+  ok(cb.some(c => /^5 tấm có kiểu lắp riêng khác tầng: T1 Phủ khung/.test(c)), 'cảnh báo đặt kính kể tấm khác kiểu tầng', cb);
+  const tr = CTU.kiemTraNhomTr({ tang: [{ id: 'l', kieuLap: 'lot_khung', tam: [{ id: 'm', kyHieu: 'Tr1', rong: 1, cao: 1 }, { id: 'n', kyHieu: 'Tr2', rong: 1, cao: 1, kieuLap: 'lot_khung' }] }] });
+  ok(tr.trTru.join() === 'Tr1 (tấm 1)', 'nhóm Tr: tấm đã chọn kiểu riêng thì không báo', tr);
+  // Bản số đo gốc: ô Kiểu lắp gộp theo đoạn tấm liền nhau cùng kiểu
+  const g = CTU.gopKieuLap(CTU.soDoGoc(kq).dong.slice(0, 5)).map(x => x ? x.chu + '×' + x.gop : '-');
+  ok(g.join('|') === 'Lọt khung×1|Phủ khung (phủ bì)×1|Khung hèm×1|Tùy chỉnh trừ 5/7×1|Tùy chỉnh trừ 12/12×1', 'gộp ô kiểu lắp theo đoạn', g);
+  ok(CTU.gopKieuLap([{ kieuLap: 'lot_khung' }, { kieuLap: 'lot_khung' }, { kieuLap: 'phu_bi' }]).map(x => x ? x.gop : 0).join() === '2,0,1', 'hai tấm liền cùng kiểu gộp một ô');
+  // So bản số đo gốc đã xác nhận: đổi kiểu một tấm là thay đổi
+  const k2 = CTU.soSanh({ sd: CTU.soDoGoc(kq) }, { sd: CTU.soDoGoc(SD.tinh(sau, MD)) });
+  ok(k2.coKhac && k2.doi.length === 1 && k2.doi[0].moi.tamId === 'a2', 'đổi kiểu lắp một tấm sau khi xác nhận → cần xác nhận lại', k2);
+  const sd3 = JSON.parse(JSON.stringify(sd)); sd3.tang[0].tam[3].truRong = 6;
+  ok(CTU.soSanh({ sd: CTU.soDoGoc(kq) }, { sd: CTU.soDoGoc(SD.tinh(sd3, MD)) }).coKhac, 'đổi mức trừ tùy chỉnh (in ở cột Kiểu lắp) → cần xác nhận lại');
 });
 
 console.log('\n' + (soLoi ? '✗ ' + soLoi + ' lỗi, ' : '✓ 0 lỗi, ') + soDat + ' phép kiểm đạt.');

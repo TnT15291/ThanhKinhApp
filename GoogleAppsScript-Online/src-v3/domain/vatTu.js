@@ -94,7 +94,7 @@ const DomVatTu = (function () {
     const kq = DomSoDo.tinh(o.soDo, { truMacDinh: o.truMacDinh });
     let tangTruoc = null, nhom = '', kieuLap = '';
     kq.dong.forEach(d => {
-      if (d.tangId !== tangTruoc) { tangTruoc = d.tangId; nhom = ''; kieuLap = d.kieuLap; }
+      if (d.tangId !== tangTruoc) { tangTruoc = d.tangId; nhom = ''; kieuLap = d.kieuTang || d.kieuLap; } // GĐ13d sẽ đọc kiểu từng tấm
       if (str(d.kyHieu)) nhom = str(d.kyHieu);
       const ten = nhom || str(d.tangTen) || '(trống)';
       const kinh = d.rong !== null && d.cao !== null && d.sl > 0 && Math.floor(d.sl) === d.sl && d.lyDo.indexOf('sl_sai') < 0;

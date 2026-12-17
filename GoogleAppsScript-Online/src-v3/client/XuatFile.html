@@ -222,17 +222,17 @@
     X.o(r + 1, 4, r + 1, 4, 'Rộng', TD); X.o(r + 1, 5, r + 1, 5, 'Cao', TD); X.o(r, 6, r + 1, 6, 'DTích/Tấm (m²)', TD); X.o(r, 7, r + 1, 7, 'SL', TD);
     X.o(r, 8, r + 1, 8, '∑ diện tích (m²)', TD); X.o(r, 9, r + 1, 10, 'Ghi chú nhà máy', TD); X.o(r, 11, r + 1, 11, 'Hình vẽ', TD);
     X.tieuDeBang(2);
-    CTU.theoTang(a, sd.dong).forEach(t => t.dong.forEach((d, i) => {
+    CTU.theoTang(a, sd.dong).forEach(t => { const kl = CTU.gopKieuLap(t.dong); t.dong.forEach((d, i) => {
       X.o(X.r, 1, X.r, 1, soHoa(d.stt), { vien: true, al: GIUA });
       const k = t.ky[i];
       if (k.gop) X.o(X.r, 2, X.r + k.gop - 1, 2, k.ky, { vien: true, al: GIUA, font: { bold: true }, nen: k.phu ? 'FFFCE4C0' : null });
-      if (!i) X.o(X.r, 3, X.r + t.dong.length - 1, 3, CTU.chuKieuLap(d), { vien: true, al: { horizontal: 'center', vertical: 'middle', wrapText: true } });
+      if (kl[i]) X.o(X.r, 3, X.r + kl[i].gop - 1, 3, kl[i].chu, { vien: true, al: { horizontal: 'center', vertical: 'middle', wrapText: true } }); // gộp theo đoạn cùng kiểu (GĐ13c)
       X.so(4, d.rong, FMT.kt); X.so(5, d.cao, FMT.kt); X.so(6, d.m2Tam, FMT.m2); X.so(7, d.sl, FMT.so); X.so(8, d.m2, FMT.m2);
       const gc = { xiet: CTU.xietNhaMay(d.kieuLap, d.ghiChu, null, d.hinhVe), ghiChu: d.ghiChu };
       X.o(X.r, 9, X.r, 10, oGhiChu(X, gc), { vien: true, al: { vertical: 'middle', wrapText: true } });
       X.o(X.r, 11, X.r, 11, d.hinhVe ? '✓' : '', { vien: true, al: GIUA, font: { bold: true } });
       X.cao(CTU.chuGhiChu(gc), 24); X.r++;
-    }));
+    }); });
     sd.phuKien.forEach((p, i) => {
       X.o(X.r, 1, X.r, 1, nK + i + 1, { vien: true, al: GIUA }); X.o(X.r, 2, X.r, 2, '', { vien: true }); X.o(X.r, 3, X.r, 3, '', { vien: true });
       X.o(X.r, 4, X.r, 5, (p.ten || '') + (p.donVi ? ' (' + p.donVi + ')' : ''), { vien: true, al: { vertical: 'middle', wrapText: true } });

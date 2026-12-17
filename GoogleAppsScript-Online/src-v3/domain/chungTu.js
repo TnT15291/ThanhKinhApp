@@ -122,6 +122,17 @@ const DomChungTu = (function () {
     if (k === 'tuy_chinh') return 'Tùy chỉnh' + (co(d.truRong) && co(d.truCao) ? ' trừ ' + d.truRong + '/' + d.truCao : '');
     return DomSoDo.TEN_KIEU[k] || '';
   }
+  // Ô Kiểu lắp gộp theo đoạn tấm liền nhau cùng kiểu (GĐ13c: tấm có kiểu riêng): [{ chu, gop }] ở hàng đầu đoạn, null ở hàng được gộp.
+  function gopKieuLap(dong) {
+    const out = [];
+    let dau = -1;
+    (dong || []).forEach((d, i) => {
+      const chu = chuKieuLap(d);
+      if (dau >= 0 && out[dau].chu === chu) { out[dau].gop++; out.push(null); return; }
+      out.push({ chu, gop: 1 }); dau = i;
+    });
+    return out;
+  }
   const soCham = n => { const [nguyen, le] = String(n).split('.'); return nguyen.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (le ? ',' + le : ''); }; // 1790 → "1.790" như file cũ
   const CHU_THEO_HINH = 'Theo hình vẽ';
   /** Ghi chú nhà máy của một dòng đặt kính thành một chuỗi: "Theo hình vẽ, Mài xiết 2 cạnh chiều cao 1.790, mài bóng". */
@@ -185,8 +196,15 @@ const DomChungTu = (function () {
     const tuyChinh = (o.soDo && o.soDo.tang || []).filter(t => t.kieuLap === 'tuy_chinh');
     if (tuyChinh.length) out.push({ muc: 'thong_tin', cau: 'Tầng có mức trừ tùy chỉnh: ' + tuyChinh.map(t => (t.ten || '?') + ' (' + (t.truRong === undefined ? '?' : t.truRong) + '×' + (t.truCao === undefined ? '?' : t.truCao) + ')').join(', ') + '.' });
     let rieng = 0;
-    (o.soDo && o.soDo.tang || []).forEach(t => { if (t.kieuLap !== 'phu_bi') t.tam.forEach(x => { if (C().so(x.truRong) !== null || C().so(x.truCao) !== null) rieng++; }); });
+    const kieuKhac = [];
+    (o.soDo && o.soDo.tang || []).forEach(t => t.tam.forEach(x => {
+      const k = DomSoDo.kieuTam(x, t);
+      if (k !== (t.kieuLap || 'lot_khung')) kieuKhac.push((x.kyHieu || t.ten || '?') + ' ' + (DomSoDo.TEN_KIEU[k] || k));
+      if (k !== 'phu_bi' && k !== 'khung_hem' && (C().so(x.truRong) !== null || C().so(x.truCao) !== null)) rieng++;
+    }));
     if (rieng) out.push({ muc: 'thong_tin', cau: rieng + ' tấm có mức trừ riêng (khác mức của tầng).' });
+    // GĐ13c: tấm chọn kiểu lắp khác kiểu tầng (mức trừ, mài xiết theo kiểu của tấm).
+    if (kieuKhac.length) out.push({ muc: 'thong_tin', cau: kieuKhac.length + ' tấm có kiểu lắp riêng khác tầng: ' + kieuKhac.slice(0, 5).join(', ') + (kieuKhac.length > 5 ? '…' : '') + '.' });
     // Câu 9 (chốt 11/12/2026): chỉ tấm thuộc nhóm "Tr" (Phủ bì) hoặc tùy chỉnh mới không trừ; mọi tấm khác trừ theo mức mặc định.
     // Tấm cần hình vẽ (15/12/2026): mỗi tầng có tấm đánh dấu phải có hình vẽ đính kèm. o.coHinh(tangId) = tầng đã có hình (không truyền: không kiểm).
     if (dk && dk.soTheoHinh) {
@@ -207,6 +225,7 @@ const DomChungTu = (function () {
   /**
    * Quy tắc trừ kích thước nhà máy (câu 9): ký hiệu tấm (để trống = theo tấm trước cùng tầng, như ô gộp cột B) so với kiểu lắp tầng.
    * Trả { trTru: ['Tr3 (tấm 12)'], khongTr: ['T8 (tấm 50)'] }. Tầng Tùy chỉnh và tấm có mức trừ riêng là "tùy chỉnh": không báo.
+   * Tấm đã chọn kiểu lắp riêng (GĐ13c) là người dùng chọn rõ: không báo.
    * Tầng Phủ bì = ô gộp "Tr" của file cũ: tấm ký hiệu khác (vd "M" của Đồng HP, nằm trong ô gộp Tr ở Bảng Đặt Hàng Nhà Máy) vẫn không trừ;
    * chỉ báo khi ký hiệu rõ là nhóm lọt khung (T1, T2…, "Mặt…", "Lọt khung…").
    */
@@ -222,7 +241,7 @@ const DomChungTu = (function () {
         if (!go(x.rong) && !go(x.cao)) return; // tấm trống: không đánh số (như DomSoDo.tinh)
         stt++;
         if (String(x.kyHieu || '').trim()) ky = String(x.kyHieu).trim();
-        if (!ky || t.kieuLap === 'tuy_chinh' || t.kieuLap === 'khung_hem' || K.so(x.truRong) !== null || K.so(x.truCao) !== null) return;
+        if (!ky || x.kieuLap || t.kieuLap === 'tuy_chinh' || t.kieuLap === 'khung_hem' || K.so(x.truRong) !== null || K.so(x.truCao) !== null) return;
         const nhan = ky + ' (tấm ' + stt + ')';
         if ((t.kieuLap || 'lot_khung') === 'lot_khung' && laTr(ky)) out.trTru.push(nhan);
         else if (t.kieuLap === 'phu_bi' && laLot(ky)) out.khongTr.push(nhan);
@@ -355,7 +374,7 @@ const DomChungTu = (function () {
   function soSanhSoDoGoc(cu, moi) {
     const ma = sd => { const m = new Map(); (sd.dong || []).forEach(d => m.set('t' + d.tamId, d)); (sd.phuKien || []).forEach(p => m.set('p' + p.id, p)); return m; };
     const a = ma(cu), b = ma(moi), them = [], bot = [], doi = [];
-    const KHOA = ['rong', 'cao', 'sl', 'kyHieu', 'ghiChu', 'hinhVe', 'kieuLap', 'ten', 'donVi'];
+    const KHOA = ['rong', 'cao', 'sl', 'kyHieu', 'ghiChu', 'hinhVe', 'kieuLap', 'truRong', 'truCao', 'ten', 'donVi']; // mức trừ: chỉ dòng Tùy chỉnh có (in "Tùy chỉnh trừ 10/20")
     const gt = v => (v === undefined || v === null || v === false ? '' : String(v));
     b.forEach((d, k) => { const c = a.get(k); if (!c) them.push(d); else if (KHOA.some(x => gt(c[x]) !== gt(d[x]))) doi.push({ cu: c, moi: d }); });
     a.forEach((d, k) => { if (!b.has(k)) bot.push(d); });
@@ -428,5 +447,5 @@ const DomChungTu = (function () {
     return s;
   }
 
-  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, XIET_MAC_DINH, CHU_THEO_HINH, xietNhaMay, nangCapAnh, chuGhiChu, chuKieuLap, tangHinhVe, soDoGoc, soCham, IN_SDT, inSdt, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, gopKyHieu, congNoIn, kiemTraNhomTr, soSanh };
+  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, XIET_MAC_DINH, CHU_THEO_HINH, xietNhaMay, nangCapAnh, chuGhiChu, chuKieuLap, gopKieuLap, tangHinhVe, soDoGoc, soCham, IN_SDT, inSdt, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, gopKyHieu, congNoIn, kiemTraNhomTr, soSanh };
 })();

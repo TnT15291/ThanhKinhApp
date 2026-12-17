@@ -54,6 +54,7 @@ Quy ước:
 
 - Thứ tự in theo thứ tự mảng; `id` của tầng và tấm không đổi khi sắp xếp (YC-026).
 - `kieuLap`: `lot_khung` (trừ theo tầng, mặc định 15/15), `phu_bi` và `khung_hem` (không trừ), `tuy_chinh` (mức trừ tự nhập).
+- `kieuLap` của tấm (thêm 17/12/2026, GĐ13c): không có = theo kiểu tầng (kiểu tầng là mặc định của mọi tấm). Có thì là kiểu riêng của tấm: mức trừ, mài xiết đặt kính, ô Kiểu lắp bản số đo gốc theo kiểu này. Mức trừ ghi ở tầng chỉ áp cho tấm cùng kiểu tầng (tấm Tùy chỉnh trong tầng Lọt khung cũng lấy được); tấm Tùy chỉnh ghi mức trừ ở `truRong`/`truCao` của tấm.
 - `truRong`/`truCao` của tấm để `null` thì lấy theo tầng; tầng để `null` thì lấy mặc định trong Cài đặt (15/15).
 - `hinhVe` của tấm (thêm 15/12/2026): `'1'` = tấm cần hình vẽ riêng để đặt kính. Số đo vẫn dùng cho báo giá; đơn đặt kính bỏ số đo, ghi "Theo hình vẽ", in hình của tầng (TaiLieu.`tangId`).
 - Kích thước nhà máy = `rong − trừ`, `cao − trừ`, chỉ tính khi đủ hai chiều > 0 (YC-019). Đơn giá **không** nằm ở đây mà ở chứng từ báo giá, để sửa báo giá không đụng số đo (YC-017, 045).

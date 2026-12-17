@@ -5,7 +5,7 @@
  * - Nút "Xác nhận số đo": thợ được giao hoặc nhân viên xác nhận số liệu đúng như đã đo. Máy chủ lưu bản cố định (chứng từ so_do, vN)
  *   kèm tên người xác nhận (lệnh xacNhanSoDo) và ghi nhật ký. Số đo đổi sau đó → báo "cần xác nhận lại".
  * - Cột Hình vẽ: tấm cần hình vẽ riêng khi đặt nhà máy (bật ở lưới số đo). Bản số đo gốc không kèm hình.
- * - Cột Kiểu lắp (gộp theo tầng) và chữ mài xiết ở Ghi chú nhà máy (16/12/2026): thợ xác nhận cả lọt khung / phủ bì, mài 2 hay 4 cạnh.
+ * - Cột Kiểu lắp (gộp theo đoạn tấm cùng kiểu, GĐ13c) và chữ mài xiết ở Ghi chú nhà máy (16/12/2026): thợ xác nhận cả lọt khung / phủ bì, mài 2 hay 4 cạnh.
  * - Xem / in bản hiện tại kèm đơn vật tư (không giá, thợ không có) và phiếu cắt sập, tính từ số đo hiện tại (V3.VATTU.banIn).
  *   16/12/2026: vật tư in CHUNG một bản với số đo (a._kem, V3.VATTU.phanIn), ngay dưới bảng số đo, dùng chung chữ ký Thợ đo.
  * - Xác nhận cả vật tư (15/12/2026): máy chủ lưu vật tư không giá vào bản (anhChup.vt). Vật tư đổi sau đó (số cây, keo, bát, SL đặt…,
@@ -165,10 +165,10 @@
             h('th', { rowspan: 2, text: 'SL' }), h('th', { rowspan: 2, text: '∑ diện tích (m²)' }), h('th', { rowspan: 2, text: 'Ghi chú nhà máy' }), h('th', { rowspan: 2, text: 'Hình vẽ' })),
           h('tr', null, h('th', { text: 'Rộng' }), h('th', { text: 'Cao' }))),
         h('tbody', null,
-          // Kiểu lắp: một ô gộp cho cả tầng (cả tầng cùng một kiểu lắp).
-          CTU.theoTang(a, sd.dong).map(t => t.dong.map((d, i) => h('tr', { class: d.hinhVe ? 'hv' : null }, td(d.stt), tdKy(t.ky[i]),
-            i ? null : td(CTU.chuKieuLap(d), { class: 'kl', rowspan: t.dong.length }), td(d.rong, { class: 's' }), td(d.cao, { class: 's' }), td(so(d.m2Tam, 6), { class: 's' }),
-            td(d.sl, { class: 's' }), td(so(d.m2, 6), { class: 's' }), tdGC(d), td(d.hinhVe ? '✓' : '', { class: 'hvo' })))),
+          // Kiểu lắp: ô gộp theo đoạn tấm liền nhau cùng kiểu trong tầng (GĐ13c: tấm có thể khác kiểu tầng).
+          CTU.theoTang(a, sd.dong).map(t => { const kl = CTU.gopKieuLap(t.dong); return t.dong.map((d, i) => h('tr', { class: d.hinhVe ? 'hv' : null }, td(d.stt), tdKy(t.ky[i]),
+            kl[i] ? td(kl[i].chu, { class: 'kl', rowspan: kl[i].gop }) : null, td(d.rong, { class: 's' }), td(d.cao, { class: 's' }), td(so(d.m2Tam, 6), { class: 's' }),
+            td(d.sl, { class: 's' }), td(so(d.m2, 6), { class: 's' }), tdGC(d), td(d.hinhVe ? '✓' : '', { class: 'hvo' }))); }),
           sd.phuKien.map((p, i) => h('tr', null, td(nK + i + 1), td(''), td(''), td(p.ten + (p.donVi ? ' (' + p.donVi + ')' : ''), { colspan: 2 }), td(''), td(so(p.sl), { class: 's' }), td(''), td(''), td('')))),
         h('tfoot', null, h('tr', null, td('TỔNG =', { colspan: 6 }), td(so(sd.tongTam), { class: 's' }), td(so(sd.tongM2, 6), { class: 's' }),
           td(sd.soHinhVe ? sd.soHinhVe + ' tấm cần hình vẽ khi đặt nhà máy' : '', { colspan: 2 })))),

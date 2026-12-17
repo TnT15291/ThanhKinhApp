@@ -70,7 +70,8 @@
     const tang = kq.tang.length ? h('section', { class: 'card' }, h('h2', { text: 'Giá theo tầng' }),
       h('div', { class: 'bang-cuon' }, h('table', { class: 'ds gon' },
         h('thead', null, h('tr', null, ['Tầng', 'Tấm', 'm²', 'Đơn giá riêng (đ/m²)', 'Thành tiền'].map((t, i) => h('th', { class: i ? 'so' : null, text: t })))),
-        h('tbody', null, kq.tang.map(t => h('tr', null, h('td', null, DomSoDo.tenTang(t) || '—', t.kieuLap === 'phu_bi' || t.kieuLap === 'khung_hem' ? h('span', { class: 'tag', text: DomSoDo.TEN_KIEU[t.kieuLap].toLowerCase() }) : null), h('td', { class: 'so', text: t.soTam }), h('td', { class: 'so mono', text: m2(t.m2) }),
+        h('tbody', null, kq.tang.map(t => h('tr', null, h('td', null, DomSoDo.tenTang(t) || '—', t.kieuLap === 'phu_bi' || t.kieuLap === 'khung_hem' ? h('span', { class: 'tag', text: DomSoDo.TEN_KIEU[t.kieuLap].toLowerCase() }) : null,
+          t.honHop ? h('span', { class: 'tag', text: 'có tấm khác kiểu' }) : null), h('td', { class: 'so', text: t.soTam }), h('td', { class: 'so mono', text: m2(t.m2) }),
           h('td', { class: 'so' }, C.o(id, L, 'giaTang.' + t.id, { kieu: 'tien', nhan: 'Đơn giá riêng ' + (t.ten || ''), placeholder: dc.donGia ? V3.IN.tien(dc.donGia) : 'giá chung', class: 'gia' })),
           h('td', { class: 'so mono', text: V3.IN.tien(tienTang(t)) })))))),
       h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:12px', text: 'Để trống = dùng đơn giá chung. "Mỗi tầng một giá" = ghi giá riêng cho tất cả các tầng.' })) : null;

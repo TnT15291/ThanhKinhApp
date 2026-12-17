@@ -116,16 +116,19 @@ function phieuSoDo(info, dong, cot) {
       h(42, '', 355, 2400, 'Phủ bì'), h(43, '', 355, 2400, 'Phủ bì'), h(47, '', 355, 2400, 'Khung hèm'),
       h(48, 'T9', 1000, 1000, LK), h(49, '', 1000, 1000, 'Tùy chỉnh 10/20')]) } });
     const gon = p.soDo.tang.map(t => t.ten + '/' + (t.kieu ? P.tenKieu(t.kieu) : '-') + ':' + t.tam.length).join(' | ');
-    ok(gon === '1/Lọt khung:2 | 2/Lọt khung:2 | 3/Lọt khung:2 | Phủ khung/Phủ khung (phủ bì):2 | Khung hèm/Khung hèm:1 | T9/Lọt khung:1 | T9/Tùy chỉnh 10/20:1', 'nhóm đúng kiểu lắp, cụm sau hàng trống là nhóm "3"', gon);
-    ok(p.canhBao.some(x => /Hàng 19: sau hàng trống.*"3"/.test(x)) && p.canhBao.some(x => /kiểu lắp đổi sang Khung hèm/.test(x)), 'cảnh báo nói rõ hàng nào tách nhóm', p.canhBao);
+    // GĐ13c: kiểu lắp khác giữa nhóm vẫn chung nhóm (Khung hèm chung nhóm Phủ khung, Tùy chỉnh chung T9), kiểu nhóm = hàng đầu.
+    ok(gon === '1/Lọt khung:2 | 2/Lọt khung:2 | 3/Lọt khung:2 | Phủ khung/Phủ khung (phủ bì):3 | T9/Lọt khung:2', 'nhóm theo tên và hàng trống, cụm sau hàng trống là nhóm "3"', gon);
+    ok(p.canhBao.some(x => /Hàng 19: sau hàng trống.*"3"/.test(x)) && p.canhBao.some(x => /Hàng 22: sau hàng trống.*"Phủ khung"/.test(x)) && !p.canhBao.some(x => /kiểu lắp đổi/.test(x)), 'cảnh báo nói rõ hàng nào tách nhóm', p.canhBao);
     const kh = P.keHoach(p, { congTrinh: null, soDo: null, buoc: [], thanhToan: [], chiPhi: [], dieuChinh: null }, opts('nhan_vien'));
     const sau = g('DomSoDo').apDung({ tang: [], phuKien: [], nghiemThu: {} }, kh.soDo.ops).soDo, kq = g('DomSoDo').tinh(sau, { truMacDinh: { rong: 15, cao: 15 } });
-    ok(sau.tang.map(t => t.kieuLap).join() === 'lot_khung,lot_khung,lot_khung,phu_bi,khung_hem,lot_khung,tuy_chinh', 'tầng tạo ra đúng kiểu lắp', sau.tang.map(t => t.kieuLap));
+    ok(sau.tang.map(t => t.kieuLap).join() === 'lot_khung,lot_khung,lot_khung,phu_bi,lot_khung', 'tầng tạo ra đúng kiểu lắp', sau.tang.map(t => t.kieuLap));
+    ok(sau.tang[3].tam.map(t => t.kieuLap || '-').join() === '-,-,khung_hem' && sau.tang[4].tam[1].kieuLap === 'tuy_chinh' && sau.tang[4].tam[1].truRong === 10 && kq.dong[8].kieuLap === 'khung_hem' && kq.dong[8].nmCao === 2375,
+      'tấm khác kiểu tầng mang kiểu riêng (Khung hèm trừ cao 25, Tùy chỉnh 10/20)', sau.tang.map(t => t.tam));
     ok(kq.dong[0].nmRong === 1443 && kq.dong[6].nmRong === 355 && kq.dong[8].nmRong === 355 && kq.dong[10].nmRong === 990 && kq.dong[10].nmCao === 980, 'nhà máy: lọt khung trừ 15, phủ bì / khung hèm giữ nguyên, tùy chỉnh trừ 10/20', kq.dong.map(d => d.nmRong));
-    // Nhập lại đúng phiếu đó: các nhóm cùng tên "T9" ghép theo thứ tự, không đổi gì.
+    // Nhập lại đúng phiếu đó: không đổi gì.
     const sd2 = JSON.parse(JSON.stringify(sau));
     const kh2 = P.keHoach(P.doc({ sheets: { 'Số đo': phieuSoDo({ ma: 'TK-26-031' }, [h(1, 'T9', 1000, 1000, LK), h(2, '', 1000, 1000, 'Tùy chỉnh 10/20')]) } }),
-      { congTrinh: { id: 'TK-26-031' }, soDo: { tang: sd2.tang.slice(5), phuKien: [], nghiemThu: {} }, buoc: [], thanhToan: [], chiPhi: [], dieuChinh: null }, opts('nhan_vien'));
+      { congTrinh: { id: 'TK-26-031' }, soDo: { tang: sd2.tang.slice(4), phuKien: [], nghiemThu: {} }, buoc: [], thanhToan: [], chiPhi: [], dieuChinh: null }, opts('nhan_vien'));
     ok(!kh2.soDo, 'nhập lại không đổi gì', kh2.soDo && kh2.soDo.ops);
     // Phiếu cũ: kiểu lắp chỉ ở dòng đầu tầng, các dòng sau để trống → cả tầng theo dòng đầu (như trước).
     const p3 = P.doc({ sheets: { 'Số đo': phieuSoDo({}, [h(1, 'Tr', 500, 2000, 'Phủ bì'), h(2, '', 500, 2000, ''), h(3, 'T1', 1000, 1000, '')]) } });
@@ -190,6 +193,18 @@ function phieuSoDo(info, dong, cot) {
     const kh = P.keHoach(p, ht, o);
     ok(kh.soViec === 0 && !kh.soDo && !kh.baoGia && !kh.thongTin && !kh.buoc.length && !kh.phieu.length, 'không có thay đổi', { soViec: kh.soViec, soDo: kh.soDo && kh.soDo.ops.slice(0, 5), bg: kh.baoGia, tt: kh.thongTin, b: kh.buoc, ph: kh.phieu, bq: kh.boQua });
     ok(!kh.boQua.length, 'không bỏ qua gì', kh.boQua);
+    // GĐ13c: tấm mang kiểu riêng (cả tấm đầu tầng, Tùy chỉnh mức trừ riêng) → phiếu ghi kiểu mọi hàng, đọc lại không đổi gì.
+    const ht2 = JSON.parse(JSON.stringify(ht)), t0 = ht2.soDo.tang[0];
+    t0.tam[0].kieuLap = 'phu_bi'; Object.assign(t0.tam[2], { kieuLap: 'tuy_chinh', truRong: 5, truCao: 30 });
+    const wbK = P.taoSo(ExcelJS, 'nhan_vien', Object.assign({}, ht2, { dsBuoc: o.dsBuoc, dsTrangThai: o.dsTrangThai, dsNguoi: ['Tuấn', 'Phú'] }));
+    const wbK2 = new ExcelJS.Workbook(); await wbK2.xlsx.load(await wbK.xlsx.writeBuffer());
+    const wsK = wbK2.getWorksheet('Số đo'), cK = wsK.getRow(12).values.findIndex(v => v === 'Kiểu lắp');
+    ok([13, 14, 15, 16].map(r => wsK.getCell(r, cK).value).join('|') === 'Phủ khung (phủ bì)|Lọt khung|Tùy chỉnh 5/30|Lọt khung', 'phiếu ghi kiểu lắp từng hàng', [13, 14, 15, 16].map(r => wsK.getCell(r, cK).value));
+    const pK = P.doc(P.docSo(wbK2, 'x.xlsx')), khK = P.keHoach(pK, ht2, o);
+    ok(!khK.soDo, 'đọc lại không đổi gì (giữ kiểu tầng)', khK.soDo && khK.soDo.ops.slice(0, 5));
+    const ht3 = JSON.parse(JSON.stringify(ht2)); delete ht3.soDo.tang[0].tam[0].kieuLap; ht3.soDo.tang[0].tam[1].kieuLap = 'khung_hem';
+    const khK3 = P.keHoach(pK, ht3, o), opsK = khK3.soDo ? khK3.soDo.ops : [];
+    ok(opsK.length === 2 && opsK.every(x => x.loai === 'suaTam') && opsK[0].doi.kieuLap === 'phu_bi' && opsK[1].doi.kieuLap === '', 'phiếu đổi kiểu lắp một tấm → sửa đúng tấm đó', opsK);
   });
 
   await phan('Sửa trên phiếu rồi nhập (Nhân viên)', async () => {
