@@ -295,9 +295,21 @@
       boQua);
   }
 
+  // Nút đưa tới mục Thông số công trình đầu tab (GĐ13d: sơn ngoài, màu sập, bát… điền ở đó, không chọn ở phần vật tư).
+  function nutThongSo(gon) {
+    return h('button', { type: 'button', class: gon ? 'chu' : 'btn nho', onclick: () => {
+      const f = document.querySelector('form.ts');
+      if (!f) return;
+      f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const son = f.querySelector('select[aria-label="Sơn ngoài"]'), sap = f.querySelector('select[aria-label="Màu sập"]');
+      const o = [son, sap].find(x => x && !x.disabled && !x.value);
+      if (o) setTimeout(() => o.focus({ preventScroll: true }), 400);
+    } }, 'Điền ở Thông số công trình');
+  }
   function bangCat(r) {
     const p = r.plan, kq = r.kq, nhan = VT.nhanDoan;
     if (!kq.coLot) return h('section', { class: 'card' }, h('h2', { text: 'Sơ đồ cắt sập' }), h('p', { class: 'muted', style: 'margin:0', text: 'Không có kính lọt khung → không cần cắt sập.' }));
+    if (!kq.tinhSap) return h('section', { class: 'card' }, h('h2', { text: 'Sơ đồ cắt sập' }), h('p', { class: 'muted', style: 'margin:0 0 8px' , text: 'Chưa chọn Sơn ngoài (Có / Không) nên chưa tính sập.' }), nutThongSo());
     const loai = VT.loaiDoan(p), son = kq.sonNgoai && kq.phoi;
     return h('section', { class: 'card' },
       h('div', { class: 'hang', style: 'margin-bottom:6px' }, h('h2', { style: 'margin:0', text: son ? 'Sập sơn ngoài: cắt phôi gửi xưởng sơn' : 'Sơ đồ cắt sập' }), h('span', { class: 'mono muted', style: 'font-size:12px', text: p.bars.length + ' cây · ' + p.groups.length + ' nhóm' })),
@@ -336,13 +348,14 @@
   function tomTat(id, r) {
     const t = r.tom, so = v => (v === null || v === undefined ? '?' : String(v));
     const o1 = (nhan, gt, phu, cls) => h('div', { class: 'tile' + (cls ? ' ' + cls : '') }, h('small', { text: nhan }), h('b', { text: gt }), phu ? h('small', { text: phu }) : null);
-    const phanLoai = [['lot', 'lọt khung'], ['tr', 'mặt trước'], ['phu', 'phủ khung'], ['hem', 'hèm âm'], ['bo', 'bỏ qua'], ['chua', 'chưa phân loại']].filter(x => t[x[0]]).map(x => t[x[0]] + ' ' + x[1]).join(' · ');
+    const phanLoai = [['lot', 'lọt khung'], ['tr', 'mặt trước'], ['phu', 'phủ khung'], ['hem', 'khung hèm'], ['bo', 'bỏ qua'], ['chua', 'chưa phân loại']].filter(x => t[x[0]]).map(x => t[x[0]] + ' ' + x[1]).join(' · ');
+    const coBat = r.kq.coPhu || [t.batTo, t.batNho, t.kep].some(v => v !== null && v !== undefined);
     return h('div', { class: 'vt-tom' }, h('div', { class: 'tiles' },
       o1('Kính', t.tam + ' tấm', soHien(t.m2) + ' m²'),
-      o1('Sập nhôm', r.kq.coLot ? t.cay + ' cây' : 'Không cần', r.kq.coLot ? 'tối thiểu ' + t.toiThieu + ' cây' : null),
+      o1('Sập nhôm', !r.kq.coLot ? 'Không cần' : r.kq.tinhSap ? t.cay + ' cây' : 'Chưa tính', !r.kq.coLot ? null : r.kq.tinhSap ? 'tối thiểu ' + t.toiThieu + ' cây' : 'chọn Sơn ngoài ở thông số'),
       r.kq.sonNgoai && t.phoi !== undefined ? o1('Phôi sơn', t.phoi + ' phôi', t.loaiPhoi + ' loại chiều dài') : null,
       o1('Keo silicone', t.keo + ' chai', soHien(t.m2Keo) + ' m²'),
-      r.kq.coPhu ? o1('Bát to / nhỏ / kẹp', so(t.batTo) + ' / ' + so(t.batNho) + ' / ' + so(t.kep)) : null,
+      coBat ? o1('Bát to / nhỏ / kẹp định vị', so(t.batTo) + ' / ' + so(t.batNho) + ' / ' + so(t.kep), 'theo thông số công trình') : null,
       o1('V inox', so(t.vInox) + ' cây'),
       !anGia(id) ? o1('Tổng tiền đơn', r.don.tong === null ? 'Chưa có giá' : V3.tien(r.don.tong), r.don.thieuGia ? r.don.thieuGia + ' dòng chưa có giá' : null, 'tong') : null),
       phanLoai ? h('p', { class: 'muted', text: 'Kính: ' + phanLoai }) : null);
@@ -497,22 +510,22 @@
     const choXN = kq.items.filter(i => !i.tieuDe && i.tt !== 'OK').length;
     // Phần con: mỗi lúc một phần. Lần đầu mở: còn mục chờ → Cần xác nhận; thợ → Sơ đồ cắt; còn lại → Đơn. Giữ lựa chọn tới lần mở sau.
     const laTho = !!(V3.toi && V3.toi.vaiTro === 'tho'), son = kq.sonNgoai && kq.phoi;
-    if (!s.phan) s.phan = laTho && kq.coLot ? 'cat' : choXN ? 'xn' : 'don';
+    if (!s.phan) s.phan = laTho && kq.tinhSap ? 'cat' : choXN ? 'xn' : 'don';
     const chonPhan = k => { s.phan = k; veSau(); };
     // Mục chặn gắn với một mục xác nhận đã hiện ở phần Cần xác nhận; dải trên cùng chỉ liệt kê các mục chặn còn lại.
     const chanXN = kq.chan.filter(c => c.key), chanKhac = kq.chan.filter(c => !c.key);
     const co = n ? h('div', { class: 'vt-co do' }, ico('alert'), h('div', null, h('b', { text: 'Dự thảo – còn ' + n + ' mục chặn.' }), ' Không đặt hàng / giao thợ chính thức cho tới khi xử lý hết.',
       h('ul', { class: 'vt-chan' },
         chanXN.length ? h('li', null, h('button', { type: 'button', class: 'chu', onclick: () => chonPhan('xn') }, chanXN.length + ' mục chờ xác nhận'), ' (phần Cần xác nhận bên dưới)') : null,
-        chanKhac.map(c => h('li', null, c.noiDung, h('small', { text: ' · ' + c.nguon + ': ' + c.cach }))))))
+        chanKhac.map(c => h('li', null, c.noiDung, c.ts ? [' ', nutThongSo(true)] : h('small', { text: ' · ' + c.nguon + ': ' + c.cach }))))))
       : h('div', { class: 'vt-co xanh' }, ico('check'), h('div', null, h('b', { text: 'Đủ dữ liệu.' }), anGia(id) ? ' Sơ đồ cắt dùng được.' : ' Kiểm tra đơn giá và nhà cung cấp trước khi gửi.'));
     const PHAN = [['xn', 'Cần xác nhận', choXN ? choXN + ' chờ' : null, choXN ? 'vang' : ''], ['don', 'Đơn đặt vật tư', r.don.dong.length + ' dòng', ''],
-      ['cat', son ? 'Cắt phôi sơn' : 'Sơ đồ cắt sập', kq.coLot ? r.plan.bars.length + ' cây' : null, '']];
+      ['cat', son ? 'Cắt phôi sơn' : 'Sơ đồ cắt sập', kq.tinhSap ? r.plan.bars.length + ' cây' : null, '']];
     const chon = h('div', { class: 'seg vt-phan', role: 'group', 'aria-label': 'Phần vật tư' }, PHAN.map(([k, t, dem, mau]) =>
       h('button', { type: 'button', 'aria-pressed': s.phan === k ? 'true' : 'false', onclick: () => chonPhan(k) }, t, dem ? h('span', { class: 'vt-dem ' + mau, text: dem }) : null)));
     let than;
     if (s.phan === 'xn') than = h('section', { class: 'card' },
-      h('p', { class: 'muted', style: 'margin:0 0 6px;font-size:12px', text: (choXN ? 'Chọn cho ' + choXN + ' mục còn chờ. ' : 'Đã xác nhận đủ. ') + 'Để "Theo đề xuất" là dùng cột đề xuất. Nhóm lấy theo ký hiệu tấm ở lưới số đo phía trên.' }),
+      h('p', { class: 'muted', style: 'margin:0 0 6px;font-size:12px', text: (choXN ? 'Chọn cho ' + choXN + ' mục còn chờ. ' : 'Đã xác nhận đủ. ') + 'Để "Theo đề xuất" là dùng cột đề xuất. Loại kính theo kiểu lắp từng tấm; sơn ngoài, màu sập, bát, kẹp định vị, V inox theo mục Thông số công trình phía trên.' }),
       phanMuc(id, kq.items), h('datalist', { id: 'dl-vt-mau' }, VT.VT.mau.map(t => h('option', { value: t }))));
     else if (s.phan === 'cat') than = bangCat(r);
     else than = bangDon(id, r);
@@ -526,7 +539,7 @@
   async function banIn(id) {
     const r = await tinhDu(id);
     if (!r || r.loi || !r.q.kinh.length) return [];
-    return [anGia(id) ? null : anhIn(id, 'vat_tu_don', r), r.kq.coLot ? anhIn(id, 'vat_tu_cat', r) : null].filter(Boolean);
+    return [anGia(id) ? null : anhIn(id, 'vat_tu_don', r), r.kq.tinhSap ? anhIn(id, 'vat_tu_cat', r) : null].filter(Boolean);
   }
   // Kết quả tính đúng trạng thái hiện tại (tải vật tư, số đo nếu chưa có). Chưa tải được thì null.
   async function tinhDu(id) {
@@ -549,6 +562,9 @@
   V3.VATTU = { st, tai, tinh, tinhDu, sanSang, guiHet, banIn, banTuXacNhan, phanIn, chuCat, ttIn: a => (a.loai === 'vat_tu_don' ? ttDon : ttCat)(a), nghe: fn => NGHE.push(fn) };
   // Mở phần Vật tư (trong tab Số đo) lấy bản mới nhất, trừ khi vừa tải chưa tới 20 giây (chuyển qua lại giữa các tab).
   // ctx.oChot: ô đặt nút Chốt đơn ở thanh trên cùng của tab (ManChiTiet).
-  V3.TAB['vat-tu'] = { mo(vung, ctx) { root = vung; cur = ctx.id; oChot = ctx.oChot || null; const s = st(cur); s.phan = null; s.daCham.clear(); if (!(s.du && s.lucTai && Date.now() - s.lucTai < 20000 && !s.cho.length && !s.dangGui.length)) tai(cur); else if (!V3.SODO.st(cur).local) V3.SODO.tai(cur); ve(); } };
+  V3.TAB['vat-tu'] = {
+    // GĐ13d: thông số công trình (sơn ngoài, màu sập, bát…) vừa lưu ở form đầu tab → tính lại vật tư.
+    doiThongSo(id) { if (id === cur) { clearTimeout(henSD); henSD = setTimeout(veSau, 150); } },
+    mo(vung, ctx) { root = vung; cur = ctx.id; oChot = ctx.oChot || null; const s = st(cur); s.phan = null; s.daCham.clear(); if (!(s.du && s.lucTai && Date.now() - s.lucTai < 20000 && !s.cho.length && !s.dangGui.length)) tai(cur); else if (!V3.SODO.st(cur).local) V3.SODO.tai(cur); ve(); } };
 })();
 </script>

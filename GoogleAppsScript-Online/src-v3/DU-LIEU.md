@@ -95,7 +95,7 @@ Loại `so_do` (thêm 15/12/2026) = **bản số đo gốc**. Nháp không lưu 
 
 ## VatTu – kết quả bộ tính vật tư
 
-`id` (= công trình), `ketQua` (JSON tóm tắt như `TKVT_KET_QUA` hiện tại), `xacNhan` (JSON), `donVatTu` (JSON: các dòng đã sửa tay, giữ lại khi tính lại), `tinhLuc`.
+`id` (= công trình), `ketQua` (JSON tóm tắt như `TKVT_KET_QUA` hiện tại), `xacNhan` (JSON), `donVatTu` (JSON: các dòng đã sửa tay, giữ lại khi tính lại), `tinhLuc`. Từ GĐ13d (17/12/2026) `xacNhan` chỉ còn dùng `MAU_KEO` và `PS:…` (vật tư phát sinh), `DONG:…`; khóa cũ `KIEU_SAP`, `MAU_SAP`, `LOAI:…`, `VAI:…`, `V_OPT`, `KEP`, `BAT_NHO` còn đọc được nhưng không ảnh hưởng: sơn ngoài, màu sập, bát, kẹp định vị, V inox lấy từ `mauSonNgoai`, `loaiSap`, `luuY` của CongTrinh; loại kính theo `kieuLap` từng tấm.
 
 ## DanhMuc
 

@@ -1022,9 +1022,10 @@ phan('15/12/2026 · Máy chủ: xác nhận bản số đo gốc, ghi người x
   ok(VTD.soSanh(vtx, tinhVT(sdNay.soDo, { dau: { ghiChu: 'giao sáng' }, dong: { KEO: { gia: 734567, dat: 9 } }, them: [] }), { khongGia: true }).some(c => /Keo silicone: SL đặt 1 → 9/.test(c)), 'sửa tay SL đặt keo → vật tư khác bản xác nhận');
   // Công trình rất lớn (300 tấm, 300 kích thước): ảnh chụp quá 2 ô → rút gọn phần vật tư, vẫn xác nhận được.
   const lon = []; for (let i = 0; i < 300; i++) lon.push({ id: 'k' + i, kyHieu: 'T' + (1 + (i % 12)), rong: 600 + (i * 37) % 900, cao: 1200 + (i * 53) % 1300, sl: 1 });
+  goi('nv@gmail.com', 'suaThongSo', { id: id2, thayDoi: { mauSonNgoai: 'Không' } }); // có chọn Sơn ngoài mới tính sập (GĐ13d)
   goi('nv@gmail.com', 'luuSoDo', { id: id2, ops: [{ loai: 'themTang', tang: { id: 'g', ten: 'T2', tam: lon } }] });
   const xl = goi('nv@gmail.com', 'xacNhanSoDo', { congTrinh: id2 });
-  ok(xl.ok && xl.data.anhChup.vt.rutGon && xl.data.anhChup.vt.don.length > 0 && xl.data.anhChup.sd.dong.length === 301, '300 kích thước khác nhau: vẫn xác nhận, vật tư rút gọn', xl.error);
+  ok(xl.ok && xl.data.anhChup.vt.rutGon && xl.data.anhChup.vt.don.length > 0 && xl.data.anhChup.sd.dong.length === 301, '300 kích thước khác nhau: vẫn xác nhận, vật tư rút gọn', xl.error || [xl.data.anhChup.vt.rutGon, xl.data.anhChup.vt.don.length, xl.data.anhChup.sd.dong.length]);
   const dk = goi('nv@gmail.com', 'chotChungTu', { congTrinh: id, loai: 'dat_kinh' });
   ok(dk.ok && dk.data.anhChup.dk.dong[0].theoHinh && dk.data.anhChup.dk.dong[0].rong === null && dk.data.anhChup.dk.tongTam === 1, 'đơn đặt kính đã chốt: tấm theo hình vẽ không có số', dk.error || dk.data.anhChup.dk.dong[0]);
 });

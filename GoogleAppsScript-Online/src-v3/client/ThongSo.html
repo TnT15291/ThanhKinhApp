@@ -116,10 +116,12 @@
       V3.apCongTrinh(r.banGhi);
       baoTT(r.gop ? 'Đã lưu (gộp với thay đổi của người khác)' : 'Đã lưu', 'ok');
       if (V3.MAN.ct && V3.MAN.ct.capNhat) V3.MAN.ct.capNhat();
+      if (V3.TAB['vat-tu'] && V3.TAB['vat-tu'].doiThongSo) V3.TAB['vat-tu'].doiThongSo(id);
     } catch (e) {
       if (!F || F.id !== id) return;
       if (e.ma === 'XUNG_DOT' && e.banGhi) {
         F.rec = Object.assign({}, F.rec, e.banGhi); V3.apCongTrinh(e.banGhi); datForm(F.rec);
+        if (V3.TAB['vat-tu'] && V3.TAB['vat-tu'].doiThongSo) V3.TAB['vat-tu'].doiThongSo(id);
         baoTT('Người khác vừa sửa ô này, đã hiện bản mới. Chọn lại nếu cần.', 'loi');
       } else baoTT('Chưa lưu được: ' + e.message, 'loi');
     } finally {

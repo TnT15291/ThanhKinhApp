@@ -1,17 +1,15 @@
 /**
  * domain/vatTu.js — tính vật tư và bảng cắt sập (GĐ7). Chuyển từ src-v2/loi/VatTu.gs (đặc tả MS-1.1), GIỮ NGUYÊN QUY TẮC:
  *  - Kích thước lấy đúng Rộng/Cao/m² của số đo (không trừ 15 mm).
- *  - Loại kính theo nhóm ký hiệu: Tr… = mặt trước phủ khung (thắng mọi dấu hiệu khác, MS-01); "phủ bì"/"phủ khung" = phủ khung;
- *    T… = phủ khung nếu Loại sập / Lưu ý ghi phủ khung 3 mặt (thắng hèm), hèm âm nếu ghi Hèm âm/Khung Hèm, còn lại lọt khung.
- *    Ký hiệu lạ (M…) → chờ người chọn.
+ *  - Loại kính theo KIỂU LẮP của từng tấm (GĐ13d, 17/12/2026, thay việc đoán theo ký hiệu / chữ Loại sập, Lưu ý):
+ *    Lọt khung, Tùy chỉnh → lọt khung (tính sập); Phủ khung → phủ khung, Khung hèm → hèm âm (không sập).
  *  - Lọt khung: 4 đoạn sập liền {Rộng, Rộng, Cao, Cao} × SL; không nối đoạn.
  *  - Sập: cây 6.000 mm, xếp cắt theo 5.950 mm (chừa 50 mm/cây, MS-03); chỉ báo phần dư (MS-05).
- *  - Bát: phủ khung 4 vị trí/tấm; mặt trước theo vai trò: trán Cao ≤ 500 → 2, > 500 → 4 (MS-02), sườn 2. Mỗi kẹp thay 1 bát.
- *    Vai trò tấm mặt trước tự đoán theo quy ước sếp chốt 11/12/2026 (câu 11, doanVai), người dùng vẫn sửa được:
- *    sườn = rộng 250–800, cao > 2000; trán = rộng bằng / gần bằng mặt sau (≤ 10 %) và cao ≤ 2000, hoặc cao 300–1200 và rộng > 800.
- *    Mặt sau tìm từ các tầng lọt khung: rộng nào có ít nhất 4 tấm là 2 cạnh trái/phải, rộng còn lại là mặt sau.
- *  - Keo: mọi tấm kính (trừ nhóm chọn "Bỏ qua"), CEILING(m² / 5).
- *  - V inox: đúng số cây trên phụ kiện; chọn "Mài góc" thì không đặt.
+ *    Màu có sẵn hay sơn ngoài theo ô Sơn ngoài của thông số công trình (Không → màu có sẵn; CÓ / tên màu → sơn ngoài);
+ *    ô trống thì chưa tính sập (chặn, chỉ chỗ điền). Màu sập theo ô Màu sập; màu keo mặc định theo màu sập.
+ *  - Bát to, Bát nhỏ, Kẹp định vị, V inox: chép đúng số ghi ở thông số công trình (không tính); trống thì dòng để trống.
+ *    V inox trống mà phụ kiện có dòng V inox thì lấy số cây trên phụ kiện (công trình cũ).
+ *  - Keo: mọi tấm kính, CEILING(m² / 5).
  *  - Sơn ngoài (câu 10, chốt 11/12/2026, thay MS-04): cây 6 m gửi xưởng sơn cắt thành PHÔI rồi sơn. Mỗi đoạn sập một phôi,
  *    phôi = đoạn thật + ít nhất 10 mm (làm tròn lên 10 mm, chưa phải mực hệt tại công trình), dài tối đa 3.000 mm (xưởng sơn
  *    không chứa được), tối đa 5 loại chiều dài (thợ sơn không cắt nhiều loại). Chia phôi: chiaPhoi (ít hao nhất), xếp phôi vào
@@ -22,7 +20,6 @@
  *  - Đọc số đo V3 (tầng/tấm/phụ kiện) thay cho "Bảng Chốt Báo Giá" hàng 13 → TỔNG.
  *    "Nhóm ký hiệu" = ký hiệu tấm; tấm để trống ký hiệu theo tấm trước trong cùng tầng (như ô gộp cột B),
  *    tấm đầu tầng không có ký hiệu thì theo tên tầng. "Hàng" của V2 là số thứ tự tấm (STT trên báo giá).
- *  - Nhóm ký hiệu lạ nằm ở tầng ghi rõ kiểu lắp "Lọt khung" / "Tùy chỉnh" được đề xuất như nhóm T… (vẫn sửa được).
  *  - Tấm có số nhưng thiếu chiều / SL sai (V2: "dòng chưa nhận diện") có khóa theo mã tấm: DONG:<id tấm>.
  *  - Xác nhận và các ô sửa tay của đơn lưu ở bảng VatTu (xacNhan, donVatTu) bằng thao tác (apDung), không còn sheet.
  *    SL đặt sửa tay được giữ tới khi xóa ô (V2 so với "tự tính lần trước").
@@ -39,14 +36,15 @@ const DomVatTu = (function () {
     // Khối lượng tìm tối đa (số bước liệt kê mẫu cắt, cộng dồn mọi phương án). Dừng theo khối lượng chứ không theo giờ
     // nên máy tính, điện thoại và máy chủ cho cùng một sơ đồ cắt. Đồng HP cần ~0,18 triệu, 38 tấm lệch vài mm ~2,1 triệu.
     khoiLuongToiUu: 3000000,
-    loai: Object.freeze({ LOT: 'Lọt khung', TR: 'Mặt trước (Tr)', PHU: 'Phủ khung', HEM: 'Hèm âm', BO: 'Bỏ qua (không tính vật tư)' }),
-    vaiTro: ['Trán', 'Sườn', 'Tấm phủ (4 bát)'],
-    mau: ['Ghi', 'Ghi bạc', 'Cà phê', 'Trắng', 'Đen'],
+    loai: Object.freeze({ LOT: 'Lọt khung', PHU: 'Phủ khung', HEM: 'Hèm âm' }),
+    // Kiểu lắp của tấm → loại kính của vật tư (GĐ13d)
+    theoKieu: Object.freeze({ lot_khung: 'Lọt khung', tuy_chinh: 'Lọt khung', phu_bi: 'Phủ khung', khung_hem: 'Hèm âm' }),
+    mau: ['Màu ghi', 'Màu Trắng', 'Màu Cà Phê', 'Màu đen', 'Ghi bạc'], // gợi ý ô Màu keo
     kieuSap: ['Màu có sẵn', 'Sơn ngoài'],
-    vOpt: ['V inox', 'Mài góc (không V)'],
     psOpt: ['Đặt theo báo giá', 'Không đặt'],
     dongOpt: ['Bỏ qua tấm này']
   });
+  // KIEU_SAP, MAU_SAP, V_OPT, KEP, BAT_NHO, LOAI:, VAI: là mục cũ (trước GĐ13d): vẫn nhận để lưu trữ cũ đọc được, không còn dùng để tính.
   const KHOA_MUC = /^(KIEU_SAP|MAU_SAP|MAU_KEO|V_OPT|KEP|BAT_NHO|LOAI:|VAI:|PS:|DONG:)/;
   const LA_SO_MUC = /^(KEP|BAT_NHO)$/;
 
@@ -78,8 +76,9 @@ const DomVatTu = (function () {
   const RE_PHU_KIEN = /v\s*inox|vinox|son\s*sap|tien\s*son|hop\s*(thep|40)|thanh\s*giang|cap\s*dinh\s*vi|silicon|keo\s*(dan|silicon)|\bbat\s*(to|nho|do)|\bkep\s*kinh/;
   const RE_DICH_VU = /phi\s*(thi\s*cong|van\s*chuyen|lap\s*dat)|dich\s*vu|nhan\s*cong|van\s*chuyen/;
   /**
-   * o = { congTrinh, soDo, truMacDinh }. Trả q như V2: { khach, diaChi, loaiKinh, sapText, luuY, hem, phu3,
-   *   kinh: [{so (STT tấm), tamId, nhom, kieuLap, R, C, sl, m2}], vInox, vSpec, phatSinh, boQua, dichVu, dongLa, loi, dong, congM2 }.
+   * o = { congTrinh, soDo, truMacDinh }. Trả q như V2: { khach, diaChi, loaiKinh, sapText, luuY, ts,
+   *   kinh: [{so (STT tấm), tamId, nhom, kieuLap (của tấm), R, C, sl, m2}], vInox, vSpec, phatSinh, boQua, dichVu, dongLa, loi, dong, congM2 }.
+   *   ts = thông số công trình (GĐ13d): { sap, mauSap, son ('' | 'CÓ' | 'Không'), mauSon, batTo, batNho, kep, vInox } (chữ như ô).
    */
   function docDuLieu(o) {
     const ct = o.congTrinh || {}, tt = DomChungTu.thongTin(ct);
@@ -87,14 +86,15 @@ const DomVatTu = (function () {
       khach: tt.tenKhach, diaChi: tt.diaChi, loaiKinh: tt.loaiKinh, sapText: tt.loaiSap, luuY: str(ct.luuY).replace(/\s*\n\s*/g, ' '),
       kinh: [], vInox: 0, vSpec: '', phatSinh: [], boQua: [], dichVu: [], dongLa: [], loi: [], dong: [], congM2: 0
     };
-    const t810 = txt(q.sapText + ' ' + q.luuY);
-    q.hem = /hem\s*am|khung\s*hem/.test(t810);
-    q.phu3 = /phu\s*(khung|bi)\s*(toan\s*bo|3\s*mat|ba\s*mat)|toan\s*bo\s*(la\s*)?(3\s*mat\s*)?phu\s*(khung|bi)|(3|ba)\s*mat\s*phu\s*(khung|bi)/.test(t810);
+    const CT = DomCongTrinh, sap = CT.tachSap(ct.loaiSap), son = CT.tachSon(ct.mauSonNgoai), ly = CT.tachLuuY(ct.luuY);
+    q.ts = { sap: sap.sap, mauSap: sap.mau, son: txt(son.co) === 'khong' ? 'Không' : son.co ? 'CÓ' : '', mauSon: son.mau,
+      batTo: str(ly.to), batNho: str(ly.nho), kep: str(ly.kep), vInox: str(ly.vinox) };
 
     const kq = DomSoDo.tinh(o.soDo, { truMacDinh: o.truMacDinh });
-    let tangTruoc = null, nhom = '', kieuLap = '';
+    let tangTruoc = null, nhom = '';
     kq.dong.forEach(d => {
-      if (d.tangId !== tangTruoc) { tangTruoc = d.tangId; nhom = ''; kieuLap = d.kieuTang || d.kieuLap; } // GĐ13d sẽ đọc kiểu từng tấm
+      const kieuLap = d.kieuLap; // kiểu lắp của tấm (mặc định theo tầng)
+      if (d.tangId !== tangTruoc) { tangTruoc = d.tangId; nhom = ''; }
       if (str(d.kyHieu)) nhom = str(d.kyHieu);
       const ten = nhom || str(d.tangTen) || '(trống)';
       const kinh = d.rong !== null && d.cao !== null && d.sl > 0 && Math.floor(d.sl) === d.sl && d.lyDo.indexOf('sl_sai') < 0;
@@ -130,39 +130,13 @@ const DomVatTu = (function () {
     return q;
   }
 
-  function mauTu(text) {
-    const t = txt(text);
-    if (/ghi\s*bac/.test(t)) return 'Ghi bạc';
-    if (/ca\s*phe/.test(t)) return 'Cà phê';
-    if (/\btrang\b/.test(t)) return 'Trắng';
-    if (/\bden\b/.test(t)) return 'Đen';
-    if (/\bghi\b/.test(t)) return 'Ghi';
-    return '';
-  }
-  function kieuSapTu(text) {
-    const t = txt(text);
-    if (/\(son\)|son\s*ngoai|phai\s*son|son\s*tinh\s*dien|\bson\b/.test(t)) return 'Sơn ngoài';
-    return mauTu(text) ? 'Màu có sẵn' : '';
-  }
-  function deXuatLoai(nhom, q, kieuLap) {
-    const t = txt(nhom).replace(/[\s.\-_]/g, ''), L = VT.loai;
-    if (/^tr\d*$/.test(t)) return L.TR;                 // MS-01: Tr thắng mọi dấu hiệu
-    if (/phubi|phukhung/.test(t)) return L.PHU;
-    if (kieuLap === 'khung_hem') return L.HEM;          // V3: tầng chọn kiểu lắp Khung hèm
-    const theoT = q.phu3 ? L.PHU : q.hem ? L.HEM : L.LOT; // phủ 3 mặt thắng hèm
-    if (/^t\d+$/.test(t)) return theoT;
-    if (kieuLap === 'lot_khung' || kieuLap === 'tuy_chinh') return theoT; // V3: tầng ghi rõ kiểu lắp
-    return '';
-  }
-
   // ===== 2. TÍNH (giữ nguyên vtTinh_) =====
   /** q: docDuLieu(); inp: { khóa mục: giá trị người xác nhận }. */
   function tinh(q, inp) {
     inp = inp || {};
     const chan = q.loi.slice();
-    const sec = { A: [], B: [], C: [], D: [], E: [] };
+    const sec = { A: [], B: [], C: [] };
     const trongDs = ds => v => ds.indexOf(str(v)) >= 0 ? '' : 'chọn trong danh sách';
-    const soNguyen = v => nguyen(v) >= 0 ? '' : 'nhập số nguyên ≥ 0';
     function muc(s, key, ten, chiTiet, deXuat, ds, batBuoc, kiemTra, tuDo) {
       const chon = inp[key], coChon = str(chon) !== '';
       const loi = coChon && kiemTra ? kiemTra(chon) : '';
@@ -174,86 +148,63 @@ const DomVatTu = (function () {
       sec[s].push(it);
       return dung;
     }
-    const L = VT.loai, dsLoai = [L.LOT, L.TR, L.PHU, L.HEM, L.BO];
+    const L = VT.loai, ts = q.ts || {};
+    const oTS = (noiDung, cach) => chan.push({ noiDung, nguon: 'Thông số công trình', cach: cach || 'Điền ở mục Thông số công trình đầu tab Số đo & vật tư', ts: true });
 
-    // B. Loại kính theo nhóm ký hiệu
-    const nhomMap = new Map();
-    q.kinh.forEach(k => { if (!nhomMap.has(k.nhom)) nhomMap.set(k.nhom, []); nhomMap.get(k.nhom).push(k); });
-    const nhom = [];
-    nhomMap.forEach((rows, ten) => {
-      const sl = rows.reduce((s, k) => s + k.sl, 0);
-      const ct = rows.length + ' dòng, ' + sl + ' tấm, tấm ' + rows[0].so + (rows.length > 1 ? '–' + rows[rows.length - 1].so : '');
-      const loai = muc('B', 'LOAI:' + ten, 'Nhóm ' + ten, ct, deXuatLoai(ten, q, rows[0].kieuLap), dsLoai, true, trongDs(dsLoai));
-      rows.forEach(k => { k.loai = str(loai); k.vai = ''; });
-      nhom.push({ ten, loai, sl, rows });
-    });
-
-    // C. Vai trò từng tấm mặt trước (tự đoán theo quy ước câu 11; không đoán được thì chờ người chọn)
-    const sau = rongMatSau(nhom.filter(g => g.loai === L.LOT || g.loai === L.HEM).map(g => g.rows));
-    nhom.filter(g => g.loai === L.TR).forEach(g => g.rows.forEach((k, j) => {
-      const dv = doanVai(k.R, k.C, sau);
-      k.vai = muc('C', 'VAI:' + g.ten + '#' + (j + 1), 'Vai trò tấm ' + g.ten + (g.rows.length > 1 ? ' #' + (j + 1) : ''),
-        'Tấm ' + k.so + ': ' + k.R + ' × ' + k.C + ' mm, SL ' + k.sl + (dv.vai ? ' · tự đoán: ' + dv.lyDo : ''), dv.vai, VT.vaiTro, true, trongDs(VT.vaiTro));
-    }));
-
+    // Loại kính theo kiểu lắp của từng tấm (GĐ13d). Nhóm ký hiệu chỉ để in sơ đồ cắt.
+    q.kinh.forEach(k => { k.loai = VT.theoKieu[k.kieuLap] || L.LOT; });
     const dem = { lot: 0, tr: 0, phu: 0, hem: 0, bo: 0, chua: 0 };
-    q.kinh.forEach(k => {
-      const x = k.loai === L.LOT ? 'lot' : k.loai === L.TR ? 'tr' : k.loai === L.PHU ? 'phu' : k.loai === L.HEM ? 'hem' : k.loai === L.BO ? 'bo' : 'chua';
-      dem[x] += k.sl;
-    });
-    const coLot = dem.lot > 0, coPhu = dem.tr + dem.phu > 0;
+    q.kinh.forEach(k => { dem[k.loai === L.LOT ? 'lot' : k.loai === L.PHU ? 'phu' : 'hem'] += k.sl; });
+    const coLot = dem.lot > 0, coPhu = dem.phu + dem.hem > 0;
 
-    // A. Thông tin chung
-    const mauDx = mauTu(q.sapText);
-    const kieuSap = muc('A', 'KIEU_SAP', 'Sập: màu có sẵn hay sơn ngoài', 'Loại sập: ' + (q.sapText || '(trống)'),
-      kieuSapTu(q.sapText), VT.kieuSap, coLot, trongDs(VT.kieuSap));
-    const mauSap = muc('A', 'MAU_SAP', 'Màu sập', 'Theo Loại sập của công trình', mauDx, VT.mau, coLot, null, true);
-    const mauKeo = muc('A', 'MAU_KEO', 'Màu keo silicone', 'Mặc định theo màu sập', str(mauSap) || mauDx, VT.mau, q.kinh.length > 0, null, true);
-    let vOpt = '', kepNhap = '', batNhoNhap = 0;
-    if (coPhu) {
-      vOpt = muc('A', 'V_OPT', 'Góc phủ khung: V inox hay mài góc', q.vInox ? 'Phụ kiện có ' + q.vInox + ' cây V inox' : 'Phụ kiện không có V inox',
-        q.vInox ? 'V inox' : '', VT.vOpt, true, trongDs(VT.vOpt));
-      kepNhap = muc('A', 'KEP', 'Số kẹp thay bát (0 nếu không dùng kẹp)', 'Theo bản vẽ / khảo sát', '', null, true, soNguyen);
-      batNhoNhap = muc('A', 'BAT_NHO', 'Số bát nhỏ (Ø12/Ø14) trong tổng số bát', 'Không có thì để 0', 0, null, false, soNguyen);
-    }
+    // Sập: sơn ngoài theo ô Sơn ngoài; màu theo ô Màu sập (sơn ngoài: màu sơn ghi sau "CÓ", không ghi thì màu sập).
+    const kieuSap = ts.son === 'Không' ? 'Màu có sẵn' : ts.son ? 'Sơn ngoài' : '';
+    const mauSap = kieuSap === 'Sơn ngoài' ? str(ts.mauSon) || str(ts.mauSap) : str(ts.mauSap);
+    const tinhSap = coLot && !!kieuSap;
+    if (coLot && !kieuSap) oTS('Chưa chọn Sơn ngoài (Có / Không): chưa tính sập', 'Chọn ô Sơn ngoài ở mục Thông số công trình đầu tab Số đo & vật tư');
+    else if (coLot && !mauSap) oTS(kieuSap === 'Sơn ngoài' ? 'Chưa ghi màu sơn ngoài (hoặc Màu sập)' : 'Chưa chọn Màu sập');
 
-    // D. Vật tư phát sinh; E. Tấm chưa đủ số đo
+    // A. Màu keo: mặc định theo màu sập, sửa được.
+    const mauKeo = muc('A', 'MAU_KEO', 'Màu keo silicone', 'Mặc định theo màu sập', mauSap, VT.mau, false, null, true);
+
+    // Bát to, Bát nhỏ, Kẹp định vị, V inox: chép số ở thông số công trình.
+    const soTS = v => { const n = num(v); return str(v) !== '' && n >= 0 ? n : null; };
+    const batTo = soTS(ts.batTo), batNho = soTS(ts.batNho), kep = soTS(ts.kep);
+    const vInox = soTS(ts.vInox) !== null ? soTS(ts.vInox) : q.vInox > 0 ? q.vInox : null;
+
+    // B. Vật tư phát sinh; C. Tấm chưa đủ số đo
     const daCo = {};
     const psDat = [];
     q.phatSinh.forEach(p => {
       let key = 'PS:' + txt(p.ten).slice(0, 60);
       daCo[key] = (daCo[key] || 0) + 1;
       if (daCo[key] > 1) key += '#' + daCo[key];
-      const chon = muc('D', key, 'Vật tư phát sinh: ' + p.ten, p.nguon + (p.sl !== '' ? ' • SL ' + p.sl : ''), '', VT.psOpt, true, trongDs(VT.psOpt));
+      const chon = muc('B', key, 'Vật tư phát sinh: ' + p.ten, p.nguon + (p.sl !== '' ? ' • SL ' + p.sl : ''), '', VT.psOpt, true, trongDs(VT.psOpt));
       if (chon !== 'Không đặt') psDat.push({ key: 'EXTRA:' + key.slice(3), ten: p.ten, sl: p.sl, nguon: p.nguon });
     });
-    q.dongLa.forEach(d => muc('E', 'DONG:' + d.tamId, 'Tấm chưa đủ số đo (tấm ' + d.so + ')', d.text, '',
+    q.dongLa.forEach(d => muc('C', 'DONG:' + d.tamId, 'Tấm chưa đủ số đo (tấm ' + d.so + ')', d.text, '',
       VT.dongOpt, true, trongDs(VT.dongOpt)));
 
     // Vật tư
     const pieces = [], quaKho = [];
-    let viTri = 0, duViTri = true, m2Keo = 0;
+    let m2Keo = 0;
     q.kinh.forEach(k => {
-      k.doan = 0; k.bat = '';
-      if (k.loai === L.LOT) {
+      k.doan = 0;
+      if (k.loai === L.LOT && tinhSap) {
         for (let n = 0; n < k.sl; n++) [['N', k.R], ['N', k.R], ['D', k.C], ['D', k.C]].forEach((p, j) => {
           const pc = { kind: p[0], len: p[1], row: k.so, nhom: k.nhom, tang: k.tang, idx: n * 4 + j };
           if (pc.len > VT.kho) quaKho.push(pc); else pieces.push(pc);
           k.doan++;
         });
-      } else if (k.loai === L.PHU) { k.bat = 4 * k.sl; viTri += k.bat; }
-      else if (k.loai === L.TR) {
-        if (!k.vai) duViTri = false;
-        else { k.bat = (k.vai === 'Trán' ? (k.C <= 500 ? 2 : 4) : k.vai === 'Sườn' ? 2 : 4) * k.sl; viTri += k.bat; }
       }
-      if (k.loai !== L.BO) m2Keo += k.m2;
+      m2Keo += k.m2;
     });
     m2Keo = tron(m2Keo);
     if (quaKho.length) {
       const ds = [...new Set(quaKho.map(p => p.len + ' mm (tấm ' + p.row + ')'))];
       chan.push({ noiDung: 'Đoạn sập dài hơn ' + VT.kho + ' mm, không cắt được từ 1 cây: ' + ds.join(', '), nguon: 'Số đo', cach: 'Kiểm tra kích thước / xử lý riêng' });
     }
-    const sonNgoai = coLot && kieuSap === 'Sơn ngoài';
+    const sonNgoai = tinhSap && kieuSap === 'Sơn ngoài';
     if (sonNgoai && VT.chanSonNgoai)
       chan.push({ noiDung: 'MS-04: sập sơn ngoài – chưa chốt quy trình cắt phôi sơn', nguon: 'Quy tắc', cach: 'Số cây sập và bảng cắt hiện chỉ để tham khảo' });
     let phoi = null;
@@ -265,55 +216,14 @@ const DomVatTu = (function () {
       }
     }
 
-    let kep = 0, batTo = 0, batNho = 0;
-    if (coPhu) {
-      kep = nguyen(kepNhap); if (!(kep >= 0)) kep = null;
-      batTo = batNho = null;
-      if (duViTri && kep !== null) {
-        const bat = viTri - kep;
-        const nho = nguyen(batNhoNhap) >= 0 ? nguyen(batNhoNhap) : 0;
-        if (bat < 0) chan.push({ noiDung: 'Số kẹp (' + kep + ') nhiều hơn số vị trí bát (' + viTri + ')', nguon: 'Mục xác nhận', cach: 'Sửa số kẹp' });
-        else if (nho > bat) chan.push({ noiDung: 'Số bát nhỏ (' + nho + ') nhiều hơn tổng bát (' + bat + ')', nguon: 'Mục xác nhận', cach: 'Sửa số bát nhỏ' });
-        else { batNho = nho; batTo = bat - nho; }
-      }
-    }
     const keo = m2Keo > 0 ? Math.ceil(m2Keo / VT.keoM2 - 1e-9) : 0;
-    const vInox = vOpt === 'Mài góc (không V)' ? 0 : q.vInox ? q.vInox : coPhu ? null : 0;
 
     const items = [];
-    const tieuDe = { A: 'A. Thông tin chung', B: 'B. Loại kính theo nhóm ký hiệu', C: 'C. Vai trò tấm mặt trước (bát: trán Cao ≤ 500 → 2, > 500 → 4; sườn 2)',
-      D: 'D. Vật tư phát sinh trong phụ kiện / lưu ý', E: 'E. Tấm chưa đủ số đo' };
+    const tieuDe = { A: 'A. Màu keo', B: 'B. Vật tư phát sinh trong phụ kiện / lưu ý', C: 'C. Tấm chưa đủ số đo' };
     Object.keys(sec).forEach(s => { if (sec[s].length) { items.push({ tieuDe: tieuDe[s] }); sec[s].forEach(x => items.push(x)); } });
 
-    return { items, chan, nhom, kinh: q.kinh, pieces, quaKho, dem, m2Keo, keo, mauSap: str(mauSap), mauKeo: str(mauKeo),
-      kieuSap: str(kieuSap), sonNgoai, phoi, viTri, duViTri, kep, batTo, batNho, coPhu, coLot, vInox, vSpec: q.vSpec, psDat };
-  }
-
-  // ===== 2a. VAI TRÒ TẤM MẶT TRƯỚC (câu 11) =====
-  /**
-   * Rộng mặt sau từ các tầng lọt khung: trong mỗi nhóm, rộng nào có ≥ 4 tấm (tính SL) là 2 cạnh trái/phải bằng nhau,
-   * các rộng còn lại là mặt sau. Nhóm không có rộng nào đủ 4 tấm thì không suy được. Trả mảng rộng (mm), không trùng.
-   */
-  function rongMatSau(nhomRows) {
-    const out = new Set();
-    nhomRows.forEach(rows => {
-      const dem = new Map();
-      rows.forEach(k => dem.set(k.R, (dem.get(k.R) || 0) + k.sl));
-      const canh = [...dem].filter(e => e[1] >= VT.vai.canhTrai).map(e => e[0]);
-      if (!canh.length) return;
-      dem.forEach((n, r) => { if (canh.indexOf(r) < 0) out.add(r); });
-    });
-    return [...out].sort((a, b) => a - b);
-  }
-  /** Đoán vai trò một tấm mặt trước: { vai: 'Trán'|'Sườn'|'', lyDo }. */
-  function doanVai(R, Cao, sau) {
-    const V = VT.vai;
-    if (Cao > V.suonCao && R >= V.suonRong[0] && R <= V.suonRong[1]) return { vai: 'Sườn', lyDo: 'Sườn (rộng ' + V.suonRong.join('–') + ', cao > ' + V.suonCao + ')' };
-    const gan = Cao <= V.tranCaoMax ? (sau || []).find(b => Math.abs(R - b) <= b * V.tranLech) : undefined;
-    if (gan !== undefined) return { vai: 'Trán', lyDo: 'Trán (rộng ≈ mặt sau ' + gan + ')' };
-    // Chỉ theo chiều cao khi tấm rộng hơn khổ sườn (tấm hẹp cao 300–1200 có thể là tấm phủ khác: để người chọn).
-    if (Cao >= V.tranCao[0] && Cao <= V.tranCao[1] && R > V.suonRong[1]) return { vai: 'Trán', lyDo: 'Trán (cao ' + V.tranCao.join('–') + ', rộng > ' + V.suonRong[1] + ')' };
-    return { vai: '', lyDo: '' };
+    return { items, chan, kinh: q.kinh, pieces, quaKho, dem, m2Keo, keo, mauSap, mauKeo: str(mauKeo), ts,
+      kieuSap, sonNgoai, phoi, kep, batTo, batNho, coPhu, coLot, tinhSap, vInox, vSpec: q.vSpec, psDat };
   }
 
   // ===== 2b. PHÔI SƠN NGOÀI (câu 10) =====
@@ -367,8 +277,9 @@ const DomVatTu = (function () {
   function dongDon(kq, plan) {
     const rows = [];
     const add = (key, ten, quyCach, mau, dvt, need) => rows.push({ key, ten, quyCach, mau, dvt, need });
-    add('SAP', 'Sập nhôm', 'Cây 6.000 mm, xếp cắt 5.950 mm' + (kq.sonNgoai ? ' • sơn ngoài: gửi xưởng sơn cắt phôi' : ''),
-      kq.sonNgoai ? 'Chưa sơn' : kq.mauSap, 'cây', kq.coLot ? plan.bars.length : 0);
+    const ts = kq.ts || {}, theoTS = (v, so) => (so !== null ? 'Theo thông số công trình' : str(v) ? 'Thông số ghi "' + str(v) + '" (không phải số)' : 'Chưa ghi ở thông số công trình');
+    add('SAP', 'Sập nhôm', (ts.sap ? ts.sap + ' • ' : '') + 'Cây 6.000 mm, xếp cắt 5.950 mm' + (kq.sonNgoai ? ' • sơn ngoài: gửi xưởng sơn cắt phôi' : '') + (kq.coLot && !kq.tinhSap ? ' • chưa chọn Sơn ngoài' : ''),
+      kq.sonNgoai ? 'Chưa sơn' : kq.mauSap, 'cây', !kq.coLot ? 0 : kq.tinhSap ? plan.bars.length : null);
     if (kq.sonNgoai) {
       const ph = kq.phoi || { loai: [], phoi: [] };
       add('SON', 'Sơn sập (cắt phôi + sơn)', ph.phoi.length + ' phôi, ' + ph.loai.length + ' loại: ' + ph.loai.map(l => l.len + '×' + l.n).join(', ') + ' (mm × phôi)',
@@ -376,11 +287,11 @@ const DomVatTu = (function () {
     }
     // Số chai tính từ m² đủ lẻ (kq.keo); chữ quy cách chỉ ghi 2 chữ số lẻ: 108,671188 → 108,67.
     add('KEO', 'Keo silicone', 'Định mức 5 m²/chai • ' + soVN(Math.round(kq.m2Keo * 100) / 100) + ' m²', kq.mauKeo, 'chai', kq.keo);
-    add('BAT_TO', 'Bát to', kq.coPhu ? 'Phủ khung / mặt trước: ' + (kq.duViTri ? kq.viTri : '?') + ' vị trí' : 'Không có kính phủ khung', kq.mauSap, 'cái', kq.batTo);
-    add('BAT_NHO', 'Bát nhỏ', 'Ø12/Ø14 theo xác nhận', kq.mauSap, 'cái', kq.batNho);
-    add('KEP', 'Kẹp thay bát', 'Mỗi kẹp bớt 1 bát', kq.mauSap, 'cái', kq.kep);
-    add('DINH_VI', 'Cặp định vị', 'Theo thực tế', '', 'cặp', null);
-    add('V_INOX', 'V inox', kq.vSpec || 'Số cây theo phụ kiện / thợ báo', '', 'cây', kq.vInox);
+    // GĐ13d: bát, kẹp định vị, V inox chép số ở thông số công trình. Dòng "Kẹp thay bát" (KEP) bỏ; DINH_VI nay là "Kẹp định vị".
+    add('BAT_TO', 'Bát to', theoTS(ts.batTo, kq.batTo), kq.mauSap, 'cái', kq.batTo);
+    add('BAT_NHO', 'Bát nhỏ', theoTS(ts.batNho, kq.batNho), kq.mauSap, 'cái', kq.batNho);
+    add('DINH_VI', 'Kẹp định vị', theoTS(ts.kep, kq.kep), '', 'cái', kq.kep);
+    add('V_INOX', 'V inox', str(ts.vInox) ? theoTS(ts.vInox, kq.vInox) : kq.vInox !== null ? (kq.vSpec || 'V inox') + ' • theo phụ kiện' : 'Chưa ghi ở thông số công trình', '', 'cây', kq.vInox);
     add('THANH_GIANG', 'Thanh giằng', 'Theo xác nhận', '', 'cái', null);
     kq.psDat.forEach(p => add(p.key, p.ten, p.nguon, '', /hop/.test(txt(p.ten)) ? 'đoạn' : '', p.sl === '' ? null : p.sl));
     return rows;
@@ -697,8 +608,8 @@ const DomVatTu = (function () {
     const plan = toiUuCat(kq.sonNgoai && kq.phoi ? kq.phoi.phoi : kq.pieces, VT.kho, o.msMax || VT.thoiGianToiUu);
     const d = don(dongDon(kq, plan), vt.don, o.vatTuMD), dm = kq.dem;
     const tom = { tam: kq.kinh.reduce((s, k) => s + k.sl, 0), m2: q.congM2, lot: dm.lot, tr: dm.tr, phu: dm.phu, hem: dm.hem, bo: dm.bo, chua: dm.chua,
-      doan: kq.pieces.length, mm: plan.total, cay: kq.coLot ? plan.bars.length : 0, toiThieu: plan.lb, phac: plan.phac, nhomCat: plan.groups.length,
-      keo: kq.keo, m2Keo: kq.m2Keo, batTo: kq.batTo, batNho: kq.batNho, kep: kq.kep, vInox: kq.vInox, viTri: kq.viTri };
+      doan: kq.pieces.length, mm: plan.total, cay: !kq.coLot ? 0 : kq.tinhSap ? plan.bars.length : null, toiThieu: plan.lb, phac: plan.phac, nhomCat: plan.groups.length,
+      keo: kq.keo, m2Keo: kq.m2Keo, batTo: kq.batTo, batNho: kq.batNho, kep: kq.kep, vInox: kq.vInox };
     if (kq.sonNgoai && kq.phoi) Object.assign(tom, { phoi: kq.phoi.phoi.length, loaiPhoi: kq.phoi.loai.length, haoPhoi: kq.phoi.hao });
     return { q, kq, plan, don: d, chinhThuc: !kq.chan.length, tom };
   }
@@ -754,13 +665,13 @@ const DomVatTu = (function () {
     const so = (ten, x, y, dv) => { if (!giong(x, y)) out.push(ten + ': ' + (x === null || x === undefined ? '—' : x) + ' → ' + (y === null || y === undefined ? '—' : y) + (dv ? ' ' + dv : '')); };
     so('Số tấm', a.tam, moi.tam); so('Cây sập', a.cay, moi.cay); so('Keo', a.keo, moi.keo, 'chai');
     if (a.phoi !== undefined || moi.phoi !== undefined) so('Phôi sơn', a.phoi, moi.phoi);
-    so('Bát to', a.batTo, moi.batTo); so('Bát nhỏ', a.batNho, moi.batNho); so('Kẹp', a.kep, moi.kep); so('V inox', a.vInox, moi.vInox, 'cây');
+    so('Bát to', a.batTo, moi.batTo); so('Bát nhỏ', a.batNho, moi.batNho); so('Kẹp định vị', a.kep, moi.kep); so('V inox', a.vInox, moi.vInox, 'cây');
     const mCu = new Map((cu.don || []).map(d => [d.key, d]));
     r.don.dong.forEach(d => {
       const x = mCu.get(d.key);
       if (!x) { if (d.dat) out.push('Thêm dòng ' + d.ten + ' (' + d.dat + ' ' + (d.dvt || '') + ')'); return; }
       // Dòng chính (sập, keo, bát…): số tự tính đổi thì đã báo ở trên; chỉ báo SL đặt khi số tự tính giữ nguyên (sửa tay, đổi tồn).
-      const chinh = ['SAP', 'KEO', 'BAT_TO', 'BAT_NHO', 'KEP', 'V_INOX'].indexOf(d.key) >= 0;
+      const chinh = ['SAP', 'KEO', 'BAT_TO', 'BAT_NHO', 'KEP', 'DINH_VI', 'V_INOX'].indexOf(d.key) >= 0;
       if ((!chinh || giong(x.can, d.can)) && !giong(x.dat, d.dat)) out.push(d.ten + ': SL đặt ' + (x.dat === null ? '—' : x.dat) + ' → ' + (d.dat === null ? '—' : d.dat));
       else if (!(o && o.khongGia) && !giong(x.gia, d.gia)) out.push(d.ten + ': đơn giá ' + (x.gia === null ? '—' : x.gia) + ' → ' + (d.gia === null ? '—' : d.gia));
       mCu.delete(d.key);
@@ -770,6 +681,6 @@ const DomVatTu = (function () {
     return out;
   }
 
-  return { VT, KHOA_MUC, KHOA_DONG, LA_SO_MUC, DAU, O_DONG, O_THEM, MA_DON, str, txt, num, nguyen, soVN, docDuLieu, deXuatLoai, mauTu, kieuSapTu, tinh, dongDon,
-    rongMatSau, doanVai, chiaPhoi, catPhoi, timMacDinh, toiUuCat, rongVT, chuanVT, giaTriO, giaTriXN, apDung, nguoc, don, tatCa, nhanDoan, tangCay, loaiDoan, tomTat, banXacNhan, soSanh };
+  return { VT, KHOA_MUC, KHOA_DONG, LA_SO_MUC, DAU, O_DONG, O_THEM, MA_DON, str, txt, num, nguyen, soVN, docDuLieu, tinh, dongDon,
+    chiaPhoi, catPhoi, timMacDinh, toiUuCat, rongVT, chuanVT, giaTriO, giaTriXN, apDung, nguoc, don, tatCa, nhanDoan, tangCay, loaiDoan, tomTat, banXacNhan, soSanh };
 })();
