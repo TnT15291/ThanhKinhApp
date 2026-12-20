@@ -141,7 +141,9 @@
         // Thanh trên cùng (16/12/2026): In / PDF / Excel file tổng (số đo + vật tư) và nút Chốt đơn vật tư (phần Vật tư tự vẽ vào oChot).
         const oChot = h('span', { class: 'sd-chot' });
         const tong = h('div', { class: 'sd-thanh sd-tong' }, h('span', { class: 'muted', text: 'File tổng (số đo + vật tư):' }), ...(V3.SDG ? V3.SDG.nutTong(c.id) : []), h('span', { class: 'gian' }), oChot);
-        E.than.replaceChildren(tong, vTS, vSD, dauVT, vVT);
+        // Ảnh bản số đo viết tay (19/12/2026): thợ chụp rồi gửi vào thư mục Drive, quản trị lấy ảnh lập phiếu Excel và nhập lại.
+        const vAnh = V3.ANH ? V3.ANH.theNho(c.id, 'so_do', 'Ảnh số đo viết tay', 'Chưa có ảnh. Chụp bản số đo viết tay rồi bấm Gửi: app tạo thư mục Drive của công trình và lưu ảnh vào đó.') : '';
+        E.than.replaceChildren(tong, vAnh, vTS, vSD, dauVT, vVT);
         if (V3.TS) V3.TS.mo(vTS, ctx);
         V3.TAB['so-do'].mo(vSD, ctx);
         V3.TAB['vat-tu'].mo(vVT, Object.assign({ oChot }, ctx));
@@ -162,9 +164,11 @@
     return null;
   }
 
-  function chepLink() {
-    const url = V3.link({ man: 'ct', ct: ct.id, tab: 'tong-quan' });
-    const xong = () => V3.bao('Đã chép link ' + ct.id + '. Dán vào Zalo để gửi cho người khác.');
+  // Đang ở tab Số đo thì link mở thẳng tab đó (19/12/2026), để gửi thợ vào xem và xác nhận.
+  function chepLink() { chepLinkTab(ct.id, V3.R.tab === 'so-do' ? 'so-do' : 'tong-quan'); }
+  function chepLinkTab(id, tab) {
+    const url = V3.link({ man: 'ct', ct: id, tab });
+    const xong = () => V3.bao(tab === 'so-do' ? 'Đã chép link số đo ' + id + '. Gửi cho thợ để xem và bấm Xác nhận.' : 'Đã chép link ' + id + '. Dán vào Zalo để gửi cho người khác.');
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(xong, () => window.prompt('Chép link này:', url));
     else window.prompt('Chép link này:', url);
   }
@@ -278,6 +282,7 @@
     } catch (e) { V3.bao('Chưa xóa được: ' + e.message, { loi: true }); }
   }
 
+  V3.chepLink = chepLinkTab; // PhieuNhap: nhập số đo xong thì gửi link cho thợ
   V3.MAN.ct = {
     tieuDe: r => { const c = V3.timCT(r.ct); return c ? V3.tenKH(c) : r.ct; },
     ve(el, r) {

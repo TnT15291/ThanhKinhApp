@@ -54,7 +54,9 @@ phan('Domain: kiểm tra tệp, tên, nhóm', () => {
   ok(T.kiemTra({ ten: 'a.jpg', mime: 'image/jpeg', kichThuoc: 5, ghiChu: 'x'.repeat(900) }).sach.ghiChu.length === 500, 'ghi chú tối đa 500 ký tự');
   ok(T.sachTen('a/b:c*?"<>|.jpg') === 'a b c .jpg' && /\.jpg$/.test(T.sachTen('x'.repeat(300) + '.jpg')) && T.sachTen('x'.repeat(300) + '.jpg').length <= 120, 'tên tệp: bỏ ký tự cấm, dài thì cắt nhưng giữ đuôi');
   ok(T.tenTep('TK-26-031', 'su_co', 'IMG 1.jpg', new Date('2026-12-08T23:30:00Z')) === 'TK-26-031 · Sự cố · 2026-12-09 0630 · IMG 1.jpg', 'tên trong Drive theo giờ Việt Nam', T.tenTep('TK-26-031', 'su_co', 'IMG 1.jpg', new Date('2026-12-08T23:30:00Z')));
-  ok(T.tenThuMuc({ id: 'TK-26-031', tenKhach: 'Đồng Hải Phát' }) === 'TK-26-031 – Đồng Hải Phát' && T.tenThuMuc({ id: 'TK-26-001' }) === 'TK-26-001', 'tên thư mục công trình');
+  ok(T.kiemTra({ ten: 'Viết tay trang 1.jpg', mime: 'image/jpeg', kichThuoc: 5, nhom: 'so_do' }).sach.nhom === 'so_do' && T.tenTep('TK-26-031', 'so_do', 'Viết tay trang 1.jpg', new Date('2026-12-19T02:30:00Z')) === 'TK-26-031 · Số đo · 2026-12-19 0930 · Viết tay trang 1.jpg', 'ảnh số đo viết tay: nhóm Số đo, tên tệp có mã công trình');
+  ok(T.tenThuMuc({ id: 'TK-26-031', tenKhach: 'Đồng Hải Phát' }) === 'Đồng Hải Phát – TK-26-031' && T.tenThuMuc({ id: 'TK-26-001' }) === 'TK-26-001', 'tên thư mục công trình "tên khách – mã" (GĐ13f)');
+  ok(/ – TK-26-002$/.test(T.tenThuMuc({ id: 'TK-26-002', tenKhach: 'x'.repeat(200) })) && T.tenThuMuc({ id: 'TK-1', tenKhach: 'A/B: C' }) === 'A B C – TK-1', 'tên khách dài vẫn giữ mã ở cuối; bỏ ký tự cấm');
   ok(T.idThuMuc('https://drive.google.com/drive/folders/1AbCdEfGhIjK_lm?usp=x') === '1AbCdEfGhIjK_lm' && T.idThuMuc('1AbCdEfGhIjK') === '1AbCdEfGhIjK' && T.idThuMuc('Chưa có') === '', 'mã thư mục từ link hoặc mã');
   const d = J(T.demNhom([{ nhom: 'su_co' }, { nhom: 'su_co' }, { nhom: 'la' }]));
   ok(d.tatCa === 3 && d.su_co === 2 && d.khac === 1, 'đếm theo nhóm', d);
@@ -64,8 +66,9 @@ phan('Domain: chia phần, nén ảnh, quyền', () => {
   const ph = J(T.cacPhan(10 * MB));
   ok(ph.length === 3 && ph[0][1] === 4 * MB && ph[2][1] === 10 * MB && T.PHAN % (256 * 1024) === 0, '10 MB → 3 phần 4 MB (bội số 256 KiB như Drive yêu cầu)', ph);
   ok(T.daNhan('bytes=0-4194303') === 4 * MB && T.daNhan(undefined) === 0, 'đọc Range Drive trả về');
-  ok(T.canNen('image/jpeg', 3 * MB, 4000, 3000) && T.canNen('image/png', 100, 3000, 100) && !T.canNen('image/jpeg', 200 * 1024, 1600, 1200) && !T.canNen('image/heic', 5 * MB, 4000, 3000), 'nén: JPEG/PNG lớn thì nén; ảnh nhỏ và HEIC (trình duyệt không đọc) giữ nguyên');
-  ok(J(T.kichThuocMoi(4000, 3000)).rong === 2048 && J(T.kichThuocMoi(4000, 3000)).cao === 1536 && J(T.kichThuocMoi(1000, 3000)).cao === 2048, 'giữ tỉ lệ, cạnh dài 2048');
+  ok(T.canNen('image/jpeg', 3 * MB, 4000, 3000) && T.canNen('image/webp', 100, 3000, 100) && !T.canNen('image/jpeg', 200 * 1024, 1600, 1200) && !T.canNen('image/heic', 5 * MB, 4000, 3000), 'nén: JPEG/WebP lớn thì nén; ảnh nhỏ và HEIC (trình duyệt không đọc) giữ nguyên');
+  ok(!T.canNen('image/png', 9 * MB, 6000, 4000), 'PNG giữ nguyên PNG dù lớn (19/12/2026)');
+  ok(J(T.kichThuocMoi(4000, 3000)).rong === 2480 && J(T.kichThuocMoi(4000, 3000)).cao === 1860 && J(T.kichThuocMoi(1000, 3000)).cao === 2480, 'giữ tỉ lệ, cạnh dài 2480');
   ok(T.tenJpg('IMG_1.PNG') === 'IMG_1.jpg', 'đổi đuôi sau khi nén');
   const r = { taoBoi: 'tho@gmail.com' };
   ok(T.duocSua(r, 'nv@gmail.com', 'nhan_vien') && T.duocSua(r, 'TH0@gmail.com'.replace('0', 'o'), 'tho') && !T.duocSua(r, 'khac@gmail.com', 'tho') && !T.duocSua(r, 'tho@gmail.com', 'xem'), 'quyền sửa: nhân viên mọi tệp, thợ tệp của mình, Xem không');
@@ -80,7 +83,7 @@ phan('Tải ảnh (một lần): tạo thư mục công trình, ghi bảng, gử
   ok(r.ok && r.data.xong && r.data.taiLieu.id === r.id, 'tải xong', r.error);
   const ct = doc('CongTrinh').find(c => c.id === 'TK-26-031');
   const tm = dr.thuMuc.get(ct.thuMucHoSo);
-  ok(tm && tm.ten === 'TK-26-031 – Đồng Hải Phát' && tm.cha === dr.goc, 'thư mục "mã – tên khách" trong Hồ sơ V3', tm);
+  ok(tm && tm.ten === 'Đồng Hải Phát – TK-26-031' && tm.cha === dr.goc, 'chưa đặt thư mục tổng: thư mục "tên khách – mã" trong Hồ sơ V3', tm);
   ok(ct.version === vTruoc, 'ghi mã thư mục không tăng version công trình (không gây xung đột người đang sửa)', [vTruoc, ct.version]);
   const tl = doc('TaiLieu')[0], f = dr.tep.get(tl.fileId);
   ok(f && f.cha === ct.thuMucHoSo && giong(f.bytes, buf) && /^TK-26-031 · Khảo sát, đo · \d{4}-\d{2}-\d{2} \d{4} · IMG_0001\.jpg$/.test(f.ten) && f.moTa === 'mặt tiền', 'tệp trong Drive đúng nội dung, tên, mô tả', f && f.ten);
@@ -251,6 +254,123 @@ phan('Hình vẽ của tầng (15/12/2026): mỗi tầng một hình, hình mớ
   const go = goi('nv@gmail.com', 'suaTaiLieu', { id: r2.id, du: { tangId: '' }, version: t2.version, goc: { tangId: 'g1' } });
   ok(go.ok && go.data.taiLieu.tangId === '', 'gỡ hình khỏi tầng', go.error);
   ok(/thợ chỉ sửa/i.test(goi('tho@gmail.com', 'suaTaiLieu', { id: r3.id, du: { tangId: '' }, version: 1 }).error || ''), 'thợ không gỡ được hình người khác tải');
+});
+
+phan('Hình vẽ để in là tệp gốc, không phải ảnh thu nhỏ của Drive (19/12/2026)', () => {
+  ok(!T.kiemTra({ ten: 'a.heic', mime: 'image/heic', kichThuoc: 10, tangId: 'g1' }).ok && /HEIC/.test(T.kiemTra({ ten: 'a.heic', mime: 'image/heic', kichThuoc: 10, tangId: 'g1' }).loi.mime)
+    && T.kiemTra({ ten: 'a.heic', mime: 'image/heic', kichThuoc: 10 }).ok, 'hình vẽ của tầng không nhận HEIC (không in được); ảnh thường vẫn nhận');
+  const { D, dr, goi } = moi();
+  const nap = (id, buf, mime) => { // đặt thẳng tệp vào Drive giả (tệp lớn tải từng phần đã có kiểm thử riêng)
+    const r = taiLen(goi, 'nv@gmail.com', 'TK-26-033', bytes(20), { tangId: 'g' + id });
+    const t = dr.tep.get(r.data.taiLieu.fileId);
+    t.bytes = [...buf].map(b => (b > 127 ? b - 256 : b)); t.mime = mime;
+    return r.id;
+  };
+  const doc1 = (id, batDau) => goi('tho@gmail.com', 'anhTamIn', { congTrinh: 'TK-26-033', id, batDau });
+  const vua = bytes(3 * MB, 5), a = doc1(nap(1, vua, 'image/jpeg'));
+  ok(a.ok && Buffer.from(a.data.dataUrl.split(',')[1], 'base64').equals(Buffer.from(vua)), 'tệp 3 MB (trước đây bị thay bằng ảnh nhỏ 220 px): trả nguyên tệp gốc', a.error);
+  const lon = bytes(9 * MB, 7), id = nap(2, lon, 'image/png'), phan = [];
+  let n = 0, mime = '';
+  for (let i = 0; i < 5 && n < lon.length; i++) { const r = doc1(id, n); if (!r.ok) throw Error(r.error); phan.push(Buffer.from(r.data.b64, 'base64')); n += phan[i].length; mime = r.data.mime; }
+  ok(phan.length === 3 && mime === 'image/png' && Buffer.concat(phan).equals(Buffer.from(lon)), 'tệp 9 MB: đọc 3 phần, ghép lại đúng từng byte, vẫn là PNG', phan.map(x => x.length));
+  ok(!doc1(id, lon.length).ok && !doc1(id, -5).ok && !doc1(id, 1.5).ok, 'vị trí đọc sai → từ chối');
+  const he = doc1(nap(3, bytes(50), 'image/heic')).data;
+  ok(he.dataUrl === null && /HEIC không in được/.test(he.loi), 'hình HEIC cũ: báo lý do, không trả ảnh nhỏ', he);
+  ok(!/getThumbnail/.test(String(D.g('v3AnhTamIn_'))), 'hàm lấy hình để in không dùng getThumbnail');
+});
+
+phan('GĐ13f · Thư mục tổng ở Cài đặt: kiểm tra quyền, chia sẻ, thư mục công trình mới', () => {
+  const { D, dr, goi, doc } = moi();
+  const tong = dr.taoThuMuc('Thành Kính – Công trình'), chiXem = dr.taoThuMuc('Của người khác', { chu: 'khac@gmail.com', chiXem: ['chu@gmail.com'] });
+  const link = id => 'https://drive.google.com/drive/folders/' + id + '?usp=sharing';
+  ok(/cần quyền Quản trị/.test(goi('nv@gmail.com', 'luuThuMucTong', { link: link(tong) }).error), 'chỉ Quản trị đặt được');
+  ok(/không phải link thư mục Drive/.test(goi('chu@gmail.com', 'luuThuMucTong', { link: 'https://docs.google.com/x' }).error), 'link sai → báo cách lấy link');
+  ok(/Không mở được/.test(goi('chu@gmail.com', 'luuThuMucTong', { link: link('FDkhongco0000000') }).error), 'thư mục không có → báo');
+  ok(/chưa có quyền Sửa/.test(goi('chu@gmail.com', 'luuThuMucTong', { link: link(chiXem) }).error) && !D.g('v3CauHinhDoc_')(D.ss).thuMucTongId, 'chỉ được xem → không lưu');
+  // Đặt có thư mục công trình cũ: TK-26-031 đã có thư mục trong Hồ sơ V3 → giữ chỗ cũ.
+  const r0 = taiLen(goi, 'nv@gmail.com', 'TK-26-031', bytes(1000));
+  const cu = doc('CongTrinh').find(c => c.id === 'TK-26-031').thuMucHoSo;
+  const r = goi('chu@gmail.com', 'luuThuMucTong', { link: link(tong) });
+  const nd = doc('NguoiDung').filter(x => x.email && !x.an), f = dr.thuMuc.get(tong);
+  ok(r0.ok && r.ok && D.g('v3CauHinhDoc_')(D.ss).thuMucTongId === tong && r.data.thuMucTong.ten === 'Thành Kính – Công trình' && /folders\//.test(r.data.thuMucTong.url), 'lưu thư mục tổng (link có ?usp=…)', r.error || r.data);
+  ok([...dr.thuMuc.values()].some(x => x.cha === tong && x.rac && /kiểm tra quyền ghi/.test(x.ten)), 'thử ghi bằng thư mục tạm rồi bỏ vào thùng rác');
+  ok(r.data.chiaSe.xong === nd.length && !r.data.chiaSe.loi.length && f.sua.has('nv@gmail.com') && f.sua.has('tho@gmail.com') && f.xem.has('xem@gmail.com') && !(f.sua.has('chu@gmail.com') || f.xem.has('chu@gmail.com')),
+    'chia sẻ cho mọi người: Nhân viên, Thợ Sửa; Xem chỉ xem; chủ thư mục không cần', [r.data.chiaSe, [...(f.sua || [])], [...(f.xem || [])]]);
+  ok(doc('NhatKy').some(n => n.bang === 'CauHinh' && n.banGhi === 'thuMucTongId' && /đặt thư mục tổng/.test(n.ghiChu)), 'nhật ký');
+  // Công trình chưa có thư mục → tạo trong thư mục tổng, tên "tên khách – mã". Công trình cũ giữ thư mục ở Hồ sơ V3.
+  const id2 = goi('nv@gmail.com', 'taoCongTrinh', { thongTin: { tenKhach: 'Nhà chị Mai' } }).data.id;
+  const r2 = taiLen(goi, 'nv@gmail.com', id2, bytes(500));
+  const tm2 = dr.thuMuc.get(doc('CongTrinh').find(c => c.id === id2).thuMucHoSo);
+  ok(r2.ok && tm2 && tm2.cha === tong && tm2.ten === 'Nhà chị Mai – ' + id2, 'công trình mới: thư mục trong thư mục tổng', r2.error || tm2);
+  ok(taiLen(goi, 'nv@gmail.com', 'TK-26-031', bytes(700)).ok && doc('CongTrinh').find(c => c.id === 'TK-26-031').thuMucHoSo === cu && dr.thuMuc.get(cu).cha === dr.goc, 'công trình đã có thư mục: giữ chỗ cũ');
+  const doc1 = goi('chu@gmail.com', 'docCaiDat').data.thuMucTong;
+  ok(doc1.id === tong && doc1.ten && !doc1.loi, 'Cài đặt đọc ra thư mục tổng', doc1);
+  // Chia sẻ lại một người: có thêm dòng Thư mục tổng
+  f.xem.delete('xem@gmail.com');
+  const cs = goi('chu@gmail.com', 'chiaSeLai', { id: 'xem@gmail.com' });
+  ok(cs.ok && f.xem.has('xem@gmail.com') && !/Thư mục tổng:/.test(cs.data.chiaSe.cau), 'Chia sẻ lại gồm cả thư mục tổng (Drive giả không có file Dữ liệu nên các mục khác báo lỗi)', cs.data || cs.error);
+  // Thư mục tổng bị xóa → báo lỗi khi tạo thư mục mới, không lặng lẽ tạo ở Hồ sơ V3
+  f.rac = true;
+  const id3 = goi('nv@gmail.com', 'taoCongTrinh', { thongTin: { tenKhach: 'Nhà anh Ba' } }).data.id;
+  ok(/Không mở được thư mục tổng/.test(taiLen(goi, 'nv@gmail.com', id3, bytes(300)).error) && !doc('CongTrinh').find(c => c.id === id3).thuMucHoSo, 'thư mục tổng ở thùng rác → báo lỗi, không tạo chỗ khác');
+  ok(/Thùng rác/.test(goi('chu@gmail.com', 'docCaiDat').data.thuMucTong.loi), 'Cài đặt báo thư mục tổng ở thùng rác');
+  f.rac = false;
+  // Ảnh số đo viết tay (19/12/2026): thợ được giao chụp gửi, công trình chưa có thư mục → app tạo trong thư mục tổng; thợ không được giao thì không.
+  const id4 = goi('nv@gmail.com', 'taoCongTrinh', { thongTin: { tenKhach: 'Nhà chị Lan' } }).data.id;
+  ok(!taiLen(goi, 'tho@gmail.com', id4, bytes(900), { nhom: 'so_do', ten: 'Viết tay trang 1.jpg' }).ok, 'viết tay: thợ chưa được giao → chặn');
+  ok(goi('nv@gmail.com', 'ghiBuoc', { congTrinh: id4, buoc: 'b02', thayDoi: { nguoi: doc('NguoiDung').find(x => x.email === 'tho@gmail.com').tenTho } }).ok, 'giao bước đi đo cho thợ');
+  const vt1 = taiLen(goi, 'tho@gmail.com', id4, bytes(900), { nhom: 'so_do', ten: 'Viết tay trang 1.jpg', ghiChu: 'Số đo viết tay' }), vt2 = taiLen(goi, 'tho@gmail.com', id4, bytes(800), { nhom: 'so_do', ten: 'Viết tay trang 2.jpg' });
+  const tm4 = doc('CongTrinh').find(c => c.id === id4).thuMucHoSo;
+  ok(vt1.ok && vt2.ok && dr.thuMuc.get(tm4).ten === 'Nhà chị Lan – ' + id4 && dr.thuMuc.get(tm4).cha === tong, 'viết tay: thợ gửi 2 trang, app tạo thư mục "tên khách – mã"', vt1.error || vt2.error);
+  const ds4 = goi('tho@gmail.com', 'docTaiLieu', { congTrinh: id4 }).data.ds;
+  ok(ds4.length === 2 && ds4.every(x => x.nhom === 'so_do' && x.ten.indexOf(id4 + ' · Số đo · ') === 0), 'viết tay: 2 tệp nhóm Số đo, tên có mã', ds4);
+  // Bỏ thư mục tổng → quay về Hồ sơ V3
+  ok(goi('chu@gmail.com', 'luuThuMucTong', { link: '' }).ok && !D.g('v3CauHinhDoc_')(D.ss).thuMucTongId, 'bỏ thư mục tổng');
+  ok(taiLen(goi, 'nv@gmail.com', id3, bytes(300)).ok && dr.thuMuc.get(doc('CongTrinh').find(c => c.id === id3).thuMucHoSo).cha === dr.goc, 'sau khi bỏ: thư mục mới lại ở Hồ sơ V3');
+  const n0 = (f.log || []).length; f.xem.delete('xem@gmail.com');
+  ok(goi('chu@gmail.com', 'chiaSeLai', { id: 'xem@gmail.com' }).ok && f.log.length === n0 && !f.xem.has('xem@gmail.com'), 'không đặt thư mục tổng: Chia sẻ lại không đụng thư mục đó');
+});
+
+phan('Kho ảnh: tệp thuộc về chủ file Dữ liệu (20/12/2026)', () => {
+  const { D, dr, goi, doc } = moi(), props = {};
+  D.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) };
+  const CHU = 'chufile@gmail.com', tepCua = id => dr.tep.get(doc('TaiLieu').find(x => x.id === id).fileId);
+  dr.tep.set(D.ss.getId(), { ten: 'Dữ liệu', bytes: [], boi: CHU });
+  const luu = (email, kho, them) => goi(email, 'luuKhoAnh', Object.assign({ link: kho.url, khoa: kho.khoa }, them));
+  const cu = taiLen(goi, 'nv@gmail.com', 'TK-26-031', bytes(100));
+  ok(cu.ok && tepCua(cu.id).boi === 'nv@gmail.com' && goi('chu@gmail.com', 'docCaiDat').data.khoAnh.noi === false, 'chưa nối: như cũ, tệp thuộc về người tải', cu.error);
+  // Nối
+  ok(/chạy bằng khac@gmail.com/.test(luu('chu@gmail.com', dr.moKho('khac@gmail.com')).error), 'kho của tài khoản không phải chủ file → từ chối');
+  const kho = dr.moKho(CHU);
+  ok(/cần quyền Quản trị/.test(luu('nv@gmail.com', kho).error), 'chỉ Quản trị nối được');
+  ok(/dạng https/.test(luu('chu@gmail.com', kho, { link: 'https://x.vn/exec' }).error) && /Sai khóa/.test(luu('chu@gmail.com', kho, { khoa: 'sai' }).error) && !D.g('v3Kho_')(), 'link sai, khóa sai → không lưu');
+  const r = luu('chu@gmail.com', kho);
+  const thu = [...dr.tep.values()].find(t => /thử kho ảnh/.test(t.ten));
+  ok(r.ok && r.data.khoAnh.noi && r.data.khoAnh.email === CHU && thu.boi === CHU && thu.rac, 'nối được: gửi thử một tệp, thuộc về chủ, rồi bỏ vào thùng rác', r.error || thu);
+  ok(JSON.stringify(r).indexOf(kho.khoa) < 0 && JSON.stringify(goi('chu@gmail.com', 'docCaiDat')).indexOf(kho.khoa) < 0 && JSON.stringify(doc('NhatKy')).indexOf(kho.khoa) < 0, 'khóa không gửi xuống trình duyệt, không vào nhật ký');
+  // Thợ gửi ảnh ở công trình mới: thư mục và ảnh đều của chủ
+  const ct = goi('nv@gmail.com', 'taoCongTrinh', { thongTin: { tenKhach: 'Nhà cô Tư' } }).data.id, buf = bytes(5000, 2);
+  goi('nv@gmail.com', 'ghiBuoc', { congTrinh: ct, buoc: 'b02', thayDoi: { nguoi: doc('NguoiDung').find(x => x.email === 'tho@gmail.com').tenTho } });
+  const a = taiLen(goi, 'tho@gmail.com', ct, buf, { nhom: 'so_do', ten: 'Viết tay trang 1.jpg', ghiChu: 'tầng 2' }), ta = a.ok && tepCua(a.id), tm = doc('CongTrinh').find(c => c.id === ct).thuMucHoSo;
+  ok(ta && ta.boi === CHU && giong(ta.bytes, buf) && ta.cha === tm && ta.moTa === 'tầng 2' && dr.thuMuc.get(tm).boi === CHU && dr.thuMuc.get(tm).ten === 'Nhà cô Tư – ' + ct, 'thợ gửi ảnh: thư mục và ảnh thuộc về chủ, đúng nội dung', a.error);
+  ok(doc('TaiLieu').find(x => x.id === a.id).taoBoi === 'tho@gmail.com', 'app vẫn ghi đúng ai tải');
+  const lon = bytes(9 * MB, 4), v = taiLen(goi, 'tho@gmail.com', ct, lon, { ten: 'v.mp4', mime: 'video/mp4' });
+  ok(v.ok && tepCua(v.id).boi === CHU && giong(tepCua(v.id).bytes, lon), 'video 9 MB từng phần: thuộc về chủ', v.error);
+  const hoi = goi('tho@gmail.com', 'taiLenBatDau', { id: maMoi(), congTrinh: ct, ten: 'v2.mp4', mime: 'video/mp4', kichThuoc: 9 * MB });
+  ok(goi('tho@gmail.com', 'taiLenPhan', { phien: hoi.data.phien, hoi: true }).ok, 'hỏi phiên đã nhận tới đâu: được');
+  // Xóa / khôi phục: thợ không phải chủ tệp, kho làm thay. Tệp không do kho tạo thì kho từ chối.
+  const x = goi('tho@gmail.com', 'xoaTaiLieu', { id: a.id, version: a.data.taiLieu.version });
+  ok(x.ok && x.data.thungRac && ta.rac, 'thợ xóa ảnh mình gửi: vào thùng rác của chủ', x.error);
+  ok(goi('tho@gmail.com', 'xoaTaiLieu', { id: a.id, version: x.data.taiLieu.version, khoiPhuc: true }).ok && !ta.rac, 'hoàn tác: lấy ra khỏi thùng rác');
+  const goiKho = p => JSON.parse(kho.nhan({ payload: JSON.stringify(p) }).getContentText());
+  ok(/không do kho ảnh tạo/.test(goiKho({ khoa: kho.khoa, viec: 'thungRac', id: D.ss.getId(), bo: true }).error) && !dr.tep.get(D.ss.getId()).rac, 'kho không xóa được tệp khác của chủ');
+  ok(/Sai khóa/.test(goiKho({ viec: 'chao' }).error) && /không có việc/.test(goiKho({ khoa: kho.khoa, viec: 'constructor' }).error), 'kho: thiếu khóa, việc lạ bị chặn');
+  // Kho hỏng: không mất ảnh
+  kho.hong = true;
+  const h = taiLen(goi, 'tho@gmail.com', ct, bytes(300)), hl = taiLen(goi, 'tho@gmail.com', ct, bytes(5 * MB), { ten: 'v3.mp4', mime: 'video/mp4' });
+  ok(h.ok && hl.ok && tepCua(h.id).boi === 'tho@gmail.com' && /không trả lời đúng/.test(goi('chu@gmail.com', 'docCaiDat').data.khoAnh.loi.cau), 'kho lỗi: ảnh vẫn lưu (thuộc về thợ), Cài đặt hiện lỗi', h.error || hl.error);
+  kho.hong = false;
+  ok(goi('chu@gmail.com', 'luuKhoAnh', { link: '' }).data.khoAnh.noi === false && tepCua(taiLen(goi, 'nv@gmail.com', ct, bytes(40)).id).boi === 'nv@gmail.com', 'bỏ nối: về như cũ');
 });
 
 console.log('\n' + (soLoi ? '✗ ' + soLoi + ' lỗi, ' : '✓ 0 lỗi, ') + soDat + ' phép kiểm đạt.');

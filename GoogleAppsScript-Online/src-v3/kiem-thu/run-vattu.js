@@ -61,7 +61,7 @@ phan('Đồng HP trên số đo V3: số liệu bàn giao MS-1.1', () => {
   const d2 = k => r2.don.dong.find(d => d.key === k);
   ok(r2.tom.batTo === 20 && r2.tom.batNho === 4 && r2.tom.kep === 6 && d2('BAT_TO').dat === 20 && d2('BAT_NHO').dat === 4 && d2('DINH_VI').dat === 6 && d2('DINH_VI').ten === 'Kẹp định vị' && !d2('KEP'),
     'bát to 20, bát nhỏ 4, kẹp định vị 6 chép đúng từ thông số; bỏ dòng "Kẹp thay bát"', r2.don.dong.map(d => d.key + '=' + d.dat));
-  ok(r2.kq.items.map(i => i.key).filter(Boolean).join() === 'MAU_KEO,PS:hop 40×40 (son)', 'mục xác nhận chỉ còn màu keo + vật tư phát sinh (không còn loại kính, vai trò, kiểu sập, màu sập, V inox, kẹp, bát nhỏ)', r2.kq.items.map(i => i.key || i.tieuDe));
+  ok(r2.kq.items.map(i => i.key).filter(Boolean).join() === 'PS:hop 40×40 (son)', 'mục xác nhận chỉ còn vật tư phát sinh (không còn màu keo, loại kính, vai trò, kiểu sập, màu sập, V inox, kẹp, bát nhỏ)', r2.kq.items.map(i => i.key || i.tieuDe));
   ok(JSON.stringify(V.tomTat(r2, { lanChot: 1 })).length < 45000, 'bản tóm tắt vừa 1 ô', JSON.stringify(V.tomTat(r2)).length);
 });
 
@@ -127,7 +127,9 @@ phan('Thao tác lưu: lựa chọn, đơn sửa tay, dòng tự thêm, xung đ�
   const ap = (vt, ops) => J(V.apDung(vt, ops));
   const a = ap(null, [{ loai: 'xn', khoa: 'MAU_KEO', giaTri: 'Trắng' }, { loai: 'xn', khoa: 'KEP', giaTri: ' 5 ' }, { loai: 'xn', khoa: 'XYZ', giaTri: '1' }]);
   ok(a.daAp === 2 && a.vt.xacNhan.MAU_KEO === 'Trắng' && a.vt.xacNhan.KEP === 5 && a.loi.length === 1, 'xác nhận: lưu được (cả khóa cũ KEP), khóa lạ bị bỏ', a);
-  ok(V.tatCa({ congTrinh: CT_MAU, soDo: dongHP(), vt: a.vt }).kq.mauKeo === 'Trắng', 'màu keo chọn khác màu sập → theo người chọn');
+  ok(V.tatCa({ congTrinh: CT_MAU, soDo: dongHP(), vt: a.vt }).kq.mauKeo === 'Ghi bạc', 'lựa chọn màu keo cũ ở Cần xác nhận (MAU_KEO) không dùng nữa: keo theo thông số');
+  const keoRieng = V.tatCa({ congTrinh: Object.assign({}, CT_MAU, { mauKeo: 'Màu Trắng' }), soDo: dongHP(), vt: {} });
+  ok(keoRieng.kq.mauKeo === 'Màu Trắng' && keoRieng.don.dong.find(d => d.key === 'KEO').mau === 'Màu Trắng' && keoRieng.kq.mauSap === 'Ghi bạc', 'ô Màu keo khác màu sập → đơn ghi keo theo ô, sập vẫn màu sập');
   const b = ap(a.vt, [{ loai: 'xn', khoa: 'MAU_KEO', giaTri: 'Đen', goc: '' }, { loai: 'xn', khoa: 'KEP', giaTri: '', goc: 5 }]);
   ok(b.xungDot.length === 1 && b.xungDot[0].khoa === 'MAU_KEO' && b.vt.xacNhan.MAU_KEO === 'Trắng' && b.vt.xacNhan.KEP === undefined, 'người khác vừa chọn: xung đột, giữ lựa chọn trước; bỏ chọn (trống) gộp được');
   const c = ap(null, [{ loai: 'dong', khoa: 'SAP', truong: 'dat', giaTri: '50' }, { loai: 'dong', khoa: 'SAP', truong: 'gia', giaTri: '85.000' }, { loai: 'dong', khoa: 'KEO', truong: 'ton', giaTri: 2 },

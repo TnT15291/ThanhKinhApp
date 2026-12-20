@@ -1,13 +1,14 @@
 /**
  * domain/taiLieu.js — GĐ12 · Ảnh & tài liệu của công trình (YC-090; ảnh sự cố YC-066; ảnh nghiệm thu YC-092).
- * Tệp nằm trong Google Drive: Hồ sơ V3 / "<mã> – <tên khách>". Bảng TaiLieu giữ danh sách (nhóm, bước, ghi chú, ai tải).
+ * Tệp nằm trong Google Drive: thư mục tổng (Cài đặt, GĐ13f) hoặc Hồ sơ V3 / "<tên khách> – <mã>". Bảng TaiLieu giữ danh sách (nhóm, bước, ghi chú, ai tải).
  * Dùng chung máy chủ (server/TaiLieu.gs) và trình duyệt (client/Anh.html).
  */
 const DomTaiLieu = (function () {
   'use strict';
   const C = () => DomChung;
 
-  const NHOM = [['khao_sat', 'Khảo sát, đo'], ['thi_cong', 'Thi công'], ['su_co', 'Sự cố'], ['nghiem_thu', 'Nghiệm thu'], ['giay_to', 'Giấy tờ'], ['khac', 'Khác']];
+  // so_do (19/12/2026): ảnh bản số đo viết tay, phiếu số đo trống, video lúc đo, đưa lên từ tab Số đo.
+  const NHOM = [['so_do', 'Số đo'], ['khao_sat', 'Khảo sát, đo'], ['thi_cong', 'Thi công'], ['su_co', 'Sự cố'], ['nghiem_thu', 'Nghiệm thu'], ['giay_to', 'Giấy tờ'], ['khac', 'Khác']];
   const TEN_NHOM = {};
   NHOM.forEach(([k, t]) => { TEN_NHOM[k] = t; });
 
@@ -18,8 +19,9 @@ const DomTaiLieu = (function () {
   const PHAN = 4 * MB;
   const TOI_DA = 300 * MB;
   const GHI_CHU_TOI_DA = 500;
-  // Nén ảnh trên máy trước khi gửi: cạnh dài tối đa, chất lượng JPEG, chỉ nén khi ảnh lớn hơn ngưỡng.
-  const ANH = { canh: 2048, chatLuong: 0.85, nguong: 700 * 1024 };
+  // Nén ảnh trên máy trước khi gửi: cạnh dài tối đa (2480 px = bề ngang A4 ở 300 dpi, 19/12/2026), chất lượng JPEG, chỉ nén khi ảnh lớn hơn ngưỡng.
+  // PNG và hình vẽ của tầng không nén: gửi nguyên tệp gốc.
+  const ANH = { canh: 2480, chatLuong: 0.85, nguong: 700 * 1024 };
 
   const DUOI_MIME = {
     jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', heic: 'image/heic', heif: 'image/heif',
@@ -44,6 +46,8 @@ const DomTaiLieu = (function () {
     const m = String(mime || '').toLowerCase();
     return /^image\//.test(m) && !/dwg|dxf/.test(m) ? 'anh' : /^video\//.test(m) ? 'video' : /^audio\//.test(m) ? 'am_thanh' : 'tep';
   }
+  // Ảnh trình duyệt vẽ được vào bản in / PDF (HEIC, TIFF, DWG thì không).
+  const inDuoc = m => /^image\/(jpe?g|png|webp|gif|bmp)$/i.test(String(m || ''));
   const mimeDuoc = m => /^(image|video|audio)\//.test(m) || MIME_KHAC.has(m);
 
   // Tên tệp an toàn cho Drive: bỏ ký tự cấm, gộp khoảng trắng, tối đa 120 ký tự (giữ đuôi).
@@ -72,7 +76,7 @@ const DomTaiLieu = (function () {
     const tamId = String(p.tamId || '').trim(), tangId = String(p.tangId || '').trim();
     if (tamId && !MA_TAM.test(tamId)) loi.tamId = 'Mã tấm kính không hợp lệ.';
     if (tangId && !MA_TAM.test(tangId)) loi.tangId = 'Mã tầng không hợp lệ.';
-    if (tangId && !loi.ten && !loi.mime && loai(mime) !== 'anh') loi.mime = 'Hình vẽ của tầng phải là ảnh (chụp hình vẽ hoặc ảnh JPG, PNG).';
+    if (tangId && !loi.ten && !loi.mime && !inDuoc(mime)) loi.mime = 'Hình vẽ của tầng phải là ảnh JPG hoặc PNG' + (/hei[cf]/.test(mime) ? ' (ảnh HEIC của iPhone không in được vào PDF, hãy đổi sang JPG rồi tải lại).' : ' (chụp hình vẽ hoặc ảnh JPG, PNG).');
     return { ok: !Object.keys(loi).length, loi, sach: { ten, mime, kichThuoc: kt, nhom, buoc, ghiChu, tamId, tangId } };
   }
 
@@ -118,8 +122,9 @@ const DomTaiLieu = (function () {
   function tenTep(ctId, nhom, tenGoc, luc) {
     return sachTen([ctId, TEN_NHOM[nhom] || TEN_NHOM.khac, nhanGio(luc || new Date()), sachTen(tenGoc)].join(' · '));
   }
-  // Thư mục của công trình trong Hồ sơ V3.
-  function tenThuMuc(ct) { return sachTen(String(ct.id) + (ct.tenKhach ? ' – ' + ct.tenKhach : '')); }
+  // Thư mục của công trình (trong thư mục tổng ở Cài đặt, chưa đặt thì Hồ sơ V3).
+  // GĐ13f (17/12/2026): "<tên khách> – <mã>" (dễ tìm theo tên khách trong thư mục tổng). Thư mục đã tạo trước đó giữ tên cũ "<mã> – <tên>".
+  function tenThuMuc(ct) { return sachTen((ct.tenKhach ? String(ct.tenKhach).trim().slice(0, 80) + ' – ' : '') + String(ct.id)); }
   // Ô thuMucHoSo có thể là mã thư mục hoặc link Drive → mã.
   function idThuMuc(v) {
     const s = String(v || '').trim(), m = /\/folders\/([\w-]{10,})/.exec(s) || /[?&]id=([\w-]{10,})/.exec(s);
@@ -138,9 +143,9 @@ const DomTaiLieu = (function () {
     return m ? Number(m[2]) + 1 : 0;
   }
 
-  // Ảnh có cần nén trước khi gửi không, và kích thước mới (giữ tỉ lệ).
+  // Ảnh có cần nén trước khi gửi không, và kích thước mới (giữ tỉ lệ). PNG giữ nguyên PNG (nét chữ, đường kẻ không bị nhòe như JPEG).
   function canNen(mime, kichThuoc, rong, cao) {
-    if (!/^image\/(jpeg|png|webp)$/i.test(String(mime || ''))) return false;
+    if (!/^image\/(jpeg|webp)$/i.test(String(mime || ''))) return false;
     return Number(kichThuoc) > ANH.nguong || Math.max(Number(rong) || 0, Number(cao) || 0) > ANH.canh;
   }
   function kichThuocMoi(rong, cao, toiDa) {
@@ -186,6 +191,6 @@ const DomTaiLieu = (function () {
   const urlXem = fileId => 'https://drive.google.com/file/d/' + encodeURIComponent(fileId) + '/view';
   const urlThuMuc = id => 'https://drive.google.com/drive/folders/' + encodeURIComponent(id);
 
-  return { NHOM, TEN_NHOM, MOT_LAN, PHAN, TOI_DA, ANH, doanMime, loai, sachTen, kiemTra, sachSua, laMa, anhTheoTam, hinhTheoTang, nhanGio, tenTep, tenThuMuc, idThuMuc,
+  return { NHOM, TEN_NHOM, MOT_LAN, PHAN, TOI_DA, ANH, doanMime, loai, inDuoc, sachTen, kiemTra, sachSua, laMa, anhTheoTam, hinhTheoTang, nhanGio, tenTep, tenThuMuc, idThuMuc,
     cacPhan, daNhan, canNen, kichThuocMoi, tenJpg, duocSua, coGia, demNhom, docCo, urlAnhNho, urlXem, urlThuMuc };
 })();

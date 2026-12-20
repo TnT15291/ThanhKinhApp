@@ -5,7 +5,7 @@
  * - Nút "Xác nhận số đo": thợ được giao hoặc nhân viên xác nhận số liệu đúng như đã đo. Máy chủ lưu bản cố định (chứng từ so_do, vN)
  *   kèm tên người xác nhận (lệnh xacNhanSoDo) và ghi nhật ký. Số đo đổi sau đó → báo "cần xác nhận lại".
  * - Cột Hình vẽ: tấm cần hình vẽ riêng khi đặt nhà máy (bật ở lưới số đo). GĐ13e (17/12/2026): hình vẽ của tầng tải ở tab Số đo,
- *   in sau bảng số đo; xác nhận ghi mã hình từng tầng (anhChup.hinh), thay / gỡ hình sau đó → "cần xác nhận lại"; bản đã xác nhận in đúng hình đó.
+ *   in ở cuối bản, mỗi tầng một trang (19/12/2026); xác nhận ghi mã hình từng tầng (anhChup.hinh), thay / gỡ hình sau đó → "cần xác nhận lại"; bản đã xác nhận in đúng hình đó.
  * - Cột Kiểu lắp (gộp theo đoạn tấm cùng kiểu, GĐ13c) và chữ mài xiết ở Ghi chú nhà máy (16/12/2026): thợ xác nhận cả lọt khung / phủ bì, mài 2 hay 4 cạnh.
  * - Xem / in bản hiện tại kèm đơn vật tư (không giá, thợ không có) và phiếu cắt sập, tính từ số đo hiện tại (V3.VATTU.banIn).
  *   16/12/2026: vật tư in CHUNG một bản với số đo (a._kem, V3.VATTU.phanIn), ngay dưới bảng số đo, dùng chung chữ ký Thợ đo.
@@ -190,10 +190,10 @@
           sd.phuKien.map((p, i) => h('tr', null, td(nK + i + 1), td(''), td(''), td(p.ten + (p.donVi ? ' (' + p.donVi + ')' : ''), { colspan: 2 }), td(''), td(so(p.sl), { class: 's' }), td(''), td(''), td('')))),
         h('tfoot', null, h('tr', null, td('TỔNG =', { colspan: 6 }), td(so(sd.tongTam), { class: 's' }), td(so(sd.tongM2, 6), { class: 's' }),
           td(sd.soHinhVe ? sd.soHinhVe + ' tấm cần hình vẽ khi đặt nhà máy' : '', { colspan: 2 })))),
-      V3.IN.hinhTang(a) || '', // hình vẽ từng tầng (GĐ13e); append(null) in ra chữ "null"
       // Phần vật tư (đơn vật tư, phiếu cắt sập) in liền sau bảng số đo, cùng một bản (16/12/2026).
       ...(V3.VATTU ? (a._kem || []).reduce((ds, x) => ds.concat(V3.VATTU.phanIn(x)), []) : []),
-      ...V3.IN.chan(a, meta, [['Thợ đo', '(Ký, ghi rõ họ tên)', a.thoDo || '']]).map(x => (x.classList && x.classList.contains('a4-ma') && daXN ? (x.textContent = x.textContent.replace('bản chốt', 'bản xác nhận'), x) : x)));
+      ...V3.IN.chan(a, meta, [['Thợ đo', '(Ký, ghi rõ họ tên)', a.thoDo || '']]).map(x => (x.classList && x.classList.contains('a4-ma') && daXN ? (x.textContent = x.textContent.replace('bản chốt', 'bản xác nhận'), x) : x)),
+      V3.IN.hinhTang(a) || ''); // hình vẽ từng tầng (GĐ13e), mỗi tầng một trang ở cuối bản (19/12/2026); append(null) in ra chữ "null"
   });
 
   V3.SDG = { the: the1, nutTong };

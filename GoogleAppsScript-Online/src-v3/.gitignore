@@ -2,3 +2,5 @@
 app/
 # Công cụ build (esbuild) cài bằng npm install.
 node_modules/
+# Bản V3 trống dữ liệu do ban-trong.js sinh ra.
+app-trong/

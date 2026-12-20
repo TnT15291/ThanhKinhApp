@@ -33,6 +33,8 @@ function v3DocCaiDat_() {
     anTen: DomAnTen.chuan(v3CauHinhDoc_(ss).anTenKhach),
     telegram: v3TgXem_(v3TgDoc_()),
     saoLuu: v3ThongTinSaoLuu_(ss),
+    thuMucTong: v3ThongTinThuMucTong_(ss),
+    khoAnh: v3ThongTinKho_(),
     lich: { macDinh: DomLich.MAC_DINH }
   };
 }
@@ -88,7 +90,7 @@ function v3GhiChiaSe_(ss, id, s) {
   dbGiaoDich_(() => { const b = dbBang_(ss, 'NguoiDung'), hang = dbHangCuaId_(b, id); if (hang && b.viTri.chiaSe !== undefined) b.sh.getRange(hang, b.viTri.chiaSe + 1).setValue(s); dbDaGhi_('NguoiDung'); });
 }
 
-const V3_MUC_CHIA_SE = [['duLieu', 'File Dữ liệu'], ['mauIn', 'Mẫu in'], ['hoSo', 'Thư mục Hồ sơ'], ['saoLuu', 'Thư mục Sao lưu']];
+const V3_MUC_CHIA_SE = [['duLieu', 'File Dữ liệu'], ['mauIn', 'Mẫu in'], ['hoSo', 'Thư mục Hồ sơ'], ['saoLuu', 'Thư mục Sao lưu'], ['tong', 'Thư mục tổng']];
 /**
  * Đặt quyền của email trên 4 mục Drive theo vai trò (DomCaiDat.quyenFile). an = true: gỡ hết.
  * Trả { email, dong: [{ muc, ten, muon, truoc, viec: [...], loi }] }. Không ném lỗi.
@@ -97,13 +99,16 @@ function v3ChiaSe_(ss, email, vaiTro, an) {
   const out = { email, dong: [] };
   if (typeof DriveApp === 'undefined') { out.dong.push({ muc: '', ten: 'Drive', loi: 'Không dùng được Google Drive ở đây.' }); return out; }
   const ch = v3CauHinhDoc_(ss), muon = DomCaiDat.quyenFile(vaiTro, an);
+  muon.tong = muon.hoSo; // GĐ13f: thư mục tổng (Cài đặt) chứa thư mục công trình, quyền như Hồ sơ V3
   const lay = {
     duLieu: () => DriveApp.getFileById(ss.getId()),
     mauIn: () => (ch.mauInId ? DriveApp.getFileById(String(ch.mauInId)) : null),
     hoSo: () => (ch.thuMucHoSoId ? DriveApp.getFolderById(String(ch.thuMucHoSoId)) : null),
-    saoLuu: () => (ch.thuMucSaoLuuId ? DriveApp.getFolderById(String(ch.thuMucSaoLuuId)) : null)
+    saoLuu: () => (ch.thuMucSaoLuuId ? DriveApp.getFolderById(String(ch.thuMucSaoLuuId)) : null),
+    tong: () => (ch.thuMucTongId ? DriveApp.getFolderById(String(ch.thuMucTongId)) : null)
   };
   V3_MUC_CHIA_SE.forEach(([muc, ten]) => {
+    if (muc === 'tong' && !ch.thuMucTongId) return; // chưa đặt thư mục tổng: không có mục này
     const d = { muc, ten, muon: muon[muc], truoc: null, viec: [], loi: '' };
     try {
       const item = lay[muc]();
@@ -442,4 +447,60 @@ function v3NhapFileCu_(p) {
   const dm = v3DmDayDu_(dbDocBang_(ss, 'DanhMuc'));
   return { file: file.map(f => ({ id: f.id, ten: f.ten, ok: f.ok, loi: f.loi, loaiKinh: f.kq ? f.kq.loaiKinh : '', donGia: f.kq ? f.kq.donGia : null })),
     goiY: DomCaiDat.gopGoiY(file.filter(f => f.ok).map(f => f.kq), dm), conLai };
+}
+
+// ---------- Thư mục tổng trên Drive (GĐ13f, 17/12/2026) ----------
+/**
+ * Quản trị dán link một thư mục Drive (tự tạo); mỗi công trình mới tạo thư mục con "<tên khách> – <mã>" trong đó.
+ * Chưa đặt: dùng thư mục Hồ sơ V3 như cũ. Thư mục công trình đã có (ở Hồ sơ V3) giữ nguyên chỗ cũ.
+ */
+function v3ThongTinThuMucTong_(ss) {
+  const ch = v3CauHinhDoc_(ss), id = String(ch.thuMucTongId || '');
+  const out = { id, ten: '', url: '', loi: '', hoSoId: String(ch.thuMucHoSoId || '') };
+  if (!id || typeof DriveApp === 'undefined') return out;
+  try {
+    const f = DriveApp.getFolderById(id);
+    out.ten = f.getName(); out.url = DomTaiLieu.urlThuMuc(id);
+    if (f.isTrashed()) out.loi = 'Thư mục này đang ở Thùng rác Drive. Lấy lại từ Thùng rác hoặc dán link thư mục khác.';
+  } catch (e) { out.loi = 'Không mở được thư mục (đã xóa, hoặc tài khoản này chưa có quyền).'; }
+  return out;
+}
+/**
+ * p = { link } (trống = bỏ thư mục tổng, quay về Hồ sơ V3). Kiểm tra mở được và ghi được (tạo thư mục thử rồi bỏ vào thùng rác),
+ * lưu CauHinh.thuMucTongId rồi chia sẻ cho mọi người đang dùng theo vai trò (như Hồ sơ V3). Chia sẻ dừng sau ~60 giây
+ * (tránh quá giờ), người còn lại bấm "Chia sẻ lại". Trả { thuMucTong, chiaSe: { xong, con, loi: [] } }.
+ */
+function v3LuuThuMucTong_(p) {
+  const ss = v3Ss_(), link = String((p && p.link) || '').trim(), truoc = String(v3CauHinhDoc_(ss).thuMucTongId || '');
+  const ghi = (id, cau) => dbGiaoDich_(() => {
+    v3CauHinhGhi_(ss, 'thuMucTongId', id, 'Thư mục tổng trên Drive chứa thư mục từng công trình (GĐ13f)');
+    dbNhatKyK_(ss, 'CauHinh', 'thuMucTongId', 'sua', truoc || null, id || null, cau);
+    dbDaGhi_('CauHinh');
+  });
+  if (!link) {
+    if (truoc) ghi('', 'bỏ thư mục tổng, quay về Hồ sơ V3');
+    return { thuMucTong: v3ThongTinThuMucTong_(ss), chiaSe: { xong: 0, con: 0, loi: [] } };
+  }
+  const id = DomTaiLieu.idThuMuc(link);
+  if (!id) throw Error('Đây không phải link thư mục Drive. Mở thư mục trên drive.google.com, chép link trên thanh địa chỉ (có "/folders/…") rồi dán vào.');
+  let f;
+  try { f = DriveApp.getFolderById(id); f.getName(); } catch (e) { throw Error('Không mở được thư mục này. Kiểm tra link, và tài khoản ' + v3Email_() + ' phải có quyền Sửa thư mục.'); }
+  if (f.isTrashed()) throw Error('Thư mục này đang ở Thùng rác Drive.');
+  try { f.createFolder('Thành Kính – kiểm tra quyền ghi (xóa được)').setTrashed(true); }
+  catch (e) { throw Error('Tài khoản ' + v3Email_() + ' chưa có quyền Sửa thư mục này (chỉ được xem). Nhờ chủ thư mục chia sẻ quyền Sửa rồi thử lại.'); }
+  if (id !== truoc) ghi(id, 'đặt thư mục tổng "' + f.getName() + '"');
+  // Chia sẻ cho mọi người đang dùng (có Gmail, không bị ẩn), quyền như thư mục Hồ sơ.
+  const bd = Date.now(), cs = { xong: 0, con: 0, loi: [] };
+  v3DsNguoiDay_(ss).filter(x => x.email && !x.an).forEach(x => {
+    if (Date.now() - bd > 60000) { cs.con++; return; }
+    const muon = DomCaiDat.quyenFile(x.vaiTro, x.an).hoSo;
+    try {
+      DomCaiDat.viecChiaSe(v3QuyenHienTai_(f, x.email), muon).forEach(v => {
+        if (v === 'bo_sua') f.removeEditor(x.email); else if (v === 'bo_xem') f.removeViewer(x.email);
+        else if (v === 'them_sua') f.addEditor(x.email); else if (v === 'them_xem') f.addViewer(x.email);
+      });
+      cs.xong++;
+    } catch (e) { cs.loi.push(x.email + ': ' + v3Loi_(e)); }
+  });
+  return { thuMucTong: v3ThongTinThuMucTong_(ss), chiaSe: cs };
 }

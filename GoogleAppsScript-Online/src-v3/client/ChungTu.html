@@ -356,7 +356,7 @@
     return trang;
   }
   /**
-   * Hình vẽ đính kèm (15/12/2026): mỗi tầng có tấm cần hình vẽ một hình (có thể gồm nhiều tấm), in sau bảng.
+   * Hình vẽ đính kèm (15/12/2026): mỗi tầng có tấm cần hình vẽ một hình (có thể gồm nhiều tấm), mỗi tầng in một trang ở cuối bản.
    * Đơn đặt kính: hình lấy theo mã tầng lúc in (bản chốt cũng in hình hiện có). Bản số đo gốc (GĐ13e): bản đã xác nhận in đúng hình đã xác nhận
    * (a.hinh = { tangId: mã tệp }), bản nháp in hình hiện có. In / PDF / Excel / Telegram: a._hinh = { tangId: data URL } do chuanBiIn chuẩn bị;
    * xem trước trên màn hình: ảnh nhỏ của Drive. Tầng chưa có hình: in ô trống "Chưa có hình vẽ" để nhà máy / thợ biết còn thiếu.
@@ -375,21 +375,31 @@
     if (!ds.length) return null;
     const ctId = a.thongTin && a.thongTin.id;
     if (!a._hinh && ctId && !V3.ANH.st(ctId).ds && V3.ANH.st(ctId).tt !== 'loi') { if (!henAnh[ctId]) henAnh[ctId] = V3.ANH.tai(ctId).then(() => { delete henAnh[ctId]; baoDoi(ctId); }); }
+    const sd = a.loai === 'so_do', hong = a._hinhLoi || {};
+    const nhan = t => h('div', { class: 'a4-hinh-nhan' }, h('b', { text: (t.ky.length ? t.ky.join(', ') : t.tangTen || 'Tầng') }), ' · tấm ' + t.tam.join(', ') + (sd ? ' · cần hình vẽ khi đặt nhà máy' : ' · cắt theo hình vẽ'));
     const src = t => { if (a._hinh) return a._hinh[t.tangId] || null; const r = dongHinh(a, ctId, t.tangId); return r && r.fileId ? V3.ANH.srcXem(r) : null; };
-    const sd = a.loai === 'so_do';
-    return h('section', { class: 'a4-hinh' }, h('h2', { text: (sd ? 'Hình vẽ (' : 'Hình vẽ đính kèm (') + ds.length + ' tầng)' }),
-      h('table', null, h('tbody', null, ds.map(t => { const u = src(t); return h('tr', null, h('td', null,
-        h('div', { class: 'a4-hinh-nhan' }, h('b', { text: (t.ky.length ? t.ky.join(', ') : t.tangTen || 'Tầng') }), ' · tấm ' + t.tam.join(', ') + (sd ? ' · cần hình vẽ khi đặt nhà máy' : ' · cắt theo hình vẽ')),
-        h('div', { class: 'a4-hinh-anh' }, u ? (() => { const i = h('img', { src: u, alt: 'Hình vẽ ' + (t.tangTen || '') }); i.addEventListener('error', () => i.replaceWith(h('i', { class: 'muted', text: '(hình hiện khi In / PDF)' }))); return i; })()
-          : h('i', { class: 'a4-hinh-thieu', text: 'Chưa có hình vẽ' })))); }))));
+    const oAnh = t => { const u = src(t); return h('div', { class: 'a4-hinh-anh' }, u ? (() => { const i = h('img', { src: u, alt: 'Hình vẽ ' + (t.tangTen || '') }); i.addEventListener('load', () => khopAnh(i)); i.addEventListener('error', () => i.replaceWith(h('i', { class: 'muted', text: '(hình hiện khi In / PDF)' }))); return i; })()
+      : h('i', { class: 'a4-hinh-thieu', text: hong[t.tangId] ? 'CÓ HÌNH VẼ NHƯNG CHƯA LẤY ĐƯỢC: ' + hong[t.tangId] : 'Chưa có hình vẽ' })); };
+    const tieuDe = h('h2', { text: (sd ? 'Hình vẽ (' : 'Hình vẽ đính kèm (') + ds.length + ' tầng)' });
+    // 19/12/2026 (đơn đặt kính và bản số đo gốc): mỗi tầng một trang ở cuối bản in, hình hết bề ngang vùng in để nhà máy đọc được số (CSS .a4-hinh-to; PDF: XuatFile.anhTrang).
+    return h('section', { class: 'a4-hinh' }, ds.map((t, i) => h('div', { class: 'a4-hinh-to' }, i ? null : tieuDe, nhan(t), oAnh(t))));
   }
+  // Tỉ lệ rộng / cao của hình cho CSS: hình hết bề ngang, cao quá thì thu cả hai chiều. html2canvas không hiểu object-fit nên kích thước khung phải đúng tỉ lệ.
+  const khopAnh = i => { if (i.naturalWidth && i.naturalHeight) i.style.setProperty('--tl', i.naturalWidth / i.naturalHeight); };
+  const choAnh = el => Promise.all([...el.querySelectorAll('img')].map(i => i.decode().then(() => khopAnh(i), () => null)));
   // Trước khi in / xuất PDF / Excel / gửi: đổi hình vẽ sang data URL (trình duyệt chụp được vào PDF).
   async function chuanBiIn(a) {
     if (!a || !(a.loai === 'dat_kinh' && a.dk || a.loai === 'so_do' && a.sd) || !V3.ANH || a._hinh) return a;
-    const tg = tangCoHinh(a).map(t => t.tangId);
+    const ds = tangCoHinh(a), tg = ds.map(t => t.tangId), loi = {};
     if (!tg.length) return a;
-    try { return Object.assign({}, a, { _hinh: await V3.ANH.hinhIn(a.thongTin.id, tg, a.loai === 'so_do' ? a.hinh : null) }); }
-    catch (e) { V3.bao('Chưa lấy được hình vẽ để in: ' + e.message, { loi: true }); return a; }
+    let hinh = {};
+    try { hinh = await V3.ANH.hinhIn(a.thongTin.id, tg, a.loai === 'so_do' ? a.hinh : null, loi); }
+    catch (e) { tg.forEach(t => { loi[t] = e.message; }); } // không để trống _hinh: bản in sẽ lấy nhầm ảnh nhỏ của màn hình
+    const hong = ds.filter(t => loi[t.tangId]);
+    if (hong.length) V3.bao('Chưa lấy được hình vẽ ' + hong.map(t => (t.ky.length ? t.ky.join(', ') : t.tangTen || 'tầng') + ' (' + loi[t.tangId] + ')').join('; ') + '. Bản in để trống chỗ này, đừng gửi nhà máy.', { loi: true, giay: 14 });
+    // Giải mã trước: hộp in mở ngay sau cú bấm, ảnh gốc lớn chưa giải mã xong thì in ra trang trắng.
+    await Promise.all(Object.keys(hinh).map(t => { const i = new Image(); i.src = hinh[t]; return i.decode().catch(() => null); }));
+    return Object.assign({}, a, { _hinh: hinh, _hinhLoi: loi });
   }
   // Bản in của tab khác (GĐ7: đơn vật tư, phiếu cắt sập) đăng ký vào đây, dùng chung đầu trang / chân trang / hộp in.
   const VE_THEM = {};
@@ -420,7 +430,7 @@
     document.body.classList.add('dang-in');
     const xong = () => { document.body.classList.remove('dang-in'); vung.replaceChildren(); document.title = tieuDe; window.removeEventListener('afterprint', xong); };
     window.addEventListener('afterprint', xong);
-    setTimeout(() => { try { window.print(); } catch (e) { V3.bao('Trình duyệt không mở được hộp in: ' + e.message, { loi: true }); } setTimeout(() => { if (!matchMedia('print').matches) xong(); }, 1000); }, 50);
+    Promise.race([choAnh(vung), new Promise(r => setTimeout(r, 3000))]).then(() => setTimeout(() => { try { window.print(); } catch (e) { V3.bao('Trình duyệt không mở được hộp in: ' + e.message, { loi: true }); } setTimeout(() => { if (!matchMedia('print').matches) xong(); }, 1000); }, 50));
   }
 
   V3.CTU = { st, tai, taiNeuCu, sanSang, dc, sua, guiHet, xem, banXuat, chot, chotMoi, moBan, o, veGiu, trangThai, dsBan, xemTruoc, khung, congTrinh, thoDo, baoDoi, ngayGio, nghe: fn => NGHE.push(fn), tenO };
@@ -428,6 +438,6 @@
   const baoDoiTang = (chot, khac) => h('p', { class: 'bao', style: 'margin:0', text: 'Tên, vị trí hoặc kiểu lắp của tầng đã đổi sau bản chốt v' + chot.phienBan + ' (số tấm và tiền không đổi). Bản chốt vẫn in theo tên cũ; chốt lại nếu muốn in tên mới.' });
   // Dòng tiêu đề tầng trong bảng trên màn hình: đặt trước dòng i nếu dòng đó mở đầu một tầng.
   const hangTang = (a, ds, i, soCot) => { const t = (a.tang || []).find(x => x.id === ds[i].tangId); return t && (!i || ds[i - 1].tangId !== ds[i].tangId) ? h('tr', { class: 'tang' }, h('td', { colspan: soCot, text: t.nhan })) : null; };
-  V3.IN = { baoDoiTang, hangTang, ve, veThat, inRa, chuanBiIn, hinhTang, so, tien, td, tdKy, thanTheoTang, dau, chan, congNo, them: (loai, fn) => { VE_THEM[loai] = fn; } };
+  V3.IN = { baoDoiTang, hangTang, ve, veThat, inRa, chuanBiIn, hinhTang, khopAnh, so, tien, td, tdKy, thanTheoTang, dau, chan, congNo, them: (loai, fn) => { VE_THEM[loai] = fn; } };
 })();
 </script>

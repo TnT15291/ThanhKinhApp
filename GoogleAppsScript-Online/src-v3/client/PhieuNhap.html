@@ -28,6 +28,7 @@
  * GĐ11 · Nhập từ phiếu Sheets / Excel (V3.PHIEU). Người quen bảng tính điền phiếu (mẫu theo vai trò, bố cục File Mẫu),
  * app đọc phiếu → so với dữ liệu đang có → người dùng duyệt từng phần → ghi bằng các lệnh sẵn có (quyền giữ nguyên).
  * Đọc, so sánh, ghi: domain/phieuNhap.js (DomPhieu). Đọc link Google Sheets: server/PhieuNhap.gs. Tệp .xlsx: trình duyệt đọc bằng ExcelJS.
+ *   V3.PHIEU.luuTrong(ct)  lưu phiếu trống của một công trình vào thư mục Drive (19/12/2026)
  *   V3.PHIEU.mo({ ct })   mở hộp nhập (ct: đang ở trang công trình nào; trống = lấy mã trong phiếu, hoặc tạo mới)
  */
 (function () {
@@ -58,6 +59,27 @@
       V3.bao('Đã tải phiếu. Điền trên Excel hoặc Google Sheets rồi nhập lại tại đây.');
     } catch (e) { V3.bao('Không tạo được phiếu: ' + e.message, { loi: true }); }
     if (nut) { nut.disabled = false; nut.textContent = cu; }
+  }
+
+  /**
+   * Phiếu trống vào thư mục Drive của công trình, nằm cạnh ảnh số đo viết tay (19/12/2026). Chỉ ghi sẵn mã và tên khách:
+   * ô trống = giữ nguyên trên app, nên nhập lại không kéo thông số, tiến độ về số cũ. Dùng mẫu Nhân viên cho mọi vai trò:
+   * đủ ô thông số kính, sập, sơn; không có sheet Danh mục (có giá) vì thợ xem được tệp này.
+   */
+  const GHI_TRONG = 'Phiếu số đo trống';
+  async function luuTrong(ctId, nut) {
+    const cu = nut ? [...nut.childNodes] : [];
+    if (nut) { nut.disabled = true; nut.textContent = 'Đang tạo phiếu…'; }
+    try {
+      if (!V3.ANH.st(ctId).ds) await V3.ANH.tai(ctId);
+      const da = (V3.ANH.st(ctId).ds || []).find(r => String(r.ghiChu || '').indexOf(GHI_TRONG) === 0);
+      if (da && !await V3.xacNhan('Đã có phiếu trống', 'Thư mục Drive của ' + ctId + ' đã có phiếu trống (' + K.ngayVN(K.isoTuNgay(new Date(da.taoLuc))) + '). Tạo thêm một phiếu nữa?', 'Tạo thêm')) return;
+      const ExcelJS = await V3.XUAT.napTV('exceljs');
+      const ten = (await V3.coTen({ thongTin: { id: ctId, tenKhach: (V3.timCT(ctId) || {}).tenKhach } })).thongTin;
+      const wb = DomPhieu.taoSo(ExcelJS, 'nhan_vien', { congTrinh: ten, dsBuoc: V3.dsBuoc(), dsTrangThai: dsTrangThai(), dsNguoi: V3.danhMuc('tho').map(t => t.ten) });
+      V3.ANH.themTep(ctId, [new File([await wb.xlsx.writeBuffer()], 'Phiếu trống.xlsx', { type: V3.XUAT.XLSX_MIME })], { nhom: 'so_do', ghiChu: GHI_TRONG });
+    } catch (e) { V3.bao('Không tạo được phiếu: ' + e.message, { loi: true }); }
+    finally { if (nut) { nut.disabled = false; nut.replaceChildren(...cu); } }
   }
 
   // ---------- Đọc phiếu ----------
@@ -199,12 +221,14 @@
         kq.loi.length ? h('section', null, h('h3', { text: 'Lỗi' }), h('ul', { class: 'pn-ds do' }, kq.loi.map(t => h('li', { text: t })))) : null,
         kq.xungDot.length ? h('section', null, h('h3', { text: 'Người khác vừa sửa cùng chỗ (giữ số của họ)' }), h('ul', { class: 'pn-ds vang' }, kq.xungDot.map(t => h('li', { text: t })))) : null].filter(Boolean));
       const id = kq.id;
-      chan.replaceChildren(h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Đóng'),
-        id ? h('button', { type: 'button', class: 'btn pri', onclick: () => { d.dong(); V3.di({ man: 'ct', ct: id, tab: (V3.R.man === 'ct' && V3.R.ct === id && V3.R.tab) || 'tong-quan' }); } }, 'Mở ' + id) : null);
+      chan.replaceChildren(...[h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Đóng'),
+        // Nhập số đo xong: gửi link cho thợ xác nhận (19/12/2026).
+        id && k.soDo && V3.chepLink ? h('button', { type: 'button', class: 'btn', onclick: () => V3.chepLink(id, 'so-do') }, ico('link'), 'Chép link cho thợ xác nhận') : null,
+        id ? h('button', { type: 'button', class: 'btn pri', onclick: () => { d.dong(); V3.di({ man: 'ct', ct: id, tab: (V3.R.man === 'ct' && V3.R.ct === id && V3.R.tab) || (k.soDo ? 'so-do' : 'tong-quan') }); } }, 'Mở ' + id) : null].filter(Boolean));
       if (id && V3.R.man === 'ct' && V3.R.ct === id) V3.di(Object.assign({}, V3.R), { khongDay: true, giuCuon: true }); // vẽ lại trang đang mở với số mới
     }
   }
 
-  V3.PHIEU = { mo, taiMau };
+  V3.PHIEU = { mo, taiMau, luuTrong };
 })();
 </script>

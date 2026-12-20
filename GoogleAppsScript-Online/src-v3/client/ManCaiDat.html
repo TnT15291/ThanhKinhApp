@@ -70,7 +70,7 @@ table.tc.cd-bang .tag { margin-left: 4px; }
   'use strict';
   const { h, ico, K } = V3;
   const CD = DomCaiDat;
-  const PHAN = [['nguoi', 'Người dùng'], ['danh-muc', 'Danh mục'], ['quy-trinh', 'Quy trình'], ['cong-ty', 'Công ty & bản in'], ['telegram', 'Telegram'], ['sao-luu', 'Sao lưu'], ['du-lieu-cu', 'Dữ liệu cũ'], ['van-hanh', 'Vận hành']];
+  const PHAN = [['nguoi', 'Người dùng'], ['danh-muc', 'Danh mục'], ['quy-trinh', 'Quy trình'], ['cong-ty', 'Công ty & bản in'], ['telegram', 'Telegram'], ['sao-luu', 'Drive & sao lưu'], ['du-lieu-cu', 'Dữ liệu cũ'], ['van-hanh', 'Vận hành']];
   const st = { phan: 'nguoi', du: null, loi: '', dangTai: false, loaiDm: 'loai_kinh' };
   let manEl = null;
   const lai = () => { if (manEl && manEl.isConnected && V3.R.man === 'cai-dat') ve(manEl); };
@@ -488,6 +488,64 @@ table.tc.cd-bang .tag { margin-left: 4px; }
   }
 
   // ================= Sao lưu =================
+  // GĐ13f (17/12/2026): thư mục tổng trên Drive, mỗi công trình một thư mục con. Chưa đặt thì dùng Hồ sơ V3 như cũ.
+  function veThuMucTong() {
+    const t = st.du.thuMucTong || {};
+    const o = h('input', { type: 'url', value: t.id ? t.url || '' : '', placeholder: 'https://drive.google.com/drive/folders/…', autocomplete: 'off', 'aria-label': 'Link thư mục tổng trên Drive' });
+    const luu = async (link, n) => {
+      const cu = n.textContent; n.disabled = true; n.textContent = link ? 'Đang kiểm tra quyền…' : 'Đang lưu…';
+      try {
+        const r = await V3.goi('luuThuMucTong', { link }), c = r.chiaSe;
+        st.du.thuMucTong = r.thuMucTong;
+        V3.bao(link ? 'Đã đặt thư mục tổng "' + r.thuMucTong.ten + '". Đã chia sẻ cho ' + c.xong + ' người' + (c.con ? '; còn ' + c.con + ' người chưa kịp: bấm Chia sẻ lại ở tab Người dùng' : '') + (c.loi.length ? '. Lỗi: ' + c.loi.join('; ') : '.')
+          : 'Đã bỏ thư mục tổng: thư mục công trình mới sẽ tạo trong Hồ sơ V3.', { loi: c.loi.length > 0, giay: 10 });
+        lai();
+      } catch (er) { V3.bao(er.message, { loi: true, giay: 10 }); n.disabled = false; n.textContent = cu; }
+    };
+    const nutLuu = h('button', { type: 'button', class: 'btn pri', onclick: e => { if (!o.value.trim()) { V3.bao('Dán link thư mục Drive vào ô trước.', { loi: true }); o.focus(); return; } luu(o.value, e.currentTarget); } }, ico('folder'), t.id ? 'Đổi thư mục' : 'Lưu thư mục');
+    const nutBo = t.id ? h('button', { type: 'button', class: 'btn', onclick: async e => { const n = e.currentTarget; if (await V3.xacNhan('Bỏ thư mục tổng?', 'Thư mục công trình mới sẽ tạo trong Hồ sơ V3. Thư mục đã tạo không bị đụng tới.', 'Bỏ')) luu('', n); } }, 'Bỏ, dùng Hồ sơ V3') : null;
+    return h('section', { class: 'card' }, h('h2', { text: 'Thư mục lưu hồ sơ trên Drive' }),
+      t.id ? h('p', null, 'Đang dùng thư mục tổng: ', t.url ? h('a', { href: t.url, target: '_blank', rel: 'noopener', text: t.ten || t.id }) : h('b', { text: t.id }))
+        : h('p', null, 'Chưa đặt thư mục tổng: thư mục công trình tạo trong thư mục ', h('b', { text: 'Hồ sơ V3' }), ' (menu Cài đặt trong file Sheets tạo sẵn).'),
+      t.loi ? h('div', { class: 'loi', style: 'margin-bottom:10px', text: t.loi }) : null,
+      h('label', { class: 'fld full' }, h('span', { text: 'Link thư mục tổng' }), o),
+      h('div', { class: 'act', style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px' }, nutLuu, nutBo),
+      h('ul', { class: 'cd-hd' },
+        h('li', { text: 'Tự tạo một thư mục trên Drive (ví dụ "Thành Kính – Công trình"), mở thư mục, chép link trên thanh địa chỉ rồi dán vào ô trên. Tài khoản của bạn phải có quyền Sửa thư mục đó.' }),
+        h('li', { text: 'Mỗi công trình có một thư mục con tên "Tên khách – Mã" (ví dụ "Đồng Hải Phát – TK-26-031"), tạo khi tải ảnh / tệp hoặc lưu bản in vào Drive lần đầu.' }),
+        h('li', { text: 'Thư mục công trình đã tạo trước đó vẫn ở chỗ cũ (Hồ sơ V3). Muốn gom về thì kéo thả trên Drive; app vẫn mở được vì nhớ theo mã thư mục.' }),
+        h('li', { text: 'Lưu xong, app chia sẻ thư mục tổng cho mọi người dùng như Hồ sơ V3: Thợ và Nhân viên được Sửa (để tải ảnh), Xem chỉ xem. Người thêm sau được chia sẻ khi lưu người dùng.' })));
+  }
+  // 20/12/2026: tệp tải lên thuộc về tài khoản chủ file Dữ liệu, qua script Kho ảnh của chủ (GD14.md).
+  function veKhoAnh() {
+    const k = st.du.khoAnh || {};
+    const oLink = h('input', { type: 'url', value: k.url || '', placeholder: 'https://script.google.com/macros/s/…/exec', autocomplete: 'off' });
+    const oKhoa = h('input', { type: 'password', placeholder: k.noi ? 'Nhập lại khóa nếu muốn đổi' : 'Khóa hiện ra khi chạy hàm caiDat', autocomplete: 'off' });
+    const luu = async (p, n) => {
+      const cu = n.textContent; n.disabled = true; n.textContent = p.link ? 'Đang thử gửi tệp…' : 'Đang lưu…';
+      try {
+        st.du.khoAnh = (await V3.goi('luuKhoAnh', p)).khoAnh;
+        V3.bao(p.link ? 'Đã nối kho ảnh. Ảnh, tệp tải lên từ giờ thuộc về ' + st.du.khoAnh.email + '.' : 'Đã bỏ nối kho ảnh. Tệp tải lên từ giờ thuộc về người tải.', { giay: 8 });
+        lai();
+      } catch (er) { V3.bao(er.message, { loi: true, giay: 12 }); n.disabled = false; n.textContent = cu; }
+    };
+    const nutLuu = h('button', { type: 'button', class: 'btn' + (k.noi ? '' : ' pri'), onclick: e => {
+      const thieu = !oLink.value.trim() ? oLink : !oKhoa.value.trim() ? oKhoa : null;
+      if (thieu) { V3.bao('Dán đủ link và khóa của script Kho ảnh.', { loi: true }); thieu.focus(); return; }
+      luu({ link: oLink.value, khoa: oKhoa.value }, e.currentTarget);
+    } }, k.noi ? 'Đổi kho ảnh' : 'Kiểm tra và nối');
+    const nutBo = k.noi ? h('button', { type: 'button', class: 'btn', onclick: async e => { const n = e.currentTarget; if (await V3.xacNhan('Bỏ nối kho ảnh?', 'Ảnh, tệp tải lên sau đó sẽ thuộc về người tải. Tệp đã có không bị đụng tới.', 'Bỏ nối')) luu({ link: '' }, n); } }, 'Bỏ nối') : null;
+    return h('section', { class: 'card' }, h('h2', { text: 'Ảnh, tệp thuộc về ai' }),
+      k.noi ? h('p', null, h('span', { class: 'tag xanh', text: 'Đã nối' }), ' Ảnh, tệp tải lên thuộc về ', h('b', { text: k.email }), ' (chủ file Dữ liệu) và tính vào dung lượng Drive của tài khoản này.')
+        : h('p', null, h('span', { class: 'tag do', text: 'Chưa nối' }), ' Ảnh, tệp đang thuộc về tài khoản của người tải lên.'),
+      k.loi ? h('div', { class: 'loi', style: 'margin-bottom:10px', text: 'Lần lỗi gần nhất (' + new Date(k.loi.luc).toLocaleString('vi-VN') + '): ' + k.loi.cau + ' Tệp tải lúc đó có thể thuộc về người tải.' }) : null,
+      h('label', { class: 'fld full' }, h('span', { text: 'Link script Kho ảnh' }), oLink),
+      h('label', { class: 'fld full', style: 'margin-top:10px' }, h('span', { text: 'Khóa' }), oKhoa),
+      h('div', { class: 'act', style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px' }, nutLuu, nutBo),
+      h('ul', { class: 'cd-hd' },
+        h('li', { text: 'Script Kho ảnh phải do chính tài khoản chủ file Dữ liệu tạo. Khi nối, app gửi thử một tệp nhỏ, xem tệp có thuộc về chủ không rồi mới lưu.' }),
+        h('li', { text: 'Ảnh đã tải trước khi nối vẫn thuộc về người đã tải.' })));
+  }
   function veSaoLuu() {
     const s = st.du.saoLuu || {}, td = s.tuDong || {}, cuoi = s.cuoi;
     const trangThai = td.bat
@@ -503,6 +561,8 @@ table.tc.cd-bang .tag { margin-left: 4px; }
       catch (er) { V3.bao(er.message, { loi: true }); n.disabled = false; n.textContent = 'Sao lưu ngay'; }
     } }, ico('folder'), 'Sao lưu ngay');
     return [
+      veThuMucTong(),
+      veKhoAnh(),
       h('section', { class: 'card' }, h('h2', { text: 'Sao lưu file Dữ liệu' }),
         trangThai,
         td.bat && !s.cuaToi ? h('p', { class: 'muted cd-ghi', text: 'Trigger thuộc tài khoản ' + td.boi + '. Bật ở đây sẽ tạo thêm trigger của bạn (2 bản mỗi ngày); chỉ bật khi tài khoản kia không dùng nữa.' }) : null,

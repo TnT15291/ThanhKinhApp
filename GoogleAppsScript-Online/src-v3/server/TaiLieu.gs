@@ -1,9 +1,11 @@
 /**
  * THÀNH KÍNH V3 — GĐ12 · Ảnh, video, tệp của công trình (GD12.md; YC-090, 066, 092).
- *   - Tệp lưu trong Drive: thư mục Hồ sơ V3 / "<mã> – <tên khách>" (tạo khi tải tệp đầu tiên, mã ghi vào CongTrinh.thuMucHoSo).
+ *   - Tệp lưu trong Drive: thư mục của công trình (tạo khi tải tệp đầu tiên, mã ghi vào CongTrinh.thuMucHoSo), nằm trong thư mục tổng
+ *     đặt ở Cài đặt (GĐ13f, tên "<tên khách> – <mã>"), chưa đặt thì trong Hồ sơ V3. Thư mục đã tạo giữ nguyên chỗ cũ.
  *   - Bảng TaiLieu: một dòng một tệp (nhóm, bước, ghi chú, ai tải). Xóa = xóa mềm + bỏ tệp vào thùng rác Drive (Hoàn tác được).
- *   - Tải lên: tệp ≤ 4 MB (ảnh đã nén trên máy) gửi một lần; lớn hơn (video) tải từng phần 4 MB qua Drive resumable upload,
+ *   - Tải lên: tệp ≤ 4 MB gửi một lần (ảnh nén trên máy; PNG và hình vẽ của tầng gửi nguyên tệp gốc); lớn hơn (video) tải từng phần 4 MB qua Drive resumable upload,
  *     mỗi phần là một lần gọi ngắn. Mã tệp (AN-…) do trình duyệt tạo: gửi lại sau khi mất mạng không tạo tệp trùng.
+ *   - Tệp thuộc về tài khoản chủ file Dữ liệu khi đã nối kho ảnh (KhoAnh.gs, GD14); chưa nối thì thuộc về người tải.
  *   - Web App chạy dưới quyền người dùng: người tải cần quyền Sửa thư mục Hồ sơ (Thợ có từ GĐ12; người cũ bấm "Chia sẻ lại").
  */
 const V3_DRIVE_TAI_LEN = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -24,7 +26,7 @@ function v3CtChoTaiLieu_(ss, nd, ctId) {
 function v3LoiQuyenHoSo_(e) {
   const m = v3Loi_(e);
   if (/permission|access|denied|quyền|forbidden|403/i.test(m)) {
-    return Error('Tài khoản của bạn chưa có quyền ghi vào thư mục Hồ sơ V3. Nhờ quản trị vào Cài đặt → Người dùng, bấm "Chia sẻ lại" cho bạn rồi thử lại.');
+    return Error('Tài khoản của bạn chưa có quyền ghi vào thư mục lưu hồ sơ trên Drive. Nhờ quản trị vào Cài đặt → Người dùng, bấm "Chia sẻ lại" cho bạn rồi thử lại.');
   }
   return e instanceof Error ? e : Error(m);
 }
@@ -61,10 +63,15 @@ function v3ThuMucCt_(ss, ctId) {
     const ct = dbTim_(ss, 'CongTrinh', ctId);
     const vua = mo(DomTaiLieu.idThuMuc(ct.thuMucHoSo)); // người khác vừa tạo trong lúc chờ khóa
     if (vua) return vua;
-    const ch = v3CauHinhDoc_(ss);
-    if (!ch.thuMucHoSoId) throw Error('Chưa có thư mục Hồ sơ V3. Quản trị chạy menu THÀNH KÍNH V3 → 1. Cài đặt.');
-    let f;
-    try { f = DriveApp.getFolderById(String(ch.thuMucHoSoId)).createFolder(DomTaiLieu.tenThuMuc(ct)); } catch (e) { throw v3LoiQuyenHoSo_(e); }
+    const ch = v3CauHinhDoc_(ss), tong = String(ch.thuMucTongId || '');
+    if (!tong && !ch.thuMucHoSoId) throw Error('Chưa có thư mục Hồ sơ V3. Quản trị chạy menu THÀNH KÍNH V3 → 1. Cài đặt.');
+    // Thư mục tổng (GĐ13f) đã đặt mà không mở được: báo lỗi, không lặng lẽ tạo ở Hồ sơ V3 (thư mục công trình sẽ nằm rải rác).
+    let cha;
+    try { cha = DriveApp.getFolderById(tong || String(ch.thuMucHoSoId)); if (tong && cha.isTrashed()) throw Error('rac'); }
+    catch (e) { throw tong ? Error('Không mở được thư mục tổng đặt ở Cài đặt (đã xóa, hoặc bạn chưa có quyền). Nhờ quản trị kiểm tra Cài đặt → Drive & sao lưu.') : v3LoiQuyenHoSo_(e); }
+    const ten = DomTaiLieu.tenThuMuc(ct);
+    let f = v3QuaKho_(kho => DriveApp.getFolderById(v3KhoGoi_(kho, 'taoThuMuc', { cha: cha.getId(), ten }).id));
+    if (!f) try { f = cha.createFolder(ten); } catch (e) { throw v3LoiQuyenHoSo_(e); }
     const b = dbBang_(ss, 'CongTrinh');
     b.sh.getRange(ct._hang, b.viTri.thuMucHoSo + 1).setValue(f.getId());
     dbNhatKyK_(ss, 'CongTrinh', ctId, 'sua', { thuMucHoSo: ct.thuMucHoSo || null }, { thuMucHoSo: f.getId() }, 'tạo thư mục hồ sơ');
@@ -114,11 +121,20 @@ function v3TaiLenBatDau_(p, nd) {
     const bytes = Utilities.base64Decode(String(p.b64));
     if (bytes.length !== s.kichThuoc) throw Error('Tệp gửi lên bị thiếu (' + bytes.length + '/' + s.kichThuoc + ' byte). Thử lại.');
     if (bytes.length > DomTaiLieu.MOT_LAN) throw Error('Tệp lớn hơn ' + DomTaiLieu.docCo(DomTaiLieu.MOT_LAN) + ' phải tải từng phần.');
+    const quaKho = v3QuaKho_(kho => v3KhoGuiTep_(kho, thuMuc.getId(), ten, s, bytes));
+    if (quaKho) return { xong: true, taiLieu: v3GhiTaiLieu_(ss, id, ctId, quaKho, ten, s) };
     let file;
     try { file = thuMuc.createFile(Utilities.newBlob(bytes, s.mime, ten)); } catch (e) { throw v3LoiQuyenHoSo_(e); }
     if (s.ghiChu) { try { file.setDescription(s.ghiChu); } catch (e) { /* mô tả không bắt buộc */ } }
     return { xong: true, taiLieu: v3GhiTaiLieu_(ss, id, ctId, file.getId(), ten, s) };
   }
+  const phien = 'TL' + Utilities.getUuid().replace(/-/g, '');
+  const moPhien = (url, kho) => {
+    CacheService.getScriptCache().put('v3:tl:' + phien, JSON.stringify({ url, kho, id, ctId, email: v3Email_(), ten, s }), V3_TL_GIU_PHIEN);
+    return { xong: false, phien, phan: DomTaiLieu.PHAN };
+  };
+  const urlKho = v3QuaKho_(kho => v3KhoMoPhien_(kho, thuMuc.getId(), ten, s));
+  if (urlKho) return moPhien(urlKho, true);
   const meta = { name: ten, parents: [thuMuc.getId()], mimeType: s.mime };
   if (s.ghiChu) meta.description = s.ghiChu;
   const r = UrlFetchApp.fetch(V3_DRIVE_TAI_LEN + '?uploadType=resumable&supportsAllDrives=true&fields=id', {
@@ -129,9 +145,7 @@ function v3TaiLenBatDau_(p, nd) {
   if (ma !== 200) throw v3LoiDrive_(ma, r.getContentText());
   const hd = r.getAllHeaders ? r.getAllHeaders() : r.getHeaders(), url = hd.Location || hd.location;
   if (!url) throw Error('Google Drive không trả địa chỉ tải lên. Thử lại.');
-  const phien = 'TL' + Utilities.getUuid().replace(/-/g, '');
-  CacheService.getScriptCache().put('v3:tl:' + phien, JSON.stringify({ url, id, ctId, email: v3Email_(), ten, s }), V3_TL_GIU_PHIEN);
-  return { xong: false, phien, phan: DomTaiLieu.PHAN };
+  return moPhien(url, false);
 }
 
 /**
@@ -147,17 +161,19 @@ function v3TaiLenPhan_(p) {
   if (ph.email !== v3Email_()) throw Error('Phiên tải lên này thuộc tài khoản khác.');
   if (ph.xong) return { xong: true, taiLieu: ph.taiLieu };
   const tong = ph.s.kichThuoc;
+  // Phiên mở qua kho ảnh là của chủ: không kèm token của người tải.
+  const hdPhien = cr => Object.assign({ 'Content-Range': cr }, ph.kho ? {} : { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() });
   let r;
   if (p.hoi) {
     // Hỏi Drive đã nhận tới đâu (sau khi mất mạng giữa một phần): PUT rỗng với "bytes */tổng".
     r = UrlFetchApp.fetch(ph.url, { method: 'put', payload: '', muteHttpExceptions: true, followRedirects: false,
-      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'Content-Range': 'bytes */' + tong } });
+      headers: hdPhien('bytes */' + tong) });
   } else {
     const bytes = Utilities.base64Decode(String(p.b64 || '')), a = Number(p.batDau);
     if (!(a >= 0) || Math.floor(a) !== a || !bytes.length || a + bytes.length > tong) throw Error('Phần tệp gửi lên không hợp lệ.');
     r = UrlFetchApp.fetch(ph.url, {
       method: 'put', payload: bytes, contentType: ph.s.mime, muteHttpExceptions: true, followRedirects: false,
-      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'Content-Range': 'bytes ' + a + '-' + (a + bytes.length - 1) + '/' + tong }
+      headers: hdPhien('bytes ' + a + '-' + (a + bytes.length - 1) + '/' + tong)
     });
   }
   const ma = r.getResponseCode();
@@ -200,7 +216,10 @@ function v3XoaTaiLieu_(p, nd) {
   if (khoiPhuc !== (cu.trangThai === 'da_xoa')) return { taiLieu: v3TlGui_(cu), khongDoi: true };
   const r = dbGhi_(ss, 'TaiLieu', id, { trangThai: khoiPhuc ? '' : 'da_xoa' }, { version: p.version, goc: { trangThai: cu.trangThai || '' } }, khoiPhuc ? 'khôi phục tệp' : 'xóa tệp');
   let thungRac = true;
-  try { DriveApp.getFileById(String(cu.fileId)).setTrashed(!khoiPhuc); } catch (e) { thungRac = false; } // không phải chủ tệp: chỉ ẩn trong app
+  try { DriveApp.getFileById(String(cu.fileId)).setTrashed(!khoiPhuc); } catch (e) {
+    // Không phải chủ tệp: nhờ kho ảnh (tệp do kho tạo). Không được thì chỉ ẩn trong app.
+    thungRac = !!v3QuaKho_(kho => v3KhoGoi_(kho, 'thungRac', { id: String(cu.fileId), bo: !khoiPhuc }));
+  }
   return { taiLieu: v3TlGui_(r.banGhi), thungRac };
 }
 
@@ -229,20 +248,29 @@ function v3AnhNho_(p, nd) {
 }
 
 /**
- * Ảnh tấm kính để in kèm đơn đặt kính (13/12/2026): ảnh thật (đã nén trên máy khi tải, cạnh dài ≤ 2048) dạng data URL,
- * để trình duyệt chụp được vào PDF / ảnh gửi Telegram. Tệp lớn hơn 1,5 MB hoặc không phải JPEG/PNG/WebP: ảnh thu nhỏ của Drive.
- * p = { congTrinh, id: mã tệp }. Trả { id, dataUrl | null }. Một tệp mỗi lần gọi để câu trả lời không quá lớn.
+ * Hình vẽ để in kèm đơn đặt kính (13/12/2026): luôn là tệp gốc trên Drive, để trình duyệt đưa vào PDF / ảnh gửi Telegram.
+ * Không dùng ảnh thu nhỏ của Drive (khoảng 220 px, nhà máy không đọc được số, 19/12/2026): không đọc được tệp gốc thì trả lý do.
+ * p = { congTrinh, id: mã tệp, batDau }. Trả một trong ba:
+ *   { id, dataUrl }                                   tệp ≤ 4 MB
+ *   { id, dataUrl: null, mime, kichThuoc, batDau, b64 }  tệp lớn hơn: một phần 4 MB kể từ batDau (mỗi phần một lần gọi ngắn)
+ *   { id, dataUrl: null, loi }                        không có / không được xem / loại ảnh không in được
  */
 function v3AnhTamIn_(p, nd) {
   const ss = v3Ss_(), ctId = String(p.congTrinh || ''), id = String(p.id || '');
   v3CtChoTaiLieu_(ss, nd, ctId);
   const r = v3TimTaiLieu_(ss, id);
-  if (!r || r.congTrinh !== ctId || r.trangThai === 'da_xoa' || !v3TlDuocXem_(r, nd)) return { id, dataUrl: null };
-  let url = null;
-  try {
-    const f = DriveApp.getFileById(String(r.fileId)), mime = String(f.getMimeType() || r.mime || '');
-    const b = /^image\/(jpeg|png|webp)$/i.test(mime) && f.getSize() <= 1.5 * 1024 * 1024 ? f.getBlob() : f.getThumbnail();
-    if (b) url = 'data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(b.getBytes());
-  } catch (e) { url = null; }
-  return { id, dataUrl: url };
+  if (!r || r.congTrinh !== ctId || r.trangThai === 'da_xoa' || !v3TlDuocXem_(r, nd)) return { id, dataUrl: null, loi: 'không thấy tệp hình' };
+  // Drive lỗi (có khi chỉ tạm thời) thì để lỗi ra ngoài: app tự thử lại, lần in sau hỏi lại.
+  const f = DriveApp.getFileById(String(r.fileId)), mime = String(f.getMimeType() || r.mime || ''), co = f.getSize();
+  if (!DomTaiLieu.inDuoc(mime)) return { id, dataUrl: null, loi: 'ảnh dạng ' + (mime.split('/')[1] || 'lạ').toUpperCase() + ' không in được, hãy thay bằng JPG hoặc PNG' };
+  if (co <= DomTaiLieu.MOT_LAN) return { id, dataUrl: 'data:' + mime + ';base64,' + Utilities.base64Encode(f.getBlob().getBytes()) };
+  const a = Number(p.batDau) || 0, b = Math.min(a + DomTaiLieu.PHAN, co);
+  if (a < 0 || Math.floor(a) !== a || a >= co) throw Error('Phần tệp cần đọc không hợp lệ.');
+  const kq = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(String(r.fileId)) + '?alt=media&supportsAllDrives=true', {
+    muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Range: 'bytes=' + a + '-' + (b - 1) } });
+  const ma = kq.getResponseCode();
+  if (ma !== 206) throw Error('Google Drive báo lỗi ' + ma + ' khi đọc hình vẽ. Thử lại sau ít phút.');
+  const bytes = kq.getBlob().getBytes();
+  if (bytes.length !== b - a) throw Error('Google Drive trả thiếu dữ liệu hình vẽ (' + bytes.length + '/' + (b - a) + ' byte). Thử lại.');
+  return { id, dataUrl: null, mime, kichThuoc: co, batDau: a, b64: Utilities.base64Encode(bytes) };
 }

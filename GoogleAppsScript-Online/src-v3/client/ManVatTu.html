@@ -133,7 +133,7 @@
   }
   function vao(id) {
     const sd = V3.SODO.st(id), ct = congTrinh(id), vt = local(id), md = V3.danhMuc('vat_tu');
-    return { khoa: JSON.stringify([ct.tenKhach, ct.diaChi, ct.loaiSap, ct.mauSonNgoai, ct.luuY, sd.local, sd.truMD, vt, md]), o: { congTrinh: ct, soDo: sd.local, truMacDinh: sd.truMD, vt, vatTuMD: md } };
+    return { khoa: JSON.stringify([ct.tenKhach, ct.diaChi, ct.loaiSap, ct.mauSonNgoai, ct.mauKeo, ct.luuY, sd.local, sd.truMD, vt, md]), o: { congTrinh: ct, soDo: sd.local, truMacDinh: sd.truMD, vt, vatTuMD: md } };
   }
   // Kết quả của trạng thái hiện tại; đang tính ở nền thì trả bản trước (đánh dấu .cu) hoặc null nếu chưa có bản nào.
   function tinh(id) {

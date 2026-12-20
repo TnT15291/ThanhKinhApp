@@ -384,6 +384,8 @@ dialog.tim { width: min(620px, calc(100vw - 24px)); margin-top: 10vh; }
 .ts-o select:disabled, .ts-o input[readonly], .ts-so input[readonly] { background: var(--surface-2); }
 .ts-cu { font-size: 12px; color: var(--amber); }
 .ts-o.son { flex: 0 1 220px; }
+.ts-o.keo { flex: 0 1 360px; } /* màu keo: ô chọn + ô Khác, không kéo hết hàng */
+.ts-goi { align-self: center; font-size: 12px; }
 .ts-so { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); white-space: nowrap; }
 .ts-so input { flex: 0 0 64px; width: 64px; min-height: 40px; padding: 6px 8px; text-align: right; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
 .ts .sync.ok { color: var(--ok); }
@@ -591,11 +593,12 @@ table.ds tr.tang td { font-weight: 600; background: var(--surface-2); text-align
 .a4-congno tr.chu td { font-style: italic; border-top: 0; }
 .a4-ky { display: grid; grid-template-columns: 1fr 1fr; text-align: center; margin-top: 18px; min-height: 110px; } .a4-ky b { display: block; text-transform: uppercase; } .a4-ky i { font-size: 11px; }
 .a4-ma { margin-top: 14px; font-size: 9px; color: #666; text-align: right; }
-.a4-hinh { margin-top: 14px; } .a4-hinh h2 { font: 700 13px Arial, sans-serif; margin: 0 0 6px; text-transform: uppercase; }
-.a4-hinh table { width: 100%; border-collapse: collapse; } .a4-hinh td { border: 1px solid #000; padding: 4px 6px; vertical-align: top; } .a4-hinh tr { break-inside: avoid; }
-.a4-hinh-nhan { margin-bottom: 4px; } .a4-hinh-anh { display: flex; flex-wrap: wrap; gap: 6px; }
-.a4-hinh-anh img { max-width: 100%; max-height: 115mm; object-fit: contain; } .a4-hinh-anh img:only-child { max-width: 100%; }
+.a4-hinh h2 { font: 700 13px Arial, sans-serif; margin: 0 0 6px; text-transform: uppercase; }
+.a4-hinh-nhan { margin-bottom: 4px; }
 /* Tấm theo hình vẽ, bản số đo gốc (15/12/2026) */
+/* Đơn đặt kính, bản số đo gốc (19/12/2026): mỗi tầng một trang, hình rộng hết vùng in (186 mm); cao quá 250 mm thì thu theo chiều cao, giữ tỉ lệ (--tl = rộng / cao) */
+.a4-hinh-to { break-before: page; break-inside: avoid; } .a4-cuon .a4-hinh-to { padding-top: 10mm; }
+.a4-hinh-anh img { display: block; margin: 0 auto; width: min(100%, calc(250mm * var(--tl, 1))); height: auto; }
 .a4-hinh-thieu { display: block; border: 1px dashed #000; padding: 14mm 4mm; text-align: center; color: #b00; font-style: normal; width: 100%; }
 .a4-bang td.kl { text-align: center; vertical-align: middle; }
 /* Phần vật tư in chung trong bản số đo gốc (16/12/2026) */
@@ -647,6 +650,7 @@ table.a4-bang.a4-ps { width: 52%; margin: 8px 0 0 auto; }
   body.dang-in > *:not(#vung-in) { display: none !important; }
   body.dang-in #vung-in { display: block; }
   body.dang-in .a4 { box-shadow: none; margin: 0; zoom: 1; min-height: 0; }
+  body.dang-in .a4-hinh-to { padding-top: 12mm; } body.dang-in .a4:has(.a4-hinh-to) { padding-bottom: 0; }
   body.dang-in .a4 + .a4 { break-before: page; } /* bản in kèm (vật tư sau bản số đo gốc) sang trang mới */
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

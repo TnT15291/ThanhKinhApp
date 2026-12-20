@@ -4,6 +4,8 @@
  *  - V3.TS.oKinh(), oSap(), oSon(): ô ghép dùng ở Tạo mới và Sửa thông tin. Trả một phần tử có .value (chữ ghép như phiếu nhập,
  *    DomCongTrinh.ghepKinh …) nên form cũ dùng như một ô nhập. Mỗi ô chọn có dòng "Khác…" để gõ giá trị ngoài danh sách.
  *  - V3.TS.mo(vung, ctx): form ở đầu tab Số đo & vật tư. Đổi ô nào lưu ngay ô đó (lệnh suaThongSo, quyền Thợ).
+ *  - Màu keo (17/12/2026): nhập / đổi màu sập (hoặc màu sơn ngoài) thì ô Màu keo lấy ngay màu đó, vẫn sửa được.
+ *    Cột mauKeo chỉ ghi khi keo khác màu sập (DomCongTrinh.luuMauKeo), trống = theo màu sập.
  *  - Chữ cũ không tách được (gõ tay trước GĐ13b): giữ nguyên chữ cho tới khi người dùng chọn lại ở các ô.
  */
 (function () {
@@ -82,10 +84,11 @@
   let F = null; // { id, rec, o, so, tt, dangLuu, cho, hen }
   const sua = () => V3.coQuyen('tho');
 
-  function giaTri(c) { return { loaiKinh: c.loaiKinh || '', loaiSap: c.loaiSap || '', mauSonNgoai: c.mauSonNgoai || '', luuY: c.luuY || '' }; }
+  function giaTri(c) { return { loaiKinh: c.loaiKinh || '', loaiSap: c.loaiSap || '', mauSonNgoai: c.mauSonNgoai || '', luuY: c.luuY || '', mauKeo: c.mauKeo || '' }; }
   function datForm(c) {
     const g = giaTri(c);
     F.o.loaiKinh.value = g.loaiKinh; F.o.loaiSap.value = g.loaiSap; F.o.mauSonNgoai.value = g.mauSonNgoai;
+    F.keo.set(D().mauKeo(c)); F.sapCu = D().mauSapThat(c);
     const ly = D().tachLuuY(g.luuY);
     SO.forEach(([k]) => { F.so[k].value = ly[k]; });
   }
@@ -94,7 +97,15 @@
     const ly = D().tachLuuY(F.rec.luuY || '');
     SO.forEach(([k]) => { ly[k] = F.so[k].value.trim(); });
     const cu = D().tachLuuY(F.rec.luuY || ''), doiSo = SO.some(([k]) => String(cu[k]) !== String(ly[k]));
-    return { loaiKinh: F.o.loaiKinh.value, loaiSap: F.o.loaiSap.value, mauSonNgoai: F.o.mauSonNgoai.value, luuY: doiSo ? D().ghepLuuY(ly) : (F.rec.luuY || '') };
+    const sap = { loaiSap: F.o.loaiSap.value, mauSonNgoai: F.o.mauSonNgoai.value };
+    return { loaiKinh: F.o.loaiKinh.value, loaiSap: sap.loaiSap, mauSonNgoai: sap.mauSonNgoai, luuY: doiSo ? D().ghepLuuY(ly) : (F.rec.luuY || ''), mauKeo: D().luuMauKeo(F.keo.get(), sap) };
+  }
+  // Màu sập (hay màu sơn ngoài) vừa đổi: ô Màu keo lấy ngay màu mới. Chỉ đổi loại sập (25 → 38 mm) thì giữ keo.
+  function keoTheoSap() {
+    if (!F) return;
+    const moi = D().mauSapThat({ loaiSap: F.o.loaiSap.value, mauSonNgoai: F.o.mauSonNgoai.value });
+    if (K.fold(moi) === K.fold(F.sapCu)) return;
+    F.sapCu = moi; F.keo.set(moi);
   }
   function thayDoi() {
     const moi = docForm(), cu = giaTri(F.rec), td = {};
@@ -132,18 +143,21 @@
 
   function mo(vung, ctx) {
     const c = Object.assign({}, ctx.congTrinh, V3.timCT(ctx.id) || {});
-    const o = { loaiKinh: oKinh(), loaiSap: oSap(), mauSonNgoai: oSon() }, so = {};
+    const o = { loaiKinh: oKinh(), loaiSap: oSap(), mauSonNgoai: oSon() }, so = {}, keo = oChon(D().TS.mauKeo, 'Màu keo');
+    keo.el.classList.add('keo');
+    ['input', 'change'].forEach(ev => { o.loaiSap.addEventListener(ev, keoTheoSap); o.mauSonNgoai.addEventListener(ev, keoTheoSap); });
     // Ô số: chỉ nhận chữ số khi gõ (chữ cũ "6 cái" giữ nguyên tới khi sửa, để không tự lưu khi chưa đụng tới).
     SO.forEach(([k, t]) => { so[k] = h('input', { type: 'text', inputmode: 'numeric', 'aria-label': t, maxlength: 6, autocomplete: 'off', class: 'c' });
       so[k].addEventListener('input', () => { const v = so[k].value.replace(/\D/g, ''); if (v !== so[k].value) so[k].value = v; }); });
-    F = { id: ctx.id, rec: c, o, so, tt: h('span', { class: 'sync', role: 'status' }), dangLuu: false, cho: false, hen: 0, vung };
+    F = { id: ctx.id, rec: c, o, so, keo, sapCu: '', tt: h('span', { class: 'sync', role: 'status' }), dangLuu: false, cho: false, hen: 0, vung };
     const coSua = sua();
-    Object.values(o).forEach(x => x.khoa(!coSua)); Object.values(so).forEach(x => { x.readOnly = !coSua; });
+    Object.values(o).forEach(x => x.khoa(!coSua)); keo.khoa(!coSua); Object.values(so).forEach(x => { x.readOnly = !coSua; });
     const nhan = (t, x) => h('div', { class: 'ts-dong' }, h('span', { class: 'ts-nhan', text: t }), x);
     const form = h('form', { class: 'card ts', novalidate: true, onsubmit: e => e.preventDefault(), onchange: () => { if (coSua) henLuu(); } },
       h('div', { class: 'ts-dau' }, h('h2', { text: 'Thông số công trình' }), F.tt),
       nhan('Loại kính', o.loaiKinh),
       nhan('Loại sập', o.loaiSap),
+      nhan('Màu keo', h('span', { class: 'ts-hang' }, keo.el, h('small', { class: 'muted ts-goi', text: 'Theo màu sập, sửa nếu keo khác màu' }))),
       nhan('Sơn ngoài', o.mauSonNgoai),
       nhan('Phụ kiện', h('span', { class: 'ts-hang' }, SO.map(([k, t]) => h('label', { class: 'ts-so' }, h('span', { text: t }), so[k])))));
     vung.replaceChildren(form);

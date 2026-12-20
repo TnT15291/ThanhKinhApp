@@ -164,7 +164,7 @@ const DomChungTu = (function () {
   }
   /**
    * Tầng có tấm cần hình vẽ (15/12/2026): [{ tangId, tangTen, tam: [stt], ky: [ký hiệu] }] theo thứ tự tầng. dong = dk.dong (hoặc ảnh chụp đã chốt).
-   * Mỗi tầng một hình vẽ (có thể gồm nhiều tấm). GĐ13e: tải hình ở tab Số đo & vật tư; in sau bảng đặt kính và bảng số đo gốc.
+   * Mỗi tầng một hình vẽ (có thể gồm nhiều tấm). GĐ13e: tải hình ở tab Số đo & vật tư; in ở cuối đơn đặt kính và bản số đo gốc, mỗi tầng một trang.
    * truong: cờ của dòng ('theoHinh' với đơn đặt kính, 'hinhVe' với bản số đo gốc).
    */
   function tangHinhVe(dong, truong) {

@@ -12,6 +12,8 @@ const DomCongTrinh = (function () {
     ['ngayDat', 'Ngày đặt'], ['linkDrive', 'Link thư mục ảnh/video']
   ];
   const TEN_TRUONG = {}; TRUONG.forEach(t => { TEN_TRUONG[t[0]] = t[1]; });
+  // Màu keo (17/12/2026): chỉ ở form thông số đầu Số đo, không có trong Sửa thông tin / Dán thông tin. Trống = theo màu sập.
+  TEN_TRUONG.mauKeo = 'Màu keo';
   const THU_TU_DAN = ['tenKhach', 'diaChi', 'loaiKinh', 'loaiSap', 'ngayLap', 'luuY'];
   // Nhãn (đã bỏ dấu) → trường. Nhãn dài đứng trước để "dia chi thi cong" không bị "dia chi" bắt nhầm phần còn lại.
   const NHAN = [
@@ -197,7 +199,8 @@ const DomCongTrinh = (function () {
   const TS = Object.freeze({
     loaiKinh: ['Cường Lực', 'An Toàn'], doDay: ['8.38 mm', '10.38 mm', '10.0 mm', '6.38 mm', '8.00mm'], hang: ['Hải Long', 'Việt Nhật', 'Thành Đồng'],
     mauKinh: ['Màu Trắng trong', 'Màu ghi', 'Màu Trà', 'TFD', 'HL101', 'HL102', 'Màu fim'], sap: ['Sập 25mm', 'Sập 38mm', 'Khung hèm'],
-    mauSap: ['Màu ghi', 'Màu Trắng', 'Màu Cà Phê', 'Màu đen', 'Khung hèm'], son: ['CÓ', 'Không']
+    mauSap: ['Màu ghi', 'Màu Trắng', 'Màu Cà Phê', 'Màu đen', 'Khung hèm'], son: ['CÓ', 'Không'],
+    mauKeo: ['Màu ghi', 'Màu Trắng', 'Màu Cà Phê', 'Màu đen', 'Ghi bạc']
   });
   const PHAN_KINH = ['loai', 'day', 'hang', 'mau'], DS_KINH = { loai: 'loaiKinh', day: 'doDay', hang: 'hang', mau: 'mauKinh' };
   const gonChu = s => String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim();
@@ -295,5 +298,31 @@ const DomCongTrinh = (function () {
     return p.join(', ') + (p.length && khac ? noi : '') + khac;
   }
 
-  return { TS, LUU_Y, ghepKinh, tachKinh, tachSap, ghepSap, tachSon, ghepSon, tachLuuY, ghepLuuY, goiYKhach, dsTenKhach, TRUONG, TEN_TRUONG, GIAI_DOAN, phanTichThongTin, kiemTra, chuanSdt, giaiDoanCuaBuoc, dong, dsDong, loc, timNhanh };
+  // ---------- Màu keo (17/12/2026): lấy theo màu sập ngay khi nhập màu sập, vẫn sửa được ----------
+  // Cột mauKeo chỉ ghi khi keo khác màu sập; trống = theo màu sập, nên đổi màu sập ở đâu (Sửa thông tin, phiếu nhập) keo cũng theo.
+  /** Màu sập thật: sơn ngoài có ghi màu → màu sơn, không thì ô Màu sập (như vật tư tính). */
+  function mauSapThat(ct) {
+    const c = ct || {}, son = tachSon(c.mauSonNgoai);
+    return (C().fold(son.co) === 'co' && son.mau) || tachSap(c.loaiSap).mau;
+  }
+  /** Màu keo đang dùng của công trình. */
+  function mauKeo(ct) { return gonChu(ct && ct.mauKeo) || mauSapThat(ct); }
+  /** Giá trị ghi vào cột mauKeo cho màu keo `keo`: trùng màu sập (không phân biệt hoa thường, dấu) → '' (theo màu sập). */
+  function luuMauKeo(keo, ct) {
+    const k = gonChu(keo);
+    return C().fold(k) === C().fold(mauSapThat(ct)) ? '' : k;
+  }
+  /**
+   * Máy chủ, trước khi ghi thay đổi td vào công trình cu: màu sập thật đổi mà td không có mauKeo → keo lấy màu sập mới
+   * (xóa màu keo riêng). Trả td (có thể thêm mauKeo: '').
+   */
+  function keoTheoSap(cu, td) {
+    if (!cu || !td || td.mauKeo !== undefined || !gonChu(cu.mauKeo)) return td;
+    if (!('loaiSap' in td) && !('mauSonNgoai' in td)) return td;
+    const moi = Object.assign({}, cu, td);
+    if (C().fold(mauSapThat(moi)) !== C().fold(mauSapThat(cu))) td.mauKeo = '';
+    return td;
+  }
+
+  return { TS, LUU_Y, mauSapThat, mauKeo, luuMauKeo, keoTheoSap, ghepKinh, tachKinh, tachSap, ghepSap, tachSon, ghepSon, tachLuuY, ghepLuuY, goiYKhach, dsTenKhach, TRUONG, TEN_TRUONG, GIAI_DOAN, phanTichThongTin, kiemTra, chuanSdt, giaiDoanCuaBuoc, dong, dsDong, loc, timNhanh };
 })();

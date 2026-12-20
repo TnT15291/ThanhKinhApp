@@ -137,6 +137,7 @@ Khóa–giá trị:
 - Telegram **không** nằm ở đây: lưu trong Script Properties, khóa `V3_TELEGRAM` = `{nhom:[{id,ten,chatId,token}], macDinh, theoLoai:{bao_gia: id nhóm, …}}` (`theoLoai` = nhóm chọn sẵn theo loại giấy; loại không ghi thì dùng `macDinh`), để người có quyền sửa file Dữ liệu không đọc được token. Token luôn bị che khi gửi xuống trình duyệt.
 - `saoLuuCuoi` (lần sao lưu gần nhất), `saoLuuTuDong` (đang bật / ai bật).
 - `mauInId`, `thuMucHoSoId`, `thuMucSaoLuuId`.
+- `thuMucTongId` (GĐ13f, 17/12/2026): thư mục tổng trên Drive do quản trị dán link ở Cài đặt; thư mục công trình mới ("tên khách – mã") tạo trong đó. Trống = dùng `thuMucHoSoId` như cũ.
 - `truMacDinh`: `{rong:15, cao:15}`.
 - `thongBao`: `{noiDung, den, boi, luc}`: thông báo chung ở đầu màn Hôm nay (GĐ10). Trống = tắt.
 
@@ -146,7 +147,7 @@ Khóa–giá trị:
 
 ## TaiLieu (GĐ12)
 
-`id` (`AN-…`, trình duyệt tạo để gửi lại không trùng), `congTrinh`, `fileId` (tệp trong Drive), `ten` (tên trong Drive: "TK-26-031 · Sự cố · 2026-12-09 0930 · IMG_1234.jpg"), `mime`, `kichThuoc` (byte, số), `nhom` (`khao_sat` / `thi_cong` / `su_co` / `nghiem_thu` / `giay_to` / `khac`), `buoc` (mã bước, có thể trống), `ghiChu`, `trangThai` (`da_xoa` = xóa mềm, tệp vào thùng rác Drive), + 6 cột meta (`taoBoi` = người tải). Ảnh, video, tệp của công trình. Tệp nằm trong thư mục Drive **Hồ sơ V3 / "<mã> – <tên khách>"**; mã thư mục ghi ở `CongTrinh.thuMucHoSo` (ghi thẳng, không tăng version). Tự tạo bảng khi tải tệp đầu tiên (hoặc khi chạy menu Cài đặt).
+`id` (`AN-…`, trình duyệt tạo để gửi lại không trùng), `congTrinh`, `fileId` (tệp trong Drive), `ten` (tên trong Drive: "TK-26-031 · Sự cố · 2026-12-09 0930 · IMG_1234.jpg"), `mime`, `kichThuoc` (byte, số), `nhom` (`so_do` (ảnh số đo viết tay, phiếu số đo trống, video lúc đo; từ 19/12/2026) / `khao_sat` / `thi_cong` / `su_co` / `nghiem_thu` / `giay_to` / `khac`), `buoc` (mã bước, có thể trống), `ghiChu`, `trangThai` (`da_xoa` = xóa mềm, tệp vào thùng rác Drive), + 6 cột meta (`taoBoi` = người tải). Ảnh, video, tệp của công trình. Tệp nằm trong thư mục Drive **Hồ sơ V3 / "<mã> – <tên khách>"**; mã thư mục ghi ở `CongTrinh.thuMucHoSo` (ghi thẳng, không tăng version). Tự tạo bảng khi tải tệp đầu tiên (hoặc khi chạy menu Cài đặt).
 
 Cột thêm 13/12/2026: `tamId` (cuối bảng) = `id` của tấm trong `SoDo.json` khi ảnh là hình của một tấm đặc biệt (in kèm đơn đặt kính). Trống = ảnh chung của công trình. Cột tự thêm khi gắn ảnh đầu tiên.
 

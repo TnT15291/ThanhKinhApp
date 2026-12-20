@@ -179,9 +179,16 @@ function giaLapDrive(D, opts) {
   function thuMuc(id) {
     const f = dr.thuMuc.get(id);
     if (!f) throw khongCo();
+    // GĐ13f: chia sẻ (f.sua, f.xem: Set email; f.chu: email chủ) và thư mục chỉ được xem (f.chiXem: Set email không ghi được).
+    const ds = k => [...(f[k] || [])].map(e => ({ getEmail: () => e }));
+    const them = (k, e) => { (f[k] = f[k] || new Set()).add(String(e).toLowerCase()); (f.log = f.log || []).push(k + ':' + e); };
+    const bo = (k, e) => { if (f[k]) f[k].delete(String(e).toLowerCase()); (f.log = f.log || []).push('bo_' + k + ':' + e); };
+    const ghiDuoc = () => { kiemQuyen(); if (f.chiXem && f.chiXem.has(D.env.email)) throw Error('Access denied: DriveApp (chỉ được xem thư mục).'); };
     return {
       getId: () => id, getName: () => f.ten, isTrashed: () => !!f.rac, setTrashed: v => { f.rac = !!v; },
-      createFolder: ten => { kiemQuyen(); const n = ma('FD'); dr.thuMuc.set(n, { ten, cha: id }); return thuMuc(n); },
+      getOwner: () => (f.chu ? { getEmail: () => f.chu } : null), getEditors: () => ds('sua'), getViewers: () => ds('xem'),
+      addEditor: e => them('sua', e), addViewer: e => them('xem', e), removeEditor: e => bo('sua', e), removeViewer: e => bo('xem', e),
+      createFolder: ten => { ghiDuoc(); const n = ma('FD'); dr.thuMuc.set(n, { ten, cha: id, boi: D.env.email }); return thuMuc(n); },
       createFile: b => { kiemQuyen(); const n = ma('FI'); dr.tep.set(n, { ten: b.getName(), mime: b.getContentType(), bytes: b.getBytes().slice(), cha: id, boi: D.env.email }); return tep(n); }
     };
   }
@@ -189,6 +196,7 @@ function giaLapDrive(D, opts) {
     const t = dr.tep.get(id);
     if (!t) throw khongCo();
     return {
+      getOwner: () => ({ getEmail: () => t.boi }),
       getId: () => id, getName: () => t.ten, setDescription: d => { t.moTa = d; },
       getMimeType: () => t.mime, getSize: () => t.bytes.length, getBlob: () => blob(t.bytes, t.mime, t.ten),
       setTrashed: v => { if (t.boi !== D.env.email && D.env.email !== 'chu@gmail.com') throw Error('Access denied: chỉ chủ tệp bỏ vào thùng rác được.'); t.rac = !!v; },
@@ -215,11 +223,26 @@ function giaLapDrive(D, opts) {
       dr.phien.set(u, { meta, mime: hd['X-Upload-Content-Type'], tong: Number(hd['X-Upload-Content-Length']), bytes: [], boi: D.env.email });
       return traLoi(200, '', { Location: u });
     }
+    if (dr.kho && url === dr.kho.url) return dr.kho.nhan(o);
+    // Đọc dấu appProperties của tệp (kho ảnh, 20/12/2026).
+    const mDau = /^https:\/\/www\.googleapis\.com\/drive\/v3\/files\/([^?]+)\?fields=appProperties$/.exec(String(url));
+    if (mDau) { const t = dr.tep.get(mDau[1]); return t ? traLoi(200, JSON.stringify(t.dau ? { appProperties: t.dau } : {})) : traLoi(404, '{}'); }
+    // Đọc một phần tệp gốc (alt=media + Range), như Drive API v3.
+    const mTep = /^https:\/\/www\.googleapis\.com\/drive\/v3\/files\/([^?]+)\?alt=media/.exec(String(url));
+    if (mTep) {
+      const t = dr.tep.get(mTep[1]), r = /^bytes=(\d+)-(\d+)$/.exec(hd.Range || '');
+      if (hd.Authorization !== 'Bearer tok:' + D.env.email) return traLoi(401, '{"error":{"message":"Invalid Credentials"}}');
+      if (!t || !r) return traLoi(404, '{"error":{"message":"File not found"}}');
+      dr.soDoc = (dr.soDoc || 0) + 1;
+      const b = t.bytes.slice(Number(r[1]), Number(r[2]) + 1);
+      return Object.assign(traLoi(206, ''), { getBlob: () => blob(b, t.mime, t.ten) });
+    }
     if (dr.phien.has(url) || String(url).indexOf('https://upload.gia-lap/') === 0) {
       dr.soPut++;
       if (dr.hongPut > 0) { dr.hongPut--; throw Error('Address unavailable: ' + url); }
       const ph = dr.phien.get(url);
       if (!ph) return traLoi(404, 'Not Found');
+      if (hd.Authorization && hd.Authorization !== 'Bearer tok:' + ph.boi) return traLoi(403, '{"error":{"message":"Token của tài khoản khác"}}');
       if (o.followRedirects !== false) throw Error('Phải đặt followRedirects: false (Drive trả 308 cho phần chưa xong).');
       if (/^bytes \*\/\d+$/.test(hd['Content-Range'] || '')) return traLoi(308, '', ph.bytes.length ? { Range: 'bytes=0-' + (ph.bytes.length - 1) } : {});
       const m =/^bytes (\d+)-(\d+)\/(\d+)$/.exec(hd['Content-Range'] || '');
@@ -227,16 +250,34 @@ function giaLapDrive(D, opts) {
       ph.bytes = ph.bytes.concat(o.payload);
       if (ph.bytes.length < ph.tong) return traLoi(308, '', { Range: 'bytes=0-' + (ph.bytes.length - 1) });
       const n = ma('FI');
-      dr.tep.set(n, { ten: ph.meta.name, mime: ph.mime, bytes: ph.bytes, cha: ph.meta.parents[0], boi: ph.boi, moTa: ph.meta.description });
+      dr.tep.set(n, { ten: ph.meta.name, mime: ph.mime, bytes: ph.bytes, cha: ph.meta.parents[0], boi: ph.boi, moTa: ph.meta.description, dau: ph.meta.appProperties });
       dr.phien.delete(url);
       return traLoi(200, JSON.stringify({ id: n }));
     }
     if (fetchCu) return fetchCu(url, o);
     throw Error('UrlFetchApp giả không biết ' + url);
   } };
+  // Kho ảnh: chạy đúng mã kho-anh/KhoAnh.gs bằng tài khoản email (dự án Apps Script riêng của chủ).
+  dr.moKho = email => {
+    const vm = require('vm'), props = {}, kho = { url: 'https://script.google.com/macros/s/KHOANH0000000/exec', hong: false, soGoi: 0, log: [] };
+    const voi = fn => { const cu = D.env.email; D.env.email = email; try { return fn(); } finally { D.env.email = cu; } };
+    const k = vm.createContext({
+      console: { log: x => kho.log.push(x) }, DriveApp: Object.assign({}, ctx.DriveApp, { getRootFolder: () => ({ getName: () => 'My Drive' }) }), UrlFetchApp: ctx.UrlFetchApp, ScriptApp: ctx.ScriptApp,
+      Utilities: { getUuid: () => require('crypto').randomUUID() }, Session: { getEffectiveUser: () => ({ getEmail: () => email }) },
+      PropertiesService: { getScriptProperties: () => ({ getProperty: n => (n in props ? props[n] : null), setProperty: (n, v) => { props[n] = v; }, deleteProperty: n => { delete props[n]; } }) },
+      ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ setMimeType: () => t }) }
+    });
+    vm.runInContext(require('fs').readFileSync(require('path').join(__dirname, '..', 'kho-anh', 'KhoAnh.gs'), 'utf8'), k);
+    voi(() => k.caiDat());
+    kho.khoa = props.KHOA;
+    kho.nhan = o => { kho.soGoi++; return kho.hong ? traLoi(500, '<html>lỗi</html>') : traLoi(200, voi(() => k.doPost({ postData: { contents: o.payload } }))); };
+    return (dr.kho = kho);
+  };
   const goc = ma('FD');
   dr.thuMuc.set(goc, { ten: 'Hồ sơ V3' });
   dr.goc = goc;
+  // Thư mục do người dùng tự tạo (GĐ13f: thư mục tổng). o = { chu, chiXem: [email] }.
+  dr.taoThuMuc = (ten, o) => { const n = ma('FD'); dr.thuMuc.set(n, { ten, chu: (o && o.chu) || 'chu@gmail.com', chiXem: new Set((o && o.chiXem) || []) }); return n; };
   D.g('v3CauHinhGhi_')(D.ss, 'thuMucHoSoId', goc, 'Thư mục hồ sơ (giả lập)');
   return dr;
 }

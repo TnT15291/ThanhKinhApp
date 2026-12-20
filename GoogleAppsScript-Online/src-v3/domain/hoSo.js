@@ -21,7 +21,7 @@ var DomHoSo = (function () {
   const BANG = { CongTrinh: 'Thông tin', SoDo: 'Số đo', VatTu: 'Vật tư', ChungTu: 'Chứng từ', Buoc: 'Tiến độ', ThanhToan: 'Phiếu thu', ChiPhi: 'Chi phí', PhienBan: 'Phiên bản', TaiLieu: 'Ảnh & tệp' };
   const LOAI_CT = { bao_gia: 'Báo giá', dat_kinh: 'Đặt kính', bien_ban: 'Biên bản', bang_ke: 'Bảng kê', nt_khoi_luong: 'NT khối lượng', quyet_toan: 'Quyết toán' };
   const NHAN = {
-    tenKhach: 'Tên khách', sdt: 'Điện thoại', diaChi: 'Địa chỉ', loaiKinh: 'Loại kính', loaiSap: 'Loại sập', mauSonNgoai: 'Màu sơn ngoài',
+    tenKhach: 'Tên khách', sdt: 'Điện thoại', diaChi: 'Địa chỉ', loaiKinh: 'Loại kính', loaiSap: 'Loại sập', mauSonNgoai: 'Màu sơn ngoài', mauKeo: 'Màu keo',
     ngayDat: 'Ngày đặt', ngayLap: 'Ngày lập', luuY: 'Lưu ý', linkDrive: 'Link Drive', thuMucHoSo: 'Thư mục hồ sơ', trangThai: 'Trạng thái',
     giaTri: 'Giá trị', suCo: 'Sự cố', buocHienTai: 'Bước hiện tại', ngay: 'Ngày', nguoi: 'Người phụ trách', ghiChu: 'Ghi chú',
     soTien: 'Số tiền', hinhThuc: 'Hình thức', nguoiThu: 'Người thu', nguoiChi: 'Người chi', nhaCungCap: 'Nhà cung cấp', loai: 'Loại', buoc: 'Bước',

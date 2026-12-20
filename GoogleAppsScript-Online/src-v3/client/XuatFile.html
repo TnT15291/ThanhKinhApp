@@ -33,6 +33,7 @@
   }
   const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const MM = 96 / 25.4, TL = 2; // px mỗi mm; độ nét ảnh (2 = ~192 dpi)
+  const TL_HINH = 300 / 96; // trang hình vẽ: 300 dpi (A4 = 2480 × 3508 px) để đọc được số trên hình
 
   // ---------- Chuẩn bị ----------
   // Logo: ảnh ở trang khác không cho trình duyệt đọc điểm ảnh → lấy qua máy chủ dạng data URL (một lần mỗi phiên).
@@ -40,14 +41,25 @@
   const logo = () => henLogo || (henLogo = V3.goi('logoCongTy').then(r => r.dataUrl || '').catch(() => ''));
   async function chuanBi(a) {
     a = await V3.IN.chuanBiIn(a); // đặt kính, bản số đo gốc: hình vẽ từng tầng (data URL)
-    if (a.loai === 'so_do' && a._hinh) { // Excel cần kích thước ảnh để chèn (GĐ13e)
-      const kt = {};
-      await Promise.all(Object.keys(a._hinh).map(async t => { kt[t] = await kichThuocAnh(a._hinh[t]); }));
-      a = Object.assign({}, a, { _hinhKt: kt });
-    }
     const ct = a.congTy || {};
     if (!ct.logo || /^data:/.test(ct.logo)) return a;
     return Object.assign({}, a, { congTy: Object.assign({}, ct, { logo: await logo() }) });
+  }
+  // Hình vẽ nay là tệp gốc (19/12/2026): ảnh điện thoại ghi chiều xoay trong EXIF, Excel không đọc nên hình nằm ngang. Vẽ lại JPEG / WebP theo chiều đúng, cạnh dài ≤ 2480.
+  async function anhXoayDung(src) {
+    if (!/^data:image\/(jpe?g|webp);/.test(src)) return src;
+    const i = new Image(); i.src = src;
+    try { await i.decode(); } catch (e) { return src; }
+    const k = DomTaiLieu.kichThuocMoi(i.naturalWidth, i.naturalHeight), cv = h('canvas', { width: k.rong, height: k.cao });
+    cv.getContext('2d').drawImage(i, 0, 0, k.rong, k.cao);
+    return cv.toDataURL('image/jpeg', 0.9);
+  }
+  // Bản số đo gốc: Excel cần kích thước ảnh để chèn (GĐ13e).
+  async function hinhChoExcel(a) {
+    if (a.loai !== 'so_do' || !a._hinh) return a;
+    const hinh = {}, kt = {};
+    await Promise.all(Object.keys(a._hinh).map(async t => { hinh[t] = await anhXoayDung(a._hinh[t]); kt[t] = await kichThuocAnh(hinh[t]); }));
+    return Object.assign({}, a, { _hinh: hinh, _hinhKt: kt });
   }
   const phienBan = (a, meta) => Number((meta && meta.phienBan) || a.phienBan || 0);
   function tenTep(a, meta) {
@@ -74,9 +86,20 @@
     try {
       await Promise.all([...trang.querySelectorAll('img')].map(i => (i.complete ? null : new Promise(r => { i.onload = i.onerror = r; }))));
       if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      // Trang hình vẽ (đơn đặt kính, bản số đo gốc): đo chỗ của hình rồi tạm ẩn hình, html2canvas chỉ chụp bảng và dòng tiêu đề từng hình;
+      // hình vẽ thẳng từ tệp gốc vào trang 300 dpi ở dưới (không qua lớp chụp 192 dpi, và lớp chụp không dài quá giới hạn của điện thoại).
+      const trangHinh = [...trang.querySelectorAll('.a4-hinh-to')].map(el => {
+        const img = el.querySelector('img');
+        if (!img) return { el };
+        V3.IN.khopAnh(img);
+        const r = img.getBoundingClientRect(), g = trang.getBoundingClientRect();
+        return { el, img, x: r.left - g.left, y: r.top - el.getBoundingClientRect().top, rong: r.width, cao: r.height };
+      });
+      trangHinh.forEach(t => { if (t.img) t.img.style.display = 'none'; });
       const cv = await h2c(trang, { scale: TL, backgroundColor: '#ffffff', logging: false, useCORS: true, windowWidth: W });
-      const goc = trang.getBoundingClientRect().top, tong = trang.getBoundingClientRect().height;
+      const goc = trang.getBoundingClientRect().top;
       const y = el => { const r = el.getBoundingClientRect(); return [r.top - goc, r.bottom - goc]; };
+      const tong = trangHinh.length ? y(trangHinh[0].el)[0] : trang.getBoundingClientRect().height; // phần bảng dừng trước trang hình đầu tiên
       // Chỗ cắt trang được: đáy từng dòng bảng và từng khối của bản in (không cắt ngang chữ).
       // Ô Ký hiệu gộp nhiều hàng: không cắt ngang dòng chữ giữa ô (cắt ở hàng khác trong nhóm thì được, chữ nằm trọn một trang).
       const cam = [...trang.querySelectorAll('td.ky[rowspan]')].map(el => { const [a1, b1] = y(el), g = (a1 + b1) / 2; return [g - 10, g + 10]; });
@@ -104,11 +127,29 @@
         ds.push(pc);
         dau = cuoi;
       }
-      if (ds.length > 1) ds.forEach((pc, i) => {
+      const soTrang = ds.length + trangHinh.length;
+      const danhSo = (x, i, tl) => {
+        x.fillStyle = '#666'; x.font = (9 * tl) + 'px Arial, sans-serif'; x.textAlign = 'right';
+        x.fillText('Trang ' + (i + 1) + '/' + soTrang, (W - 12 * MM) * tl, (PH - 4 * MM) * tl);
+      };
+      if (soTrang > 1) ds.forEach((pc, i) => danhSo(pc.getContext('2d'), i, TL));
+      for (const t of trangHinh) {
+        const pc = document.createElement('canvas'), T3 = TL_HINH, [dTren, dDuoi] = y(t.el);
+        pc.width = Math.round(W * T3); pc.height = Math.round(PH * T3);
         const x = pc.getContext('2d');
-        x.fillStyle = '#666'; x.font = (9 * TL) + 'px Arial, sans-serif'; x.textAlign = 'right';
-        x.fillText('Trang ' + (i + 1) + '/' + ds.length, (W - 12 * MM) * TL, (PH - 4 * MM) * TL);
-      });
+        x.fillStyle = '#fff'; x.fillRect(0, 0, pc.width, pc.height);
+        x.imageSmoothingQuality = 'high';
+        x.drawImage(cv, 0, dTren * TL, cv.width, (dDuoi - dTren) * TL, 0, TREN * T3, pc.width, (dDuoi - dTren) * T3); // tiêu đề (hoặc ô "Chưa có hình vẽ")
+        if (t.img) {
+          const k = Math.min(1, (PH - DUOI - TREN - t.y) / t.cao), rong = t.rong * k; // tiêu đề quá dài thì hình nhỏ lại cho vừa trang
+          x.drawImage(t.img, (t.x + (t.rong - rong) / 2) * T3, (TREN + t.y) * T3, rong * T3, t.cao * k * T3);
+        }
+        danhSo(x, ds.length, T3);
+        // Giữ JPEG thay cho canvas 35 MB mỗi trang (điện thoại hết bộ nhớ khi nhiều tầng). taoPdf và gửi Telegram chỉ cần toDataURL.
+        const url = pc.toDataURL('image/jpeg', 0.9);
+        pc.width = pc.height = 0;
+        ds.push({ toDataURL: () => url });
+      }
       return ds;
     } finally { host.remove(); }
   }
@@ -471,7 +512,7 @@
     const mau = MAU[a.loai];
     if (!mau) throw Error('Chưa xuất Excel được ' + (DomChungTu.LOAI[a.loai] || a.loai).toLowerCase() + '.');
     const ExcelJS = await napTV('exceljs');
-    const a2 = await chuanBi(a), t = a2.thongTin || {}, N = mau.cot.length;
+    const a2 = await hinhChoExcel(await chuanBi(a)), t = a2.thongTin || {}, N = mau.cot.length;
     const wb = new ExcelJS.Workbook();
     wb.creator = 'Thành Kính V3'; wb.created = new Date();
     const ws = wb.addWorksheet(DomChungTu.LOAI[a.loai] || 'Chứng từ', {
@@ -619,7 +660,7 @@
   // Tên khách dù đang ẩn trên màn hình vẫn ghi lên tệp (V3.coTen).
   const layIn = async lay => { const { a, meta } = await lay(); return { a: await V3.coTen(a, meta), meta }; };
   // lay() trả { a, meta } lúc bấm (bản đang xem có thể vừa đổi): a = ảnh chụp, meta = bản chốt { id, phienBan } hoặc null (bản nháp).
-  // o.loai (16/12/2026, file tổng ở tab Số đo & vật tư): lay() là hàm async tính bản lúc bấm → không gọi lúc dựng nút, chỉ có PDF / Excel.
+  // o.loai (16/12/2026, file tổng ở tab Số đo & vật tư): lay() là hàm async tính bản lúc bấm → không gọi lúc dựng nút; có PDF / Excel và Telegram (19/12/2026), không có Lưu Drive.
   function nut(lay, o) {
     o = o || {};
     const dau = o.loai ? null : lay(), loai = o.loai || dau.a.loai, ctId = dau && dau.a.thongTin.id;
@@ -629,8 +670,9 @@
     const coX = !!MAU[loai];
     const bXl = coX ? h('button', { type: 'button', class: 'btn' + nho, title: 'Tải tệp Excel (.xlsx) về máy' }, ico('sheet'), 'Excel') : null;
     if (bXl) bXl.onclick = () => lam(bXl, async () => { const { a, meta } = await layIn(lay); taiVe(await taoExcel(a, meta), tenTep(a, meta) + '.xlsx'); });
-    const bTg = !o.loai && V3.coQuyen('nhan_vien') ? h('button', { type: 'button', class: 'btn' + nho, title: 'Gửi vào nhóm Telegram' }, ico('send'), 'Telegram') : null;
-    if (bTg) bTg.onclick = () => { const { a, meta } = lay(); guiTelegram(a, meta, ctId); };
+    const bTg = V3.coQuyen('nhan_vien') ? h('button', { type: 'button', class: 'btn' + nho, title: 'Gửi vào nhóm Telegram' }, ico('send'), 'Telegram') : null;
+    if (bTg) bTg.onclick = o.loai ? () => lam(bTg, async () => { const { a, meta } = await lay(); await guiTelegram(a, meta, a.thongTin.id); })
+      : () => { const { a, meta } = lay(); guiTelegram(a, meta, ctId); };
     const bDr = !o.loai && V3.coQuyen('nhan_vien') && V3.ANH ? h('button', { type: 'button', class: 'btn' + nho, title: 'Lưu tệp vào thư mục Hồ sơ của công trình trên Google Drive (tab Ảnh & tệp, nhóm Giấy tờ)' }, ico('folder'), 'Lưu Drive') : null;
     if (bDr) bDr.onclick = () => { const { a, meta } = lay(); luuDrive(a, meta, ctId); };
     return [bPdf, bXl, bDr, bTg].filter(Boolean);
@@ -737,6 +779,8 @@
       a.sd ? 'Số lượng: ' + a.sd.tongTam + ' tấm · ' + V3.IN.so(a.sd.tongM2, 3) + ' m²' + ((a._kem || []).length ? ' · kèm vật tư' : '') : null,
       a.sd ? 'Thợ đo: ' + (a.thoDo || 'chưa giao') : null,
       v ? (a.loai === 'so_do' ? 'Bản xác nhận v' : 'Bản chốt v') + v : a.loai === 'so_do' ? 'Bản nháp (chưa xác nhận)' : 'Bản nháp (chưa chốt)',
+      // Số đo gốc gửi nhóm thợ: kèm link mở thẳng tab Số đo để thợ xem và xác nhận (cần tài khoản đã được cấp quyền).
+      a.loai === 'so_do' && t.id ? (v ? 'Xem số đo: ' : 'Xem và xác nhận số đo: ') + V3.link({ man: 'ct', ct: t.id, tab: 'so-do' }) : null,
       'Người gửi: ' + String((window.BOOT && window.BOOT.email) || '').split('@')[0]
     ].filter(Boolean).join('\n');
     return dc ? dc[0] + '\n\n' + dong + '\n\n' + dc[1] : dong;
@@ -764,7 +808,8 @@
     const d = V3.hop({ tieuDe: 'Gửi Telegram · ' + (DomChungTu.LOAI[a.loai] || '') + (v ? ' v' + v : ' (bản nháp)'),
       hoiTruocKhiDong: () => !dangGui,
       than: h('div', { class: 'form', style: 'display:flex;flex-direction:column;gap:12px' },
-        v ? null : h('div', { class: 'bao' }, h('b', { text: 'Đây là bản nháp, chưa chốt.' }), ' Số trên tệp là số đang xem, có thể còn đổi. Nên chốt trước khi gửi cho khách.'),
+        v ? null : a.loai === 'so_do' ? h('div', { class: 'bao' }, h('b', { text: 'Tệp theo số đo hiện tại, ' }), 'ghi là bản nháp chờ thợ xác nhận.')
+          : h('div', { class: 'bao' }, h('b', { text: 'Đây là bản nháp, chưa chốt.' }), ' Số trên tệp là số đang xem, có thể còn đổi. Nên chốt trước khi gửi cho khách.'),
         h('label', { class: 'fld' }, h('span', { text: 'Gửi tới nhóm' }), chonNhom),
         h('div', { class: 'fld' }, h('span', { text: 'Gửi kèm' }), h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, chon.map(x => x.el))),
         h('label', { class: 'fld' }, h('span', { text: 'Chú thích' }), cap),

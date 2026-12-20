@@ -39,6 +39,14 @@
 .an-noi li small { color: var(--text-3); font-family: var(--mono); }
 .an-noi li.loi small { color: var(--red); font-family: var(--font); white-space: normal; }
 .an-noi li .nut { display: flex; gap: 4px; }
+.an-trang { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.an-trang figure { margin: 0; position: relative; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface-3); }
+.an-trang figure.to { grid-column: 1 / -1; }
+.an-trang .nen { display: block; width: 100%; border: 0; padding: 0; background: none; cursor: zoom-in; color: var(--text-2); font-size: 13px; }
+.an-trang .to .nen { cursor: zoom-out; }
+.an-trang img { display: block; width: 100%; height: 180px; object-fit: contain; }
+.an-trang .to img { height: auto; }
+.an-trang figcaption { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 4px 4px 10px; font-size: 13px; background: var(--surface); }
 dialog.an-lon { width: min(1100px, calc(100vw - 24px)); }
 dialog.an-lon .db { padding: 0; background: #0B1220; display: grid; place-items: center; min-height: 50vh; position: relative; }
 dialog.an-lon .db img { max-width: 100%; max-height: calc(100vh - 220px); object-fit: contain; display: block; }
@@ -61,9 +69,10 @@ dialog.an-lon .an-gc .gian { flex: 1; }
 /**
  * GĐ12 · Ảnh, video, tệp của công trình (GD12.md; YC-090, 066, 092). Máy chủ: server/TaiLieu.gs; quy tắc: DomTaiLieu.
  *  - Tab "Ảnh & tệp": lưới ảnh theo nhóm, xem lớn (← →), sửa nhóm / bước / ghi chú, xóa có Hoàn tác; kéo thả hoặc dán ảnh (Ctrl V).
- *  - Hàng tải lên chung cho cả app (khung nổi góc dưới): ảnh JPEG/PNG nén trên máy (cạnh dài 2048), tệp ≤ 4 MB gửi một lần,
+ *  - Hàng tải lên chung cho cả app (khung nổi góc dưới): ảnh JPEG/WebP nén trên máy (cạnh dài 2480), PNG và hình vẽ của tầng gửi nguyên tệp gốc; tệp ≤ 4 MB gửi một lần,
  *    lớn hơn gửi từng phần 4 MB; mất mạng thì hỏi Drive đã nhận tới đâu rồi gửi tiếp; mã tệp tạo trên máy nên gửi lại không trùng.
- *  - V3.ANH.theNho(ct, nhóm, tiêu đề): thẻ ảnh nhỏ cho Tổng quan / Nghiệm thu. V3.ANH.oKem(): ô "Kèm ảnh" cho hộp Báo sự cố.
+ *  - Ảnh số đo viết tay (19/12/2026): thẻ ở đầu tab Số đo, chụp nhiều trang, xem lại rồi bấm Gửi; vào nhóm Số đo, thư mục Drive của công trình.
+ *  - V3.ANH.theNho(ct, nhóm, tiêu đề): thẻ ảnh nhỏ cho Tổng quan / Nghiệm thu / Số đo. V3.ANH.oKem(): ô "Kèm ảnh" cho hộp Báo sự cố.
  * Ảnh nhỏ lấy từ link Drive; trình duyệt chặn được thì xin máy chủ (anhNho). Ảnh vừa tải trong phiên dùng bản trên máy.
  */
 (function () {
@@ -190,14 +199,17 @@ dialog.an-lon .an-gc .gian { flex: 1; }
         xong.forEach(x => { x.daBao = true; });
         const ct = [...new Set(xong.map(x => x.ctId))];
         V3.bao('Đã tải lên ' + xong.length + ' tệp' + (ct.length === 1 ? ' vào ' + ct[0] : '') + '.');
+        // Thư mục Drive vừa được tạo cùng tệp đầu tiên: lấy link để hiện ở thẻ Số đo (thợ không nhận link).
+        if (V3.coQuyen('nhan_vien')) ct.forEach(id => { if (st(id).ds && !st(id).thuMuc) tai(id, true); });
       }
     }
   }
 
-  // Ảnh JPEG/PNG/WebP lớn → nén JPEG trên máy (giữ chiều xoay của ảnh điện thoại). Đọc không được thì gửi nguyên tệp.
+  // Ảnh JPEG/WebP lớn → nén JPEG trên máy (giữ chiều xoay của ảnh điện thoại). Đọc không được thì gửi nguyên tệp.
+  // Hình vẽ của tầng (tangId) và PNG: gửi nguyên tệp gốc, nhà máy đọc số trên hình này (19/12/2026).
   async function chuanBi(v) {
     const f = v.file;
-    if (!/^image\/(jpeg|png|webp)$/i.test(v.mime) || typeof createImageBitmap !== 'function') return f;
+    if (v.tangId || !/^image\/(jpeg|webp)$/i.test(v.mime) || typeof createImageBitmap !== 'function') return f;
     let bm = null;
     try { bm = await createImageBitmap(f, { imageOrientation: 'from-image' }); } catch (e) { try { bm = await createImageBitmap(f); } catch (e2) { return f; } }
     try {
@@ -298,7 +310,7 @@ dialog.an-lon .an-gc .gian { flex: 1; }
   const NHAN_TEP = 'image/*,video/*,audio/*,.pdf,.xlsx,.xls,.docx,.doc,.txt,.csv,.heic,.heif,.dwg,.dxf,.zip';
   // Phải gọi ngay trong lúc bấm (trình duyệt điện thoại chỉ mở máy ảnh khi có thao tác bấm).
   function chon(kieu, xong) {
-    const inp = h('input', { type: 'file', style: 'position:fixed;left:-9999px', accept: kieu === 'anh' || kieu === 'chonAnh' ? 'image/*' : kieu === 'video' ? 'video/*' : NHAN_TEP });
+    const inp = h('input', { type: 'file', style: 'position:fixed;left:-9999px', accept: ['anh', 'chonAnh', 'nhieuAnh'].indexOf(kieu) >= 0 ? 'image/*' : kieu === 'video' ? 'video/*' : NHAN_TEP });
     if (kieu === 'anh' || kieu === 'video') inp.setAttribute('capture', 'environment'); else if (kieu !== 'chonAnh') inp.multiple = true;
     inp.addEventListener('change', () => { const f = [...(inp.files || [])]; inp.remove(); if (f.length) xong(f); });
     document.body.append(inp);
@@ -313,6 +325,59 @@ dialog.an-lon .an-gc .gian { flex: 1; }
       cham ? h('button', { type: 'button', class: c + ' pri', onclick: () => go('anh') }, ico('camera'), 'Chụp ảnh') : null,
       cham ? h('button', { type: 'button', class: c, onclick: () => go('video') }, ico('video'), 'Quay video') : null,
       h('button', { type: 'button', class: c + (cham ? '' : ' pri'), onclick: () => go('tep') }, ico('upload'), cham ? 'Chọn tệp' : 'Tải ảnh / tệp lên')
+    ];
+  }
+  // ---------- Ảnh số đo viết tay (19/12/2026) ----------
+  // Thợ đo ghi tay rồi chụp: bấm nút là mở máy ảnh, chụp xong xem lại, chụp thêm trang, bấm Gửi mới đưa lên.
+  // App tạo thư mục Drive của công trình nếu chưa có; tên tệp có mã công trình để tìm trên Drive ("TK-26-031 · Số đo · … · Viết tay trang 1.jpg").
+  const VIET_TAY = 'Viết tay';
+  function chupSoDo(ctId) { chon(cham ? 'anh' : 'nhieuAnh', f => hopGui(ctId, f)); }
+  function hopGui(ctId, dau) {
+    let ds = [], daHoi = false;
+    const luoi = h('div', { class: 'an-trang' }), nhac = h('p', { role: 'status', class: 'loi', hidden: true, style: 'margin:0' });
+    const gc = h('input', { type: 'text', maxlength: 200, placeholder: 'Vd: tầng 2 đo lại', autocomplete: 'off' });
+    const nutGui = h('button', { type: 'button', class: 'btn pri', autofocus: true, onclick: gui });
+    const them = f => { ds = ds.concat(f.map(x => ({ f: x, url: URL.createObjectURL(x) }))); ve(); };
+    function ve() {
+      daHoi = false; nhac.hidden = true;
+      thay(luoi, ds.map((x, i) => {
+        const img = h('img', { src: x.url, alt: 'Trang ' + (i + 1) });
+        img.addEventListener('error', () => img.replaceWith(h('span', { style: 'display:block;padding:24px 10px', text: x.f.name + ' (không xem trước được)' })));
+        const o = h('figure', null, h('button', { type: 'button', class: 'nen', 'aria-label': 'Phóng to trang ' + (i + 1), onclick: () => o.classList.toggle('to') }, img),
+          h('figcaption', null, 'Trang ' + (i + 1), h('button', { type: 'button', class: 'x', 'aria-label': 'Bỏ trang ' + (i + 1), onclick: () => { URL.revokeObjectURL(x.url); ds.splice(i, 1); ve(); } }, ico('x'))));
+        return o;
+      }));
+      nutGui.disabled = !ds.length;
+      thay(nutGui, ico('upload'), ds.length ? 'Gửi ' + ds.length + ' ảnh' : 'Gửi');
+    }
+    function gui() {
+      const ghi = gc.value.trim();
+      const tep = ds.map((x, i) => new File([x.f], VIET_TAY + ' trang ' + (i + 1) + '.' + (duoi(x.f.name) || 'jpg').toLowerCase(), { type: x.f.type }));
+      themTep(ctId, tep, { nhom: 'so_do', ghiChu: 'Số đo viết tay' + (ghi ? ': ' + ghi : '') });
+      ds.forEach(x => URL.revokeObjectURL(x.url)); ds = [];
+      d.dong();
+    }
+    const d = V3.hop({ tieuDe: 'Số đo viết tay · ' + ctId,
+      // Ảnh chụp từ trang web không nằm trong thư viện ảnh của máy: đóng khi chưa gửi là mất, nên hỏi lại một lần.
+      hoiTruocKhiDong: () => { if (!ds.length || daHoi) return true; daHoi = true; nhac.textContent = 'Còn ' + ds.length + ' ảnh chưa gửi. Đóng lần nữa sẽ bỏ các ảnh này.'; nhac.hidden = false; return false; },
+      khiDong: () => ds.forEach(x => URL.revokeObjectURL(x.url)),
+      than: h('div', { style: 'display:flex;flex-direction:column;gap:12px' },
+        h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Bấm vào ảnh để phóng to, kiểm tra chữ số đọc được rồi mới gửi.' }), luoi,
+        h('div', { class: 'chips' },
+          cham ? h('button', { type: 'button', class: 'btn', onclick: () => chon('anh', them) }, ico('camera'), 'Chụp thêm trang') : null,
+          h('button', { type: 'button', class: 'btn', onclick: () => chon('nhieuAnh', them) }, ico('image'), cham ? 'Chọn ảnh có sẵn' : 'Thêm ảnh')),
+        h('label', { class: 'fld' }, h('span', { text: 'Ghi chú (không bắt buộc)' }), gc), nhac),
+      chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.thuDong() }, 'Thôi'), nutGui) });
+    them(dau);
+  }
+  // Nút của thẻ "Ảnh số đo viết tay" ở tab Số đo.
+  function nutSoDo(ctId) {
+    const go = kieu => chon(kieu, f => themTep(ctId, f, { nhom: 'so_do' }));
+    return [
+      h('button', { type: 'button', class: 'btn pri', onclick: () => chupSoDo(ctId) }, ico('camera'), cham ? 'Chụp số đo viết tay' : 'Gửi ảnh số đo viết tay'),
+      cham ? h('button', { type: 'button', class: 'btn', onclick: () => go('video') }, ico('video'), 'Quay video') : null,
+      h('button', { type: 'button', class: 'btn', onclick: () => go('tep') }, ico('upload'), cham ? 'Chọn tệp' : 'Tải video / tệp'),
+      V3.PHIEU ? h('button', { type: 'button', class: 'btn', title: 'Tạo phiếu Excel trống (đã ghi sẵn mã và tên khách) trong thư mục Drive của công trình', onclick: e => V3.PHIEU.luuTrong(ctId, e.currentTarget) }, ico('sheet'), 'Phiếu trống vào Drive') : null
     ];
   }
   function keoTha(el, ctId, layO) {
@@ -488,13 +553,15 @@ dialog.an-lon .an-gc .gian { flex: 1; }
     const dang = HANG.filter(v => v.ctId === el._ct && dangTai(v) && (!el._nhom || v.nhom === el._nhom)).length;
     const xemHet = V3.aDi({ man: 'ct', ct: el._ct, tab: 'anh' }, { class: 'btn nho', onclick: () => { st(el._ct).loc = el._nhom; } }, 'Xem tất cả', ico('right'));
     thay(el,
-      h('div', { class: 'hang', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0' }, el._td, ds.length ? h('span', { class: 'muted mono', style: 'font-size:12px;font-weight:500', text: ' · ' + ds.length }) : null), xemHet),
+      h('div', { class: 'hang', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0' + (el._nhom === 'so_do' ? ';font-size:15px;font-weight:600' : '') }, el._td, ds.length ? h('span', { class: 'muted mono', style: 'font-size:12px;font-weight:500', text: ' · ' + ds.length }) : null), xemHet),
       !s.ds ? (s.tt === 'loi' ? h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Chưa tải được ảnh: ' + s.loi }) : h('div', { class: 'skel', style: 'height:64px' }))
         : ds.length ? h('div', { class: 'an-dai' }, ds.slice(0, 8).map(r => h('button', { type: 'button', title: r.ghiChu || tenHien(r.ten, r.congTrinh), 'aria-label': 'Xem ' + (r.ghiChu || tenHien(r.ten, r.congTrinh)), onclick: () => xemLon(el._ct, ds, r) }, hinh(el._ct, r, 200))))
           : h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: el._gy || 'Chưa có ảnh.' }),
       ds.length > 8 ? h('small', { class: 'muted', text: 'và ' + (ds.length - 8) + ' tệp khác' }) : null,
       dang ? h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:13px', text: 'Đang tải lên ' + dang + ' tệp…' }) : null,
-      coTai() ? h('div', { class: 'chips', style: 'margin-top:10px' }, nutTai(el._ct, () => ({ nhom: el._nhom || nhomMacDinh(el._ct) }), true)) : null);
+      el._nhom === 'so_do' && s.thuMuc ? h('p', { style: 'margin:8px 0 0;font-size:13px' }, h('a', { href: T.urlThuMuc(s.thuMuc), target: '_blank', rel: 'noopener' }, ico('folder'), ' Mở thư mục Drive của công trình')) : null,
+      coTai() && el._nhom === 'so_do' ? h('div', { class: 'chips', style: 'margin-top:10px' }, nutSoDo(el._ct))
+        : coTai() ? h('div', { class: 'chips', style: 'margin-top:10px' }, nutTai(el._ct, () => ({ nhom: el._nhom || nhomMacDinh(el._ct) }), true)) : null);
   }
   NGHE.add(() => THE.forEach(el => { if (el.isConnected) veThe(el); }));
 
@@ -528,19 +595,36 @@ dialog.an-lon .an-gc .gian { flex: 1; }
   }
   /** Hình vẽ cho bản in / PDF: { tangId: data URL } (máy chủ đọc ảnh thật, trình duyệt chụp được vào PDF). */
   // Tab Đặt kính gọi sẵn khi mở (bấm In không phải chờ máy chủ); các tầng tải song song, một hình chỉ hỏi máy chủ một lần (DANG_IN).
-  const IN = {}, DANG_IN = {};
+  const IN = {}, DANG_IN = {}, IN_HONG = {}; // IN_HONG: hình máy chủ báo không in được (mã tệp → lý do), không hỏi lại
+  // Tệp gốc dạng data URL. Tệp trên 4 MB máy chủ trả từng phần: ghép lại trên máy.
+  async function docGoc(ctId, id) {
+    let kq = await V3.goi('anhTamIn', { congTrinh: ctId, id });
+    if (kq.dataUrl) return kq.dataUrl;
+    if (!kq.b64) { IN_HONG[id] = kq.loi || 'không đọc được hình'; throw Error(IN_HONG[id]); }
+    const phan = [], { mime, kichThuoc } = kq;
+    for (let n = 0; ;) {
+      const b = Uint8Array.from(atob(kq.b64), c => c.charCodeAt(0));
+      phan.push(b); n += b.length;
+      if (n >= kichThuoc) break;
+      kq = await V3.goi('anhTamIn', { congTrinh: ctId, id, batDau: n });
+      if (!kq.b64) throw Error(kq.loi || 'không đọc được hết hình');
+    }
+    return 'data:' + mime + ';base64,' + await b64(new Blob(phan));
+  }
   // ma (GĐ13e, bản số đo đã xác nhận): { tangId: mã tệp } đã xác nhận, in đúng hình đó thay cho hình hiện có của tầng.
-  async function hinhIn(ctId, tangIds, ma) {
+  // loi (19/12/2026): truyền {} vào để nhận { tangId: lý do } của hình có mà không lấy được (bản in ghi rõ, không in như chưa có hình).
+  async function hinhIn(ctId, tangIds, ma, loi) {
     if (cu(ctId)) await tai(ctId);
+    if (!ma && !st(ctId).ds) throw Error(st(ctId).loi || 'chưa tải được danh sách ảnh');
     const theo = hinhTang(ctId), out = {};
     await Promise.all(tangIds.map(async t => {
       const r = ma ? (ma[t] ? { id: ma[t] } : null) : theo[t];
       if (!r) return;
-      if (IN[r.id] === undefined) {
-        IN[r.id] = await (DANG_IN[r.id] || (DANG_IN[r.id] = V3.goi('anhTamIn', { congTrinh: ctId, id: r.id })
-          .then(kq => kq.dataUrl || null, () => null).finally(() => { delete DANG_IN[r.id]; })));
-      }
-      if (IN[r.id]) out[t] = IN[r.id];
+      try {
+        if (IN_HONG[r.id]) throw Error(IN_HONG[r.id]);
+        if (!IN[r.id]) IN[r.id] = await (DANG_IN[r.id] || (DANG_IN[r.id] = docGoc(ctId, r.id).finally(() => { delete DANG_IN[r.id]; })));
+        out[t] = IN[r.id];
+      } catch (e) { if (loi) loi[t] = e.message; }
     }));
     return out;
   }

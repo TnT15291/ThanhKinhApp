@@ -39,12 +39,12 @@ const DomVatTu = (function () {
     loai: Object.freeze({ LOT: 'Lọt khung', PHU: 'Phủ khung', HEM: 'Hèm âm' }),
     // Kiểu lắp của tấm → loại kính của vật tư (GĐ13d)
     theoKieu: Object.freeze({ lot_khung: 'Lọt khung', tuy_chinh: 'Lọt khung', phu_bi: 'Phủ khung', khung_hem: 'Hèm âm' }),
-    mau: ['Màu ghi', 'Màu Trắng', 'Màu Cà Phê', 'Màu đen', 'Ghi bạc'], // gợi ý ô Màu keo
+    mau: ['Màu ghi', 'Màu Trắng', 'Màu Cà Phê', 'Màu đen', 'Ghi bạc'], // gợi ý màu (ô Màu keo ở thông số: DomCongTrinh.TS.mauKeo)
     kieuSap: ['Màu có sẵn', 'Sơn ngoài'],
     psOpt: ['Đặt theo báo giá', 'Không đặt'],
     dongOpt: ['Bỏ qua tấm này']
   });
-  // KIEU_SAP, MAU_SAP, V_OPT, KEP, BAT_NHO, LOAI:, VAI: là mục cũ (trước GĐ13d): vẫn nhận để lưu trữ cũ đọc được, không còn dùng để tính.
+  // KIEU_SAP, MAU_SAP, MAU_KEO, V_OPT, KEP, BAT_NHO, LOAI:, VAI: là mục cũ (trước GĐ13d): vẫn nhận để lưu trữ cũ đọc được, không còn dùng để tính.
   const KHOA_MUC = /^(KIEU_SAP|MAU_SAP|MAU_KEO|V_OPT|KEP|BAT_NHO|LOAI:|VAI:|PS:|DONG:)/;
   const LA_SO_MUC = /^(KEP|BAT_NHO)$/;
 
@@ -78,7 +78,8 @@ const DomVatTu = (function () {
   /**
    * o = { congTrinh, soDo, truMacDinh }. Trả q như V2: { khach, diaChi, loaiKinh, sapText, luuY, ts,
    *   kinh: [{so (STT tấm), tamId, nhom, kieuLap (của tấm), R, C, sl, m2}], vInox, vSpec, phatSinh, boQua, dichVu, dongLa, loi, dong, congM2 }.
-   *   ts = thông số công trình (GĐ13d): { sap, mauSap, son ('' | 'CÓ' | 'Không'), mauSon, batTo, batNho, kep, vInox } (chữ như ô).
+   *   ts = thông số công trình (GĐ13d): { sap, mauSap, son ('' | 'CÓ' | 'Không'), mauSon, batTo, batNho, kep, vInox, mauKeo } (chữ như ô;
+   *   mauKeo trống = theo màu sập).
    */
   function docDuLieu(o) {
     const ct = o.congTrinh || {}, tt = DomChungTu.thongTin(ct);
@@ -88,7 +89,7 @@ const DomVatTu = (function () {
     };
     const CT = DomCongTrinh, sap = CT.tachSap(ct.loaiSap), son = CT.tachSon(ct.mauSonNgoai), ly = CT.tachLuuY(ct.luuY);
     q.ts = { sap: sap.sap, mauSap: sap.mau, son: txt(son.co) === 'khong' ? 'Không' : son.co ? 'CÓ' : '', mauSon: son.mau,
-      batTo: str(ly.to), batNho: str(ly.nho), kep: str(ly.kep), vInox: str(ly.vinox) };
+      batTo: str(ly.to), batNho: str(ly.nho), kep: str(ly.kep), vInox: str(ly.vinox), mauKeo: str(ct.mauKeo) };
 
     const kq = DomSoDo.tinh(o.soDo, { truMacDinh: o.truMacDinh });
     let tangTruoc = null, nhom = '';
@@ -135,7 +136,7 @@ const DomVatTu = (function () {
   function tinh(q, inp) {
     inp = inp || {};
     const chan = q.loi.slice();
-    const sec = { A: [], B: [], C: [] };
+    const sec = { B: [], C: [] };
     const trongDs = ds => v => ds.indexOf(str(v)) >= 0 ? '' : 'chọn trong danh sách';
     function muc(s, key, ten, chiTiet, deXuat, ds, batBuoc, kiemTra, tuDo) {
       const chon = inp[key], coChon = str(chon) !== '';
@@ -164,8 +165,8 @@ const DomVatTu = (function () {
     if (coLot && !kieuSap) oTS('Chưa chọn Sơn ngoài (Có / Không): chưa tính sập', 'Chọn ô Sơn ngoài ở mục Thông số công trình đầu tab Số đo & vật tư');
     else if (coLot && !mauSap) oTS(kieuSap === 'Sơn ngoài' ? 'Chưa ghi màu sơn ngoài (hoặc Màu sập)' : 'Chưa chọn Màu sập');
 
-    // A. Màu keo: mặc định theo màu sập, sửa được.
-    const mauKeo = muc('A', 'MAU_KEO', 'Màu keo silicone', 'Mặc định theo màu sập', mauSap, VT.mau, false, null, true);
+    // Màu keo (17/12/2026): ô Màu keo ở thông số công trình, trống = theo màu sập. Lựa chọn MAU_KEO cũ ở Cần xác nhận không dùng nữa.
+    const mauKeo = str(ts.mauKeo) || mauSap;
 
     // Bát to, Bát nhỏ, Kẹp định vị, V inox: chép số ở thông số công trình.
     const soTS = v => { const n = num(v); return str(v) !== '' && n >= 0 ? n : null; };
@@ -219,7 +220,7 @@ const DomVatTu = (function () {
     const keo = m2Keo > 0 ? Math.ceil(m2Keo / VT.keoM2 - 1e-9) : 0;
 
     const items = [];
-    const tieuDe = { A: 'A. Màu keo', B: 'B. Vật tư phát sinh trong phụ kiện / lưu ý', C: 'C. Tấm chưa đủ số đo' };
+    const tieuDe = { B: 'A. Vật tư phát sinh trong phụ kiện / lưu ý', C: 'B. Tấm chưa đủ số đo' }; // bỏ mục Màu keo (17/12/2026): đánh lại chữ A, B
     Object.keys(sec).forEach(s => { if (sec[s].length) { items.push({ tieuDe: tieuDe[s] }); sec[s].forEach(x => items.push(x)); } });
 
     return { items, chan, kinh: q.kinh, pieces, quaKho, dem, m2Keo, keo, mauSap, mauKeo: str(mauKeo), ts,

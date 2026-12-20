@@ -4,7 +4,7 @@
 const V3_BANG_DS = ['CongTrinh', 'Buoc', 'ThanhToan', 'DanhMuc', 'NguoiDung'];
 // Cột gửi xuống trình duyệt cho màn danh sách (bớt cột để nhẹ). taoLuc: để biết bước mới thêm (apDungTu) có áp cho công trình không.
 const V3_COT_DS = {
-  CongTrinh: ['id', 'tenKhach', 'sdt', 'diaChi', 'loaiKinh', 'loaiSap', 'mauSonNgoai', 'ngayDat', 'ngayLap', 'luuY', 'linkDrive', 'trangThai', 'giaTri', 'suCo', 'buocHienTai', 'version', 'taoLuc', 'capNhatLuc', 'capNhatBoi'],
+  CongTrinh: ['id', 'tenKhach', 'sdt', 'diaChi', 'loaiKinh', 'loaiSap', 'mauSonNgoai', 'ngayDat', 'ngayLap', 'luuY', 'linkDrive', 'trangThai', 'giaTri', 'suCo', 'buocHienTai', 'version', 'taoLuc', 'capNhatLuc', 'capNhatBoi', 'mauKeo'],
   Buoc: ['id', 'congTrinh', 'buoc', 'ngay', 'nguoi', 'trangThai', 'ghiChu', 'version'],
   ThanhToan: ['id', 'congTrinh', 'ngay', 'soTien', 'buoc', 'hinhThuc', 'trangThai']
 };
@@ -127,9 +127,9 @@ function v3TenKhachIn_(p, nd) {
 }
 
 const V3_TRUONG_SUA_CT = ['tenKhach', 'sdt', 'diaChi', 'loaiKinh', 'loaiSap', 'mauSonNgoai', 'ngayDat', 'ngayLap', 'luuY', 'linkDrive'];
-function v3SachThongTin_(o) {
+function v3SachThongTin_(o, coKeo) {
   const vao = {};
-  V3_TRUONG_SUA_CT.forEach(k => { if (o && o[k] !== undefined) vao[k] = o[k]; });
+  V3_TRUONG_SUA_CT.concat(coKeo ? ['mauKeo'] : []).forEach(k => { if (o && o[k] !== undefined) vao[k] = o[k]; });
   const kt = DomCongTrinh.kiemTra(vao);
   if (!kt.ok) { const e = Error(Object.keys(kt.loi).map(k => DomCongTrinh.TEN_TRUONG[k] + ': ' + kt.loi[k]).join(' ')); e.ma = 'DU_LIEU'; e.chiTiet = kt.loi; throw e; }
   return kt.sach;
@@ -173,22 +173,33 @@ function v3SuaCongTrinh_(p, nd) {
   if (!Object.keys(td).length) throw Error('Không có gì để lưu.');
   const goc = {};
   Object.keys(td).forEach(k => { if (p.goc && p.goc[k] !== undefined) goc[k] = p.goc[k]; });
+  v3KeoTheoSap_(v3Ss_(), String(p.id), td);
   const r = dbGhi_(v3Ss_(), 'CongTrinh', String(p.id), td, { version: p.version, goc }, 'sửa thông tin');
   return { banGhi: dbSach_(r.banGhi), gop: !!r.gop, khongDoi: !!r.khongDoi };
 }
 
 /**
- * Form thông số đầu tab Số đo (GĐ13b, 17/12/2026): loại kính, sập, sơn ngoài, bát / kẹp / V inox (trong Lưu ý).
- * Thợ được sửa (công trình mình phụ trách), nên chỉ nhận 4 ô này. p = { id, thayDoi, version, goc } như suaCongTrinh.
+ * Màu keo theo màu sập (17/12/2026): đổi màu sập (hoặc màu sơn ngoài) mà không gửi kèm màu keo → bỏ màu keo riêng, keo lấy màu sập mới.
+ * Áp cho Sửa thông tin, phiếu nhập và form thông số. Thêm mauKeo vào td nếu cần; td có mauKeo thì bảo đảm sheet có cột.
  */
-const V3_TRUONG_THONG_SO = ['loaiKinh', 'loaiSap', 'mauSonNgoai', 'luuY'];
+function v3KeoTheoSap_(ss, id, td) {
+  if (td.mauKeo === undefined && ('loaiSap' in td || 'mauSonNgoai' in td)) DomCongTrinh.keoTheoSap(dbTim_(ss, 'CongTrinh', id), td);
+  if (td.mauKeo !== undefined) v3DamBaoCot_(ss, 'CongTrinh', td);
+}
+
+/**
+ * Form thông số đầu tab Số đo (GĐ13b, 17/12/2026): loại kính, sập, sơn ngoài, bát / kẹp / V inox (trong Lưu ý), màu keo.
+ * Thợ được sửa (công trình mình phụ trách), nên chỉ nhận các ô này. p = { id, thayDoi, version, goc } như suaCongTrinh.
+ */
+const V3_TRUONG_THONG_SO = ['loaiKinh', 'loaiSap', 'mauSonNgoai', 'luuY', 'mauKeo'];
 function v3SuaThongSo_(p, nd) {
   const ss = v3Ss_(), id = String(p.id || ''), vao = {};
   V3_TRUONG_THONG_SO.forEach(k => { if (p.thayDoi && p.thayDoi[k] !== undefined) vao[k] = p.thayDoi[k]; });
   if (!Object.keys(vao).length) throw Error('Không có gì để lưu.');
   v3ChanThoNgoai_(ss, nd, id);
-  const td = v3SachThongTin_(vao), goc = {};
+  const td = v3SachThongTin_(vao, true), goc = {};
   Object.keys(td).forEach(k => { if (p.goc && p.goc[k] !== undefined) goc[k] = p.goc[k]; });
+  v3KeoTheoSap_(ss, id, td);
   const r = dbGhi_(ss, 'CongTrinh', id, td, { version: p.version, goc }, 'sửa thông số');
   return { banGhi: v3CtGui_(r.banGhi, nd), gop: !!r.gop, khongDoi: !!r.khongDoi };
 }
