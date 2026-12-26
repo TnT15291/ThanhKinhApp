@@ -185,8 +185,8 @@ function giaLapDrive(D, opts) {
     const bo = (k, e) => { if (f[k]) f[k].delete(String(e).toLowerCase()); (f.log = f.log || []).push('bo_' + k + ':' + e); };
     const ghiDuoc = () => { kiemQuyen(); if (f.chiXem && f.chiXem.has(D.env.email)) throw Error('Access denied: DriveApp (chỉ được xem thư mục).'); };
     return {
-      getId: () => id, getName: () => f.ten, isTrashed: () => !!f.rac, setTrashed: v => { f.rac = !!v; },
-      getOwner: () => (f.chu ? { getEmail: () => f.chu } : null), getEditors: () => ds('sua'), getViewers: () => ds('xem'),
+      getId: () => id, getName: () => f.ten, setName: t => { ghiDuoc(); f.ten = t; }, isTrashed: () => !!f.rac, setTrashed: v => { f.rac = !!v; },
+      getOwner: () => (f.chu || f.boi ? { getEmail: () => f.chu || f.boi } : null), getEditors: () => ds('sua'), getViewers: () => ds('xem'),
       addEditor: e => them('sua', e), addViewer: e => them('xem', e), removeEditor: e => bo('sua', e), removeViewer: e => bo('xem', e),
       createFolder: ten => { ghiDuoc(); const n = ma('FD'); dr.thuMuc.set(n, { ten, cha: id, boi: D.env.email }); return thuMuc(n); },
       createFile: b => { kiemQuyen(); const n = ma('FI'); dr.tep.set(n, { ten: b.getName(), mime: b.getContentType(), bytes: b.getBytes().slice(), cha: id, boi: D.env.email }); return tep(n); }
@@ -197,6 +197,7 @@ function giaLapDrive(D, opts) {
     if (!t) throw khongCo();
     return {
       getOwner: () => ({ getEmail: () => t.boi }),
+      moveTo: f => { if (t.boi !== D.env.email) throw Error('Access denied: DriveApp.'); t.cha = f.getId(); },
       getId: () => id, getName: () => t.ten, setDescription: d => { t.moTa = d; },
       getMimeType: () => t.mime, getSize: () => t.bytes.length, getBlob: () => blob(t.bytes, t.mime, t.ten),
       setTrashed: v => { if (t.boi !== D.env.email && D.env.email !== 'chu@gmail.com') throw Error('Access denied: chỉ chủ tệp bỏ vào thùng rác được.'); t.rac = !!v; },
@@ -224,9 +225,28 @@ function giaLapDrive(D, opts) {
       return traLoi(200, '', { Location: u });
     }
     if (dr.kho && url === dr.kho.url) return dr.kho.nhan(o);
-    // Đọc dấu appProperties của tệp (kho ảnh, 20/12/2026).
-    const mDau = /^https:\/\/www\.googleapis\.com\/drive\/v3\/files\/([^?]+)\?fields=appProperties$/.exec(String(url));
-    if (mDau) { const t = dr.tep.get(mDau[1]); return t ? traLoi(200, JSON.stringify(t.dau ? { appProperties: t.dau } : {})) : traLoi(404, '{}'); }
+    // Kho ảnh (20/12/2026): đọc thông tin tệp / thư mục, tìm bản đã chép theo dấu "goc", chép tệp.
+    const mTin = /^https:\/\/www\.googleapis\.com\/drive\/v3\/files(?:\/([^?\/]+))?(\/copy)?\?(fields=.*)$/.exec(String(url));
+    if (mTin) {
+      if (hd.Authorization !== 'Bearer tok:' + D.env.email) return traLoi(401, '{"error":{"message":"Invalid Credentials"}}');
+      const q = new URLSearchParams(mTin[3]);
+      if (!mTin[1]) {
+        const m = /^appProperties has \{ key='goc' and value='([\w-]+)' \} and '([\w-]+)' in parents and trashed=false$/.exec(q.get('q'));
+        if (!m) return traLoi(400, '{"error":{"message":"Invalid Value"}}');
+        return traLoi(200, JSON.stringify({ files: [...dr.tep].filter(([, x]) => x.dau && x.dau.goc === m[1] && x.cha === m[2] && x.boi === D.env.email && !x.rac).map(([id]) => ({ id })) }));
+      }
+      const t = dr.tep.get(mTin[1]), x = t || dr.thuMuc.get(mTin[1]);
+      if (!x || (mTin[2] && !t)) return traLoi(404, '{"error":{"message":"File not found"}}');
+      if (mTin[2]) {
+        const p = JSON.parse(o.payload), n = ma('FI');
+        dr.tep.set(n, { ten: p.name, mime: t.mime, bytes: t.bytes.slice(), cha: p.parents[0], boi: D.env.email, moTa: p.description, dau: p.appProperties });
+        dr.soChep = (dr.soChep || 0) + 1;
+        return traLoi(200, JSON.stringify({ id: n }));
+      }
+      const du = { ownedByMe: (x.chu || x.boi) === D.env.email, parents: x.cha ? [x.cha] : undefined, name: x.ten, description: x.moTa, appProperties: x.dau }, ra = {};
+      q.get('fields').split(',').forEach(k => { if (du[k] !== undefined) ra[k] = du[k]; });
+      return traLoi(200, JSON.stringify(ra));
+    }
     // Đọc một phần tệp gốc (alt=media + Range), như Drive API v3.
     const mTep = /^https:\/\/www\.googleapis\.com\/drive\/v3\/files\/([^?]+)\?alt=media/.exec(String(url));
     if (mTep) {

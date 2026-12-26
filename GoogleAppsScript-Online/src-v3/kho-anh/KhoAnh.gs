@@ -3,8 +3,9 @@
  * App V3 chạy dưới quyền người dùng nên tệp tải lên thuộc về người tải. App gọi script này (chạy bằng tài khoản chủ)
  * để tạo thư mục và mở phiên tải lên, nhờ vậy ảnh, tệp thuộc về chủ và tính vào dung lượng Drive của chủ.
  *
- * Link Web App này ai cũng gọi được, nên mọi lệnh phải kèm khóa, và script chỉ làm 4 việc dưới đây:
- *   - không đọc, không liệt kê nội dung Drive;
+ * Link Web App này ai cũng gọi được, nên mọi lệnh phải kèm khóa, và script chỉ làm 5 việc dưới đây:
+ *   - không trả nội dung hay danh sách tệp trong Drive của chủ;
+ *   - chỉ chép tệp của NGƯỜI KHÁC (đã chia sẻ cho chủ), không chép tệp riêng của chủ;
  *   - chỉ bỏ vào thùng rác được tệp do chính nó tạo (dấu appProperties, dự án khác không ghi được dấu này).
  */
 const KHO_DRIVE = 'https://www.googleapis.com/drive/v3/files/';
@@ -34,6 +35,14 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(kq)).setMimeType(ContentService.MimeType.JSON);
 }
 
+function khoDrive_(cach, duoi, than) {
+  const o = { method: cach, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } };
+  if (than) { o.contentType = 'application/json; charset=UTF-8'; o.payload = JSON.stringify(than); }
+  const r = UrlFetchApp.fetch(KHO_DRIVE.replace(/\/$/, duoi[0] === '?' ? '' : '/') + duoi, o);
+  if (r.getResponseCode() !== 200) throw Error('Google Drive báo lỗi ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 300));
+  return JSON.parse(r.getContentText());
+}
+
 const KHO_VIEC = {
   chao: () => ({ email: Session.getEffectiveUser().getEmail() }),
   // { cha, ten } → thư mục mới thuộc về chủ.
@@ -51,11 +60,32 @@ const KHO_VIEC = {
     if (!url) throw Error('Google Drive không trả địa chỉ tải lên.');
     return { url };
   },
+  // { id, thuMuc } → { id, cach }: tệp nằm trong thư mục công trình và thuộc về chủ.
+  //   Tệp của người khác: chép một bản của chủ ('chep'); đã chép lần trước thì trả bản đó, không chép trùng. Bản gốc giữ nguyên.
+  //   Tệp đã của chủ: để yên ('co_san'), hoặc chuyển sang thư mục mới nếu đang nằm trong thư mục của người khác ('chuyen').
+  nhanVe: p => {
+    const id = String(p.id || ''), thuMuc = String(p.thuMuc || '');
+    const t = khoDrive_('get', encodeURIComponent(id) + '?fields=ownedByMe,parents,name,description&supportsAllDrives=true');
+    const cha = (t.parents || [])[0] || '';
+    if (t.ownedByMe) {
+      if (cha === thuMuc) return { id, cach: 'co_san' };
+      // Tệp nằm trong thư mục của chính chủ (hoặc không rõ ở đâu) thì không đụng tới: có thể là tệp riêng.
+      if (!cha || khoDrive_('get', encodeURIComponent(cha) + '?fields=ownedByMe&supportsAllDrives=true').ownedByMe) return { id, cach: 'co_san' };
+      DriveApp.getFileById(id).moveTo(DriveApp.getFolderById(thuMuc));
+      return { id, cach: 'chuyen' };
+    }
+    const q = "appProperties has { key='goc' and value='" + id.replace(/[^\w-]/g, '') + "' } and '" + thuMuc.replace(/[^\w-]/g, '') + "' in parents and trashed=false";
+    const co = (khoDrive_('get', '?fields=files(id)&q=' + encodeURIComponent(q)).files || [])[0];
+    if (co) return { id: co.id, cach: 'chep' };
+    const meta = { name: t.name, parents: [thuMuc], appProperties: { khoAnh: '1', goc: id } };
+    if (t.description) meta.description = t.description;
+    return { id: khoDrive_('post', encodeURIComponent(id) + '/copy?fields=id&supportsAllDrives=true', meta).id, cach: 'chep' };
+  },
   // { id, bo: true = bỏ vào thùng rác, false = lấy ra }
   thungRac: p => {
     const id = String(p.id || '');
-    const r = UrlFetchApp.fetch(KHO_DRIVE + encodeURIComponent(id) + '?fields=appProperties', { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
-    const dau = r.getResponseCode() === 200 ? JSON.parse(r.getContentText()).appProperties : null;
+    let dau = null;
+    try { dau = khoDrive_('get', encodeURIComponent(id) + '?fields=appProperties').appProperties; } catch (e) { dau = null; }
     if (!dau || dau.khoAnh !== '1') throw Error('Tệp này không do kho ảnh tạo.');
     DriveApp.getFileById(id).setTrashed(!!p.bo);
     return { id };

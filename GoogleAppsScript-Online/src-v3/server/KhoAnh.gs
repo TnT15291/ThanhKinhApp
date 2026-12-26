@@ -78,3 +78,50 @@ function v3LuuKhoAnh_(p) {
   ghi(kho, 'nối kho ảnh');
   return { khoAnh: v3ThongTinKho_() };
 }
+
+/**
+ * Chuyển tệp cũ về chủ (21/12/2026): tệp, thư mục công trình có từ trước khi nối kho, hoặc tải lúc kho lỗi, còn thuộc về người tải.
+ *   p = {}: trả { ds: [mã công trình có thư mục hoặc tệp] }.
+ *   p = { congTrinh, sau? }: làm một công trình, dừng sau khoảng 15 giây để không quá giờ của Google. App gọi lại với `sau` đến khi xong.
+ *     Trả { xong, sau, chuyen: số tệp vừa về chủ, thuMucMoi, loi: [{ ten, cau }] }.
+ * Drive của Gmail thường không cho đổi chủ thẳng, nên tệp được chép thành bản của chủ rồi dòng TaiLieu trỏ sang bản mới.
+ * Bản gốc và thư mục cũ giữ nguyên (thư mục cũ thêm "(cũ)" ở đầu tên). Chạy lại nhiều lần không chép trùng.
+ */
+const V3_KHO_GIAY = 15;
+function v3ChuyenVeChu_(p) {
+  const ss = v3Ss_(), kho = v3Kho_(), batDau = Date.now();
+  if (!kho) throw Error('Chưa nối kho ảnh. Nối xong mới chuyển được tệp cũ về chủ.');
+  const tep = ss.getSheetByName('TaiLieu') ? dbDocBang_(ss, 'TaiLieu').filter(r => r.trangThai !== 'da_xoa' && r.fileId) : [];
+  const ctId = String((p && p.congTrinh) || '');
+  if (!ctId) {
+    const coTep = new Set(tep.map(r => r.congTrinh));
+    return { ds: dbDocBang_(ss, 'CongTrinh').filter(c => c.trangThai !== 'da_xoa' && (coTep.has(c.id) || DomTaiLieu.idThuMuc(c.thuMucHoSo))).map(c => c.id) };
+  }
+  const tm = v3ThuMucCuaChu_(ss, kho, ctId), kq = { xong: true, sau: '', chuyen: 0, thuMucMoi: tm.moi, loi: [] };
+  const con = tep.filter(r => r.congTrinh === ctId && String(r.id) > String(p.sau || '')).sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1));
+  for (let i = 0; i < con.length; i++) {
+    const r = con[i];
+    if (i && Date.now() - batDau > V3_KHO_GIAY * 1000) { kq.xong = false; break; }
+    try {
+      const m = v3KhoGoi_(kho, 'nhanVe', { id: String(r.fileId), thuMuc: tm.id });
+      if (m.id !== r.fileId) dbGhi_(ss, 'TaiLieu', r.id, { fileId: m.id }, {}, 'chuyển tệp về chủ file Dữ liệu');
+      if (m.cach !== 'co_san') kq.chuyen++;
+    } catch (e) { kq.loi.push({ ten: r.ten, cau: v3Loi_(e).slice(0, 200) }); }
+    kq.sau = r.id;
+  }
+  return kq;
+}
+// Thư mục công trình thuộc về chủ. Của người khác (họ xóa thư mục là mất cả ảnh bên trong) thì tạo thư mục mới của chủ và đổi sang.
+function v3ThuMucCuaChu_(ss, kho, ctId) {
+  const cuaChu = f => { const c = f && f.getOwner(); return !!c && String(c.getEmail()).toLowerCase() === kho.email; };
+  const doc = () => { const ct = dbTim_(ss, 'CongTrinh', ctId); if (!ct) throw Error('Không thấy công trình ' + ctId + '.'); return { ct, f: v3MoThuMuc_(DomTaiLieu.idThuMuc(ct.thuMucHoSo)) }; };
+  const nay = doc();
+  if (cuaChu(nay.f)) return { id: nay.f.getId(), moi: false };
+  return v3Khoa_(() => {
+    const { ct, f: cu } = doc();
+    if (cuaChu(cu)) return { id: cu.getId(), moi: false };
+    const moi = v3TaoThuMucCtK_(ss, ct, 'chuyển thư mục hồ sơ về chủ file Dữ liệu', (ten, cha) => DriveApp.getFolderById(v3KhoGoi_(kho, 'taoThuMuc', { cha: cha.getId(), ten }).id));
+    if (cu) { try { cu.setName('(cũ) ' + cu.getName()); } catch (e) { /* không đổi được tên thư mục cũ thì thôi */ } }
+    return { id: moi.getId(), moi: true };
+  }, 20000);
+}

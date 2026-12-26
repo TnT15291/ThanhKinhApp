@@ -373,5 +373,50 @@ phan('Kho ảnh: tệp thuộc về chủ file Dữ liệu (20/12/2026)', () => 
   ok(goi('chu@gmail.com', 'luuKhoAnh', { link: '' }).data.khoAnh.noi === false && tepCua(taiLen(goi, 'nv@gmail.com', ct, bytes(40)).id).boi === 'nv@gmail.com', 'bỏ nối: về như cũ');
 });
 
+phan('Kho ảnh: chuyển tệp cũ về chủ (21/12/2026)', () => {
+  const { D, dr, goi, doc } = moi(), props = {};
+  D.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) };
+  const CHU = 'chufile@gmail.com', dong = id => doc('TaiLieu', { caDaXoa: true }).find(x => x.id === id), tepCua = id => dr.tep.get(dong(id).fileId), ctCua = id => doc('CongTrinh').find(c => c.id === id);
+  dr.tep.set(D.ss.getId(), { ten: 'Dữ liệu', bytes: [], boi: CHU });
+  // Trước khi nối: nhân viên tạo thư mục, gửi 2 tệp (1 đã xóa); chủ gửi 1 tệp vào thư mục của nhân viên
+  const CT = 'TK-26-031', b1 = bytes(700, 3), a = taiLen(goi, 'nv@gmail.com', CT, b1, { ghiChu: 'Hình vẽ T1', tangId: 'tang1' }), x = taiLen(goi, 'nv@gmail.com', CT, bytes(50)), c = taiLen(goi, 'nv@gmail.com', CT, bytes(60, 5));
+  goi('nv@gmail.com', 'xoaTaiLieu', { id: x.id, version: 1 });
+  const gocA = dong(a.id).fileId, gocX = dong(x.id).fileId, gocC = dong(c.id).fileId, tmCu = ctCua(CT).thuMucHoSo;
+  dr.tep.get(gocC).boi = CHU;
+  ok(/Chưa nối kho ảnh/.test(goi('chu@gmail.com', 'chuyenVeChu', {}).error), 'chưa nối kho → báo, không làm gì');
+  const kho = dr.moKho(CHU);
+  goi('chu@gmail.com', 'luuKhoAnh', { link: kho.url, khoa: kho.khoa });
+  ok(/cần quyền Quản trị/.test(goi('nv@gmail.com', 'chuyenVeChu', {}).error), 'chỉ Quản trị chuyển được');
+  const ds = goi('chu@gmail.com', 'chuyenVeChu', {});
+  ok(ds.ok && ds.data.ds.includes(CT), 'danh sách công trình có tệp', ds);
+  // Mất kết nối ngay sau khi kho chép xong: chạy lại không chép trùng
+  const nhan = kho.nhan;
+  kho.nhan = o => { const r = nhan(o); if (/nhanVe/.test(o.payload)) throw Error('Address unavailable'); return r; };
+  const r0 = goi('chu@gmail.com', 'chuyenVeChu', { congTrinh: CT });
+  kho.nhan = nhan;
+  ok(r0.ok && r0.data.loi.length === 2 && dong(a.id).fileId === gocA && dr.soChep === 1, 'lỗi giữa chừng: báo từng tệp, app vẫn dùng tệp gốc', r0);
+  const r = goi('chu@gmail.com', 'chuyenVeChu', { congTrinh: CT }), tmMoi = ctCua(CT).thuMucHoSo, ta = tepCua(a.id);
+  ok(r.ok && r.data.xong && !r.data.loi.length && dr.soChep === 1, 'chạy lại: xong, không chép trùng', r);
+  ok(tmMoi !== tmCu && dr.thuMuc.get(tmMoi).boi === CHU && /^\(cũ\) /.test(dr.thuMuc.get(tmCu).ten) && !dr.thuMuc.get(tmCu).rac, 'thư mục công trình mới của chủ; thư mục cũ đổi tên, không xóa');
+  ok(ta.boi === CHU && ta.cha === tmMoi && giong(ta.bytes, b1) && ta.moTa === 'Hình vẽ T1' && dong(a.id).tangId === 'tang1' && dong(a.id).taoBoi === 'nv@gmail.com', 'tệp thuộc về chủ, đúng nội dung, còn gắn tầng và người tải');
+  ok(dr.tep.has(gocA) && !dr.tep.get(gocA).rac && dong(x.id).fileId === gocX, 'bản gốc còn nguyên; tệp đã xóa không đụng tới');
+  ok(dong(c.id).fileId === gocC && dr.tep.get(gocC).cha === tmMoi, 'tệp sẵn của chủ: chỉ chuyển sang thư mục mới');
+  const v = dong(a.id).version, r2 = goi('chu@gmail.com', 'chuyenVeChu', { congTrinh: CT });
+  ok(r2.data.chuyen === 0 && !r2.data.thuMucMoi && dong(a.id).version === v && ctCua(CT).thuMucHoSo === tmMoi, 'bấm lần nữa: không đổi gì', r2);
+  ok(goi('nv@gmail.com', 'xoaTaiLieu', { id: a.id, version: v }).data.thungRac && ta.rac, 'xóa tệp đã chuyển: vào thùng rác của chủ');
+  // Quá giờ: trả về giữa chừng, gọi tiếp bằng `sau`
+  const CT2 = goi('nv@gmail.com', 'taoCongTrinh', { thongTin: { tenKhach: 'Nhà chú Năm' } }).data.id;
+  kho.hong = true; const m1 = taiLen(goi, 'nv@gmail.com', CT2, bytes(30)), m2 = taiLen(goi, 'nv@gmail.com', CT2, bytes(31)); kho.hong = false;
+  const NgayTrong = D.g('Date'), nowThat = NgayTrong.now; let gio = 0;
+  NgayTrong.now = () => (gio += 9000);
+  const p1 = goi('chu@gmail.com', 'chuyenVeChu', { congTrinh: CT2 }), p2 = goi('chu@gmail.com', 'chuyenVeChu', { congTrinh: CT2, sau: p1.data && p1.data.sau });
+  NgayTrong.now = nowThat;
+  ok(p1.ok && !p1.data.xong && p1.data.chuyen === 1 && p2.data.xong && p2.data.chuyen === 1 && tepCua(m1.id).boi === CHU && tepCua(m2.id).boi === CHU, 'tệp tải lúc kho lỗi: chuyển được, chia nhiều lần gọi', [p1, p2]);
+  // Khóa kho không lấy được tệp riêng của chủ
+  dr.thuMuc.set('FDRIENG', { ten: 'Riêng', chu: CHU }); dr.tep.set('FIRIENG', { ten: 'Riêng.pdf', bytes: [1], cha: 'FDRIENG', boi: CHU });
+  const truoc = dr.soChep, kr = JSON.parse(kho.nhan({ payload: JSON.stringify({ khoa: kho.khoa, viec: 'nhanVe', id: 'FIRIENG', thuMuc: tmMoi }) }).getContentText());
+  ok(kr.data.cach === 'co_san' && dr.tep.get('FIRIENG').cha === 'FDRIENG' && dr.soChep === truoc, 'tệp riêng của chủ: kho không chép, không chuyển', kr);
+});
+
 console.log('\n' + (soLoi ? '✗ ' + soLoi + ' lỗi, ' : '✓ 0 lỗi, ') + soDat + ' phép kiểm đạt.');
 process.exitCode = soLoi ? 1 : 0;

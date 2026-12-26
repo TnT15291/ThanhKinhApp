@@ -115,6 +115,7 @@ const V3_API = {
   chiaSeLai: { quyen: 'quan_tri', fn: p => v3ChiaSeLai_(p) },
   luuThuMucTong: { quyen: 'quan_tri', fn: p => v3LuuThuMucTong_(p) },
   luuKhoAnh: { quyen: 'quan_tri', fn: p => v3LuuKhoAnh_(p) },
+  chuyenVeChu: { quyen: 'quan_tri', fn: p => v3ChuyenVeChu_(p) },
   luuDanhMuc: { quyen: 'quan_tri', fn: p => v3LuuDanhMuc_(p) },
   themNhieuDanhMuc: { quyen: 'quan_tri', fn: p => v3ThemNhieuDanhMuc_(p) },
   sapXepDanhMuc: { quyen: 'quan_tri', fn: p => v3SapXepDanhMuc_(p) },

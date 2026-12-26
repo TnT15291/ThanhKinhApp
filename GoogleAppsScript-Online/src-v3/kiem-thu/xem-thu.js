@@ -7,6 +7,7 @@
  * Chạy: node kiem-thu/xem-thu.js [cổng] [--app]
  *  --app: lấy giao diện từ app/ (bản build.js đã nén, đúng thứ đẩy lên Google) thay vì client/ + domain/.
  *  --app=<thư mục>: như trên nhưng từ thư mục khác (vd. bản `clasp clone` một version). Máy chủ giả vẫn chạy server/ + domain/.
+ *  --kho: có sẵn kho ảnh giả của chủ file, in link và khóa ra màn hình.
  *  Trang được nén gzip như Google khi trình duyệt chấp nhận.
  */
 'use strict';
@@ -72,7 +73,13 @@ if (process.argv.indexOf('--trong') < 0) gieoDongHP(D, 'TK-26-031');
 })();
 
 // GĐ12 · Ảnh & tệp: Drive giả (thư mục, tệp, tải từng phần). Ảnh nhỏ = chính ảnh đã tải (link drive.google.com không mở được ở đây).
-giaLapDrive(D, { anhThat: true });
+const dr = giaLapDrive(D, { anhThat: true });
+// --kho: mở sẵn một kho ảnh giả của chủ file (GĐ14), in link và khóa để dán thử vào Cài đặt → Drive & sao lưu.
+if (process.argv.indexOf('--kho') > 0) {
+  dr.tep.set(D.ss.getId(), { ten: 'Dữ liệu', bytes: [], boi: 'chufile@gmail.com' });
+  const kho = dr.moKho('chufile@gmail.com');
+  console.log('Kho ảnh giả: ' + kho.url + '  khóa: ' + kho.khoa);
+}
 
 function domainJs() {
   const ds = fs.readdirSync(path.join(ROOT, 'domain')).filter(f => f.endsWith('.js')).sort((a, b) => (a === 'chung.js' ? -1 : b === 'chung.js' ? 1 : a.localeCompare(b)));

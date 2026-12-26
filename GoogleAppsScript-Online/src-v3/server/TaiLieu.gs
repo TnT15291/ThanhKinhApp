@@ -53,31 +53,38 @@ function v3DocTaiLieu_(p, nd) {
   return { ds, thuMuc, tenKhach: ct.tenKhach || '', luc: dbBay_() };
 }
 
+function v3MoThuMuc_(id) { if (!id) return null; try { const f = DriveApp.getFolderById(id); return f.isTrashed() ? null : f; } catch (e) { return null; } }
 // Thư mục Drive của công trình. Có rồi thì mở; chưa có (hoặc đã bị xóa) thì tạo trong khóa và ghi mã vào CongTrinh.thuMucHoSo.
 // Ghi thẳng ô này, không tăng version: đây là chỗ để tệp, không phải dữ liệu người dùng sửa (không gây xung đột khi đang sửa thông tin).
 function v3ThuMucCt_(ss, ctId) {
-  const mo = id => { if (!id) return null; try { const f = DriveApp.getFolderById(id); return f.isTrashed() ? null : f; } catch (e) { return null; } };
+  const mo = v3MoThuMuc_;
   const coSan = mo(DomTaiLieu.idThuMuc((dbTim_(ss, 'CongTrinh', ctId) || {}).thuMucHoSo));
   if (coSan) return coSan;
   return v3Khoa_(() => {
     const ct = dbTim_(ss, 'CongTrinh', ctId);
     const vua = mo(DomTaiLieu.idThuMuc(ct.thuMucHoSo)); // người khác vừa tạo trong lúc chờ khóa
     if (vua) return vua;
-    const ch = v3CauHinhDoc_(ss), tong = String(ch.thuMucTongId || '');
-    if (!tong && !ch.thuMucHoSoId) throw Error('Chưa có thư mục Hồ sơ V3. Quản trị chạy menu THÀNH KÍNH V3 → 1. Cài đặt.');
-    // Thư mục tổng (GĐ13f) đã đặt mà không mở được: báo lỗi, không lặng lẽ tạo ở Hồ sơ V3 (thư mục công trình sẽ nằm rải rác).
-    let cha;
-    try { cha = DriveApp.getFolderById(tong || String(ch.thuMucHoSoId)); if (tong && cha.isTrashed()) throw Error('rac'); }
-    catch (e) { throw tong ? Error('Không mở được thư mục tổng đặt ở Cài đặt (đã xóa, hoặc bạn chưa có quyền). Nhờ quản trị kiểm tra Cài đặt → Drive & sao lưu.') : v3LoiQuyenHoSo_(e); }
-    const ten = DomTaiLieu.tenThuMuc(ct);
-    let f = v3QuaKho_(kho => DriveApp.getFolderById(v3KhoGoi_(kho, 'taoThuMuc', { cha: cha.getId(), ten }).id));
-    if (!f) try { f = cha.createFolder(ten); } catch (e) { throw v3LoiQuyenHoSo_(e); }
-    const b = dbBang_(ss, 'CongTrinh');
-    b.sh.getRange(ct._hang, b.viTri.thuMucHoSo + 1).setValue(f.getId());
-    dbNhatKyK_(ss, 'CongTrinh', ctId, 'sua', { thuMucHoSo: ct.thuMucHoSo || null }, { thuMucHoSo: f.getId() }, 'tạo thư mục hồ sơ');
-    dbDaGhi_('CongTrinh');
-    return f;
+    return v3TaoThuMucCtK_(ss, ct, 'tạo thư mục hồ sơ', (ten, cha) => {
+      const f = v3QuaKho_(kho => DriveApp.getFolderById(v3KhoGoi_(kho, 'taoThuMuc', { cha: cha.getId(), ten }).id));
+      if (f) return f;
+      try { return cha.createFolder(ten); } catch (e) { throw v3LoiQuyenHoSo_(e); }
+    });
   }, 20000);
+}
+// Tạo thư mục của công trình trong thư mục tổng / Hồ sơ V3 và ghi mã vào ô thuMucHoSo. tao(tên, thư mục cha) → thư mục mới. Đã giữ khóa.
+function v3TaoThuMucCtK_(ss, ct, ghiChu, tao) {
+  const ch = v3CauHinhDoc_(ss), tong = String(ch.thuMucTongId || '');
+  if (!tong && !ch.thuMucHoSoId) throw Error('Chưa có thư mục Hồ sơ V3. Quản trị chạy menu THÀNH KÍNH V3 → 1. Cài đặt.');
+  // Thư mục tổng (GĐ13f) đã đặt mà không mở được: báo lỗi, không lặng lẽ tạo ở Hồ sơ V3 (thư mục công trình sẽ nằm rải rác).
+  let cha;
+  try { cha = DriveApp.getFolderById(tong || String(ch.thuMucHoSoId)); if (tong && cha.isTrashed()) throw Error('rac'); }
+  catch (e) { throw tong ? Error('Không mở được thư mục tổng đặt ở Cài đặt (đã xóa, hoặc bạn chưa có quyền). Nhờ quản trị kiểm tra Cài đặt → Drive & sao lưu.') : v3LoiQuyenHoSo_(e); }
+  const f = tao(DomTaiLieu.tenThuMuc(ct), cha);
+  const b = dbBang_(ss, 'CongTrinh');
+  b.sh.getRange(ct._hang, b.viTri.thuMucHoSo + 1).setValue(f.getId());
+  dbNhatKyK_(ss, 'CongTrinh', ct.id, 'sua', { thuMucHoSo: ct.thuMucHoSo || null }, { thuMucHoSo: f.getId() }, ghiChu);
+  dbDaGhi_('CongTrinh');
+  return f;
 }
 
 // Ghi dòng TaiLieu (một lần cho mỗi mã: gửi lại thì trả dòng đã có).

@@ -534,17 +534,41 @@ table.tc.cd-bang .tag { margin-left: 4px; }
       if (thieu) { V3.bao('Dán đủ link và khóa của script Kho ảnh.', { loi: true }); thieu.focus(); return; }
       luu({ link: oLink.value, khoa: oKhoa.value }, e.currentTarget);
     } }, k.noi ? 'Đổi kho ảnh' : 'Kiểm tra và nối');
+    // Tệp, thư mục cũ còn thuộc về người tải → của chủ. Mỗi lần gọi một công trình (tối đa khoảng 15 giây), dừng giữa chừng thì bấm lại làm tiếp.
+    const nutChuyen = k.noi ? h('button', { type: 'button', class: 'btn', onclick: async e => {
+      const n = e.currentTarget, cu = n.textContent;
+      if (!await V3.xacNhan('Chuyển tệp cũ về chủ?', 'App chép ảnh, tệp và thư mục còn thuộc về người khác thành bản của ' + k.email + ' rồi dùng bản mới. Bản gốc không bị xóa; thư mục cũ thêm chữ "(cũ)" ở đầu tên. Đừng đóng trang khi đang chạy.', 'Chuyển')) return;
+      n.disabled = true;
+      let chuyen = 0; const loi = [];
+      try {
+        const ds = (await V3.goi('chuyenVeChu', {})).ds;
+        for (let i = 0; i < ds.length; i++) {
+          let sau = '', r;
+          do {
+            n.textContent = 'Đang chuyển công trình ' + (i + 1) + '/' + ds.length + '…';
+            try { r = await V3.goi('chuyenVeChu', { congTrinh: ds[i], sau }); } catch (er) { loi.push(ds[i] + ': ' + er.message); break; }
+            chuyen += r.chuyen; sau = r.sau; r.loi.forEach(x => loi.push(x.ten + ': ' + x.cau));
+          } while (!r.xong);
+        }
+        st.chuyenKQ = { chuyen, loi };
+      } catch (er) { V3.bao(er.message, { loi: true, giay: 12 }); n.disabled = false; n.textContent = cu; return; }
+      V3.bao(loi.length ? 'Còn ' + loi.length + ' chỗ chưa chuyển được, xem ở khung Ảnh, tệp thuộc về ai.' : 'Xong: ' + chuyen + ' tệp vừa về chủ.', { loi: !!loi.length, giay: 8 });
+      if (n.isConnected) lai();
+    } }, 'Chuyển tệp cũ về chủ') : null;
+    const kqC = st.chuyenKQ;
     const nutBo = k.noi ? h('button', { type: 'button', class: 'btn', onclick: async e => { const n = e.currentTarget; if (await V3.xacNhan('Bỏ nối kho ảnh?', 'Ảnh, tệp tải lên sau đó sẽ thuộc về người tải. Tệp đã có không bị đụng tới.', 'Bỏ nối')) luu({ link: '' }, n); } }, 'Bỏ nối') : null;
     return h('section', { class: 'card' }, h('h2', { text: 'Ảnh, tệp thuộc về ai' }),
       k.noi ? h('p', null, h('span', { class: 'tag xanh', text: 'Đã nối' }), ' Ảnh, tệp tải lên thuộc về ', h('b', { text: k.email }), ' (chủ file Dữ liệu) và tính vào dung lượng Drive của tài khoản này.')
         : h('p', null, h('span', { class: 'tag do', text: 'Chưa nối' }), ' Ảnh, tệp đang thuộc về tài khoản của người tải lên.'),
-      k.loi ? h('div', { class: 'loi', style: 'margin-bottom:10px', text: 'Lần lỗi gần nhất (' + new Date(k.loi.luc).toLocaleString('vi-VN') + '): ' + k.loi.cau + ' Tệp tải lúc đó có thể thuộc về người tải.' }) : null,
+      k.loi ? h('div', { class: 'loi', style: 'margin-bottom:10px', text: 'Lần lỗi gần nhất (' + new Date(k.loi.luc).toLocaleString('vi-VN') + '): ' + k.loi.cau + ' Tệp tải lúc đó có thể thuộc về người tải. Khi kho chạy lại, bấm "Chuyển tệp cũ về chủ".' }) : null,
+      kqC ? h('div', { class: kqC.loi.length ? 'loi' : 'muted', style: 'margin-bottom:10px' }, 'Vừa chuyển ' + kqC.chuyen + ' tệp về chủ.' + (kqC.loi.length ? ' Chưa chuyển được (bấm lại để thử tiếp):' : ' Mọi tệp trong app đã thuộc về chủ.'),
+        kqC.loi.length ? h('ul', null, kqC.loi.slice(0, 20).map(x => h('li', { text: x }))) : null) : null,
       h('label', { class: 'fld full' }, h('span', { text: 'Link script Kho ảnh' }), oLink),
       h('label', { class: 'fld full', style: 'margin-top:10px' }, h('span', { text: 'Khóa' }), oKhoa),
-      h('div', { class: 'act', style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px' }, nutLuu, nutBo),
+      h('div', { class: 'act', style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px' }, nutLuu, nutChuyen, nutBo),
       h('ul', { class: 'cd-hd' },
         h('li', { text: 'Script Kho ảnh phải do chính tài khoản chủ file Dữ liệu tạo. Khi nối, app gửi thử một tệp nhỏ, xem tệp có thuộc về chủ không rồi mới lưu.' }),
-        h('li', { text: 'Ảnh đã tải trước khi nối vẫn thuộc về người đã tải.' })));
+        h('li', { text: 'Ảnh tải trước khi nối vẫn thuộc về người đã tải, cho tới khi bấm "Chuyển tệp cũ về chủ" (nút hiện ra sau khi nối).' })));
   }
   function veSaoLuu() {
     const s = st.du.saoLuu || {}, td = s.tuDong || {}, cuoi = s.cuoi;
