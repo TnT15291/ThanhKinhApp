@@ -413,6 +413,37 @@ input.tentang:hover { border-color: var(--line); } input.tentang:focus { outline
 .luoi { display: flex; flex-direction: column; overflow-x: auto; }
 .luoi .tr { display: grid; grid-template-columns: 30px 72px 84px 84px 52px 70px 96px 96px minmax(110px, 1fr) 32px; align-items: center; gap: 4px; min-height: 36px; border-radius: 4px; }
 .rieng .luoi .tr { grid-template-columns: 30px 72px 84px 84px 52px 70px 96px 96px 58px 58px minmax(110px, 1fr) 32px; }
+/* 4 cạnh (GĐ15): Rộng trên, Rộng dưới, Cao trái, Cao phải, Chéo */
+.c4 .luoi .tr { grid-template-columns: 30px 72px 58px 58px 58px 58px 58px 52px 70px 96px 96px minmax(110px, 1fr) 32px; }
+.c4.rieng .luoi .tr { grid-template-columns: 30px 72px 58px 58px 58px 58px 58px 52px 70px 96px 96px 58px 58px minmax(110px, 1fr) 32px; }
+.luoi .tr.tam .kyc, .luoi .tr.tam .tom, .luoi .tr.tam .sln { display: none; }
+.luoi button.stt { border: 0; background: none; cursor: pointer; border-radius: 4px; height: 30px; padding: 0 4px 0 0; }
+.luoi button.stt:hover { color: var(--brand); text-decoration: underline; }
+.luoi .nm.lech { color: var(--red); font-weight: 600; }
+.luoi .tr.tam.lech { box-shadow: inset 3px 0 0 var(--red); } .luoi .tr.tam.lech.hv { box-shadow: inset 3px 0 0 var(--red), inset 6px 0 0 var(--info); }
+input.c-rong2, input.c-cao2, input.c-cheo { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.nhan { display: inline-block; font: 700 10px/16px var(--font); font-style: normal; padding: 0 5px; border-radius: 4px; margin-left: 4px; vertical-align: 1px; background: var(--surface-3); color: var(--text-2); }
+.nhan.lech { background: var(--red-soft); color: var(--red); } .nhan.hv { background: var(--info-soft); color: var(--info-ink); } .nhan.tb { background: var(--amber-soft); color: var(--amber); }
+/* Bảng sửa một tấm (GĐ15): hình tấm kính với 4 ô cạnh, chéo ở giữa */
+.ts { display: flex; flex-direction: column; gap: 12px; }
+.ts-hang { display: grid; grid-template-columns: 1fr 96px; gap: 10px; }
+.ts label, .ts .o { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); min-width: 0; }
+.ts input.c { height: 44px; font-size: 18px; }
+.ts4 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); grid-template-areas: ". rt ." "ct k cp" ". rd ."; gap: 8px; align-items: center; }
+.ts4 .rt { grid-area: rt; } .ts4 .rd { grid-area: rd; } .ts4 .ct { grid-area: ct; } .ts4 .cp { grid-area: cp; }
+.ts4 .k { grid-area: k; min-height: 120px; border: 2px solid var(--info); border-radius: 4px; display: flex; align-items: center; justify-content: center; padding: 8px;
+  background: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--line-2) 50%, transparent calc(50% + 1px)), var(--info-soft); }
+.ts4 .k .o { background: var(--surface); padding: 4px; border-radius: 6px; box-shadow: var(--sh-1); }
+.ts4 .k .muted { font-size: 12px; text-align: center; background: var(--surface); padding: 2px 6px; border-radius: 4px; }
+.ts4 input.c { text-align: center; }
+.ts-kq { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+.ts-kq b { font-variant-numeric: tabular-nums; } .ts-kq .lech { color: var(--red); font-weight: 600; } .ts-kq .xem { color: var(--amber); }
+.ts select { height: 44px; font-size: 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); padding: 0 8px; }
+.ts .x.hv-tam { width: auto; height: 44px; padding: 0 12px; gap: 6px; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; font-weight: 600; }
+.ts .x.hv-tam.co { color: var(--surface); background: var(--info); border-color: var(--info); }
+dialog.hop-tam { width: min(520px, calc(100vw - 24px)); }
+dialog.hop-tam[open] { display: flex; flex-direction: column; } dialog.hop-tam .db { flex: 1 1 auto; min-height: 0; max-height: none; } /* nút dưới luôn nằm trong màn hình */
+.ts-chan { display: flex; gap: 8px; width: 100%; } .ts-chan .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 8px; white-space: nowrap; } .ts-chan .btn.xoa-tam { flex: 0 0 48px; }
 /* Kiểu lắp (GĐ13c): nút kiểu tầng đang chọn nền đỏ; ô chọn kiểu từng tấm, tấm khác kiểu tầng chữ đỏ đậm */
 .seg.kieu button[aria-pressed="true"] { background: var(--red); color: #fff; }
 :root[data-theme="dark"] .seg.kieu button[aria-pressed="true"] { background: var(--red-line); color: #fff; }
@@ -510,16 +541,20 @@ dialog:has(.dan) { width: min(680px, calc(100vw - 24px)); }
   .now .act .btn { flex: 1 1 auto; min-height: 44px; }
   .hn-dau .seg { width: 100%; } .hn-dau .seg button { flex: 1; min-height: 40px; }
   .chip { min-height: 40px; }
-  /* Số đo: mỗi tấm thành một thẻ 2 hàng, ô to 44px */
+  /* Số đo: nút to 44px */
   .sd-thanh .btn { flex: 1 1 auto; min-height: 44px; } .sd-thanh .gian { display: none; } .sd-thanh .sync { width: 100%; } .sd-tong > .muted { width: 100%; }
   .tang { padding: 6px 8px 10px; }
   .tg-dau .seg.nho { width: 100%; } .tg-dau .seg.nho button { flex: 1 1 auto; min-height: 36px; padding: 0 6px; white-space: nowrap; }
+  /* Số đo (GĐ15): mỗi tấm một dòng gọn (ký hiệu, rộng × cao, SL, m²); chạm vào dòng mở bảng sửa tấm */
   .luoi .tr.th { display: none; }
-  .luoi .tr, .rieng .luoi .tr { grid-template-columns: 26px 1fr 1fr 1fr 56px 36px; grid-template-areas: "s k r c n x" "s g g m h ." "s l l . . ."; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line-3); border-radius: 0; }
-  .luoi .tr .stt { grid-area: s; align-self: start; padding-top: 12px; }
-  .luoi .tr .c-kyHieu { grid-area: k; } .luoi .tr .c-rong { grid-area: r; } .luoi .tr .c-cao { grid-area: c; } .luoi .tr .c-sl { grid-area: n; }
-  .luoi .tr .c-ghiChuNM, .luoi .tr .gco { grid-area: g; } .luoi .x.hv-tam { height: 40px; opacity: 1; } .luoi .tr .m2 { grid-area: m; } .luoi .tr .nm { grid-area: h; font-size: 12px; } .luoi .tr .xoa, .luoi .tr > span:last-child { grid-area: x; }
-  .rieng .luoi .tr { grid-template-areas: "s k r c n x" "s g g m h ." "s l l tr tc ."; } .luoi .tr select.kl { grid-area: l; height: 36px; font-size: 13px; } .luoi .tr .c-truRong { grid-area: tr; } .luoi .tr .c-truCao { grid-area: tc; }
+  .luoi .tr.tam, .rieng .luoi .tr.tam, .c4 .luoi .tr.tam, .c4.rieng .luoi .tr.tam { grid-template-columns: 24px minmax(0, 64px) minmax(0, 1fr) auto 64px; grid-template-areas: "s k t n m"; gap: 8px; min-height: 48px; padding: 2px 4px 2px 0; border-bottom: 1px solid var(--line-3); border-radius: 0; cursor: pointer; }
+  .luoi .tr.tam > input, .luoi .tr.tam > select, .luoi .tr.tam > .gco, .luoi .tr.tam > .nm, .luoi .tr.tam > .xoa { display: none; }
+  .luoi .tr.tam .stt { grid-area: s; pointer-events: none; } .luoi .tr.tam .m2 { grid-area: m; }
+  .luoi .tr.tam .kyc { grid-area: k; display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .luoi .tr.tam .tom { grid-area: t; display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .luoi .tr.tam .sln { grid-area: n; display: block; font: 500 14px var(--mono); color: var(--text-2); }
+  .luoi .tr.tam.trong .tom { color: var(--text-3); font-size: 14px; }
+  .luoi .tr.tam:active { background: var(--surface-2); }
   .luoi .tr.pk { grid-template-columns: 1fr 80px 64px 36px; grid-template-areas: none; }
   .luoi .tr.xem { background: var(--amber-soft); }
   input.c { height: 44px; font-size: 16px; } input.vitri { flex: 1 1 110px; height: 44px; font-size: 16px; }
@@ -604,7 +639,7 @@ table.ds tr.tang td { font-weight: 600; background: var(--surface-2); text-align
 /* Phần vật tư in chung trong bản số đo gốc (16/12/2026) */
 .a4 h2.a4-phan { font-size: 14px; margin: 16px 0 4px; padding-top: 6px; border-top: 1px solid #000; break-after: avoid; page-break-after: avoid; }
 .a4 .a4-phan-tt { margin: 0 0 6px; } /* bản số đo gốc: kiểu lắp gộp theo tầng (16/12/2026) */
-.a4-bang td.hv { text-align: center; font-style: italic; } .a4 .gc .hv b { color: #b00; } .a4-bang td.hvo { text-align: center; font-weight: bold; }
+.a4-bang td.hv { text-align: center; font-style: italic; } .a4 .gc .hv b, .a4 .gc .lech b { color: #b00; } .a4-bang td.hvo { text-align: center; font-weight: bold; }
 .a4-tho { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; border: 1.5px solid #000; padding: 4px 8px; margin: 2px 0 8px; font: 13px Arial, sans-serif; }
 .a4-tho .nhap { color: #b00; font-weight: bold; }
 .sdg .sdg-tho { margin: 0 0 6px; font-size: 14px; } .sdg p.bao, .sdg p.khop { margin: 0; font-size: 13px; }

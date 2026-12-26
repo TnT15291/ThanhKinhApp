@@ -45,8 +45,9 @@
     });
     // Khung hèm / Phủ khung: đơn tự ghi "Mài xiết …" trước ghi chú của tấm (DomChungTu.xietNhaMay). Gõ chữ "xiết" để ghi khác.
     const x = DomChungTu.xietNhaMay(d.kieuLap, v, d.nmCao, d.theoHinh || d.hinhVe); // tấm theo hình vẽ: không ghi mài xiết (16/12/2026)
-    if (!x) return o;
-    return [h('small', { class: 'muted', style: 'display:block;font-size:11px', title: 'Gõ chữ "xiết" vào ghi chú để ghi cách mài xiết khác', text: 'Tự ghi: ' + DomChungTu.chuGhiChu({ xiet: x }) }), o];
+    const lech = d.nmCanh && !d.hinhVe ? DomChungTu.chuLech(d.nmCanh) : ''; // tấm lệch (GĐ15): đơn tự ghi 4 cạnh
+    if (!x && !lech) return o;
+    return [h('small', { class: 'muted', style: 'display:block;font-size:11px', title: x ? 'Gõ chữ "xiết" vào ghi chú để ghi cách mài xiết khác' : null, text: 'Tự ghi: ' + DomChungTu.chuGhiChu({ xiet: x, lech }) }), o];
   }
 
   function noiDung() {
@@ -104,7 +105,7 @@
         h('thead', null, h('tr', null, ['#', 'Ký hiệu', 'Đo (R×C)', 'Trừ', 'Đặt (R×C)', 'SL', 'm²', 'Ghi chú nhà máy'].concat(tho ? [] : ['Tiền nhập']).map((t, i) => h('th', { class: [2, 3, 4, 5, 6, 8].indexOf(i) >= 0 ? 'so' : null, text: t })))),
         h('tbody', null, kq.dong.map((d, i) => { const x = dk.dong[i]; return [V3.IN.hangTang(anh, dk.dong, i, tho ? 8 : 9), h('tr', { class: x.theoHinh ? 'hv' : x.m2 === null ? 'thieu' : null },
           h('td', { text: d.stt }), h('td', null, d.kyHieu || '', d.kieuLap === 'tuy_chinh' ? h('span', { class: 'tag', text: 'tùy chỉnh' }) : d.kieuLap === 'khung_hem' ? h('span', { class: 'tag', text: 'khung hèm' }) : null),
-          h('td', { class: 'so mono muted', text: (d.rong || '?') + '×' + (d.cao || '?') }), h('td', { class: 'so mono muted', text: d.truRong || d.truCao ? '−' + d.truRong + '/' + d.truCao : '0' }),
+          h('td', { class: 'so mono muted', text: d.canh ? DomSoDo.chuCap(d.canh.rTren, d.canh.rDuoi) + '×' + DomSoDo.chuCap(d.canh.cTrai, d.canh.cPhai) : (d.rong || '?') + '×' + (d.cao || '?') }), h('td', { class: 'so mono muted', text: d.truRong || d.truCao ? '−' + d.truRong + '/' + d.truCao : '0' }),
           h('td', { class: 'so mono', text: x.theoHinh ? 'Theo hình vẽ' : x.rong ? x.rong + '×' + x.cao : '—' }), h('td', { class: 'so', text: d.sl }), h('td', { class: 'so mono', text: m2(x.m2) }),
           h('td', { class: 'gc' }, ghiChuNM(id, d)), tho ? null : h('td', { class: 'so mono', text: V3.IN.tien(x.tienNhap) }))]; })),
         h('tfoot', null, h('tr', null, h('td', { colspan: 5, text: 'Tổng' }), h('td', { class: 'so', text: dk.tongTam }), h('td', { class: 'so mono', text: m2(dk.tongM2) }), h('td'), tho ? null : h('td', { class: 'so mono', text: V3.IN.tien(dk.tienNhap) })))))

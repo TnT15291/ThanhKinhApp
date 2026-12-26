@@ -138,7 +138,17 @@ const DomChungTu = (function () {
   /** Ghi chú nhà máy của một dòng đặt kính thành một chuỗi: "Theo hình vẽ, Mài xiết 2 cạnh chiều cao 1.790, mài bóng". */
   function chuGhiChu(d) {
     const x = d && d.xiet, dau = x ? x.chu + (x.so !== null && x.so !== undefined ? ' ' + soCham(x.so) : '') : '';
-    return [d && d.theoHinh ? CHU_THEO_HINH : '', dau, String((d && d.ghiChu) || '').trim()].filter(Boolean).join(', ');
+    return [d && d.theoHinh ? CHU_THEO_HINH : '', d && d.lech ? d.lech : '', dau, String((d && d.ghiChu) || '').trim()].filter(Boolean).join(', ');
+  }
+  /**
+   * Ghi chú tấm lệch (GĐ15). Đơn đặt kính: c = nmCanh → "Tấm lệch: rộng trên / dưới, cao trái / phải; chéo góc trên trái → dưới phải 2.230".
+   * Bản số đo gốc: c = canh (số thợ đo); lệch ≤ 20 mm thì ghi số đã lấy trung bình: "4 cạnh lệch ≤ 20 mm, tính 1.287 × 1.826".
+   */
+  function chuLech(c, d) {
+    if (!c) return '';
+    if (d && !c.laLechRong && !c.laLechCao) return '4 cạnh lệch ≤ ' + DomSoDo.LECH_TOI_DA + ' mm, tính ' + soCham(d.rong) + ' × ' + soCham(d.cao);
+    const phan = [c.rTren !== c.rDuoi ? 'rộng trên / dưới' : '', c.cTrai !== c.cPhai ? 'cao trái / phải' : ''].filter(Boolean);
+    return 'Tấm lệch: ' + phan.join(', ') + (c.cheo ? '; chéo góc trên trái → dưới phải ' + soCham(c.cheo) : '');
   }
 
   /**
@@ -150,11 +160,13 @@ const DomChungTu = (function () {
     const K = C(), dc = dcVao || {};
     const giaTang = dc.giaNhapTang || {}, chung = K.so(dc.giaNhap);
     const dong = kq.dong.map(d => {
-      const g = giaTang[d.tangId] !== undefined ? K.so(giaTang[d.tangId]) : chung, hinh = !!d.hinhVe;
+      const g = giaTang[d.tangId] !== undefined ? K.so(giaTang[d.tangId]) : chung, hinh = !!d.hinhVe, n = !hinh && d.nmCanh;
+      // Tấm lệch (GĐ15): ô Rộng "1269 / 1275" (trên / dưới), ô Cao "1808 / 1830" (trái / phải), m² theo đúng hình.
       const o = { stt: d.stt, tangId: d.tangId, tangTen: d.tangTen, tamId: d.tamId, kyHieu: d.kyHieu, kieuLap: d.kieuLap,
-        rong: hinh ? null : d.nmRong, cao: hinh ? null : d.nmCao, m2Tam: hinh ? null : d.nmM2Tam, sl: d.sl, m2: hinh ? null : d.nmM2, truRong: d.truRong, truCao: d.truCao,
+        rong: hinh ? null : n ? DomSoDo.chuCap(n.rTren, n.rDuoi) : d.nmRong, cao: hinh ? null : n ? DomSoDo.chuCap(n.cTrai, n.cPhai) : d.nmCao, m2Tam: hinh ? null : d.nmM2Tam, sl: d.sl, m2: hinh ? null : d.nmM2, truRong: d.truRong, truCao: d.truCao,
         ghiChu: d.ghiChuNM || '', xiet: xietNhaMay(d.kieuLap, d.ghiChuNM, d.nmCao, hinh), giaNhap: g, tienNhap: hinh || d.nmM2 === null || g === null ? null : K.gon(d.nmM2 * g) };
       if (hinh) o.theoHinh = true;
+      if (n) { o.canh = n; o.lech = chuLech(n); }
       return o;
     });
     const thieuGia = dong.filter(d => d.m2 !== null && d.giaNhap === null).length;
@@ -391,8 +403,11 @@ const DomChungTu = (function () {
   // Bảng số liệu gốc (15/12/2026): số đo như thợ đo, không giá; cột Hình vẽ = tấm cần hình vẽ riêng khi đặt nhà máy.
   function soDoGoc(kq) {
     const K = C();
+    // Tấm đo 4 cạnh (GĐ15): ô Rộng / Cao ghi hai số thợ đo, ghi chú nói rõ; m² là m² báo giá.
     const dong = kq.dong.map(d => ({ stt: d.stt, tangId: d.tangId, tangTen: d.tangTen, tamId: d.tamId, kyHieu: d.kyHieu, kieuLap: d.kieuLap,
-      rong: d.rong, cao: d.cao, m2Tam: d.m2Tam, sl: d.sl, m2: d.m2, ghiChu: d.ghiChuNM || '', hinhVe: !!d.hinhVe,
+      rong: d.canh ? DomSoDo.chuCap(d.canh.rTren, d.canh.rDuoi) : d.rong, cao: d.canh ? DomSoDo.chuCap(d.canh.cTrai, d.canh.cPhai) : d.cao,
+      m2Tam: d.m2Tam, sl: d.sl, m2: d.m2, ghiChu: d.ghiChuNM || '', hinhVe: !!d.hinhVe,
+      ...(d.canh ? { lech: chuLech(d.canh, d) } : {}),
       ...(d.kieuLap === 'tuy_chinh' ? { truRong: d.truRong, truCao: d.truCao } : {}) }));
     const phuKien = kq.phuKien.filter(p => p.ten).map(p => ({ id: p.id, ten: p.ten, donVi: p.donVi, sl: p.sl }));
     return { dong, phuKien, tongTam: kq.tongTam, tongM2: kq.tongM2, soHinhVe: dong.filter(d => d.hinhVe).length };
@@ -401,7 +416,7 @@ const DomChungTu = (function () {
   function soSanhSoDoGoc(cu, moi) {
     const ma = sd => { const m = new Map(); (sd.dong || []).forEach(d => m.set('t' + d.tamId, d)); (sd.phuKien || []).forEach(p => m.set('p' + p.id, p)); return m; };
     const a = ma(cu), b = ma(moi), them = [], bot = [], doi = [];
-    const KHOA = ['rong', 'cao', 'sl', 'kyHieu', 'ghiChu', 'hinhVe', 'kieuLap', 'truRong', 'truCao', 'ten', 'donVi']; // mức trừ: chỉ dòng Tùy chỉnh có (in "Tùy chỉnh trừ 10/20")
+    const KHOA = ['rong', 'cao', 'sl', 'kyHieu', 'ghiChu', 'hinhVe', 'kieuLap', 'truRong', 'truCao', 'ten', 'donVi', 'lech']; // mức trừ: chỉ dòng Tùy chỉnh có (in "Tùy chỉnh trừ 10/20")
     const gt = v => (v === undefined || v === null || v === false ? '' : String(v));
     b.forEach((d, k) => { const c = a.get(k); if (!c) them.push(d); else if (KHOA.some(x => gt(c[x]) !== gt(d[x]))) doi.push({ cu: c, moi: d }); });
     a.forEach((d, k) => { if (!b.has(k)) bot.push(d); });
@@ -474,5 +489,5 @@ const DomChungTu = (function () {
     return s;
   }
 
-  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, XIET_MAC_DINH, CHU_THEO_HINH, xietNhaMay, nangCapAnh, chuGhiChu, chuKieuLap, gopKieuLap, tangHinhVe, hinhSoDo, khacHinh, soDoGoc, soCham, IN_SDT, inSdt, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, gopKyHieu, congNoIn, kiemTraNhomTr, soSanh };
+  return { thoXem, nhapChoTho, anhChoTho, LOAI, TIEU_DE, TRANG_THAI_DON, GHI_CHU_MAC_DINH, XIET_MAC_DINH, CHU_THEO_HINH, xietNhaMay, nangCapAnh, chuGhiChu, chuLech, chuKieuLap, gopKieuLap, tangHinhVe, hinhSoDo, khacHinh, soDoGoc, soCham, IN_SDT, inSdt, idNhap, idBan, giaTri, lay, apDieuChinh, datKinh, canhBaoDatKinh, tomTatKhac, thongTin, anhChup, theoTang, gopKyHieu, congNoIn, kiemTraNhomTr, soSanh };
 })();

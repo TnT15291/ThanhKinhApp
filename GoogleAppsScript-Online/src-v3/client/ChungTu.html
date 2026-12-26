@@ -306,7 +306,7 @@
   const thanTheoTang = (a, ds, soCot, dong) => DomChungTu.theoTang(a, ds).map(t => t.dong.map((d, i) => dong(d, t.ky[i])));
   const tdKy = k => (k.gop ? td(k.ky, { class: k.phu ? 'ky phu' : 'ky', rowspan: k.gop }) : null);
   // Ghi chú nhà máy: "Mài xiết …" (chữ xanh, số chiều cao Khung hèm đậm bên phải như file cũ) rồi ghi chú riêng của tấm.
-  const tdGhiChu = d => h('td', { class: 'gc' }, d.theoHinh ? h('div', { class: 'hv' }, h('b', { text: DomChungTu.CHU_THEO_HINH })) : null, d.xiet ? h('div', { class: 'xiet' }, h('span', { text: d.xiet.chu }), d.xiet.so !== null && d.xiet.so !== undefined ? h('b', { text: DomChungTu.soCham(d.xiet.so) }) : null) : null,
+  const tdGhiChu = d => h('td', { class: 'gc' }, d.theoHinh ? h('div', { class: 'hv' }, h('b', { text: DomChungTu.CHU_THEO_HINH })) : null, d.lech ? h('div', { class: 'lech' }, h('b', { text: d.lech })) : null, d.xiet ? h('div', { class: 'xiet' }, h('span', { text: d.xiet.chu }), d.xiet.so !== null && d.xiet.so !== undefined ? h('b', { text: DomChungTu.soCham(d.xiet.so) }) : null) : null,
     d.ghiChu ? h('div', { text: d.ghiChu }) : null);
   function bangGia(a) {
     const bg = a.bg, nK = bg.dong.length;

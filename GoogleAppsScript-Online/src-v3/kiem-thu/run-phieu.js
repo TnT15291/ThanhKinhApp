@@ -401,6 +401,42 @@ function phieuSoDo(info, dong, cot) {
     }
   });
 
+  await phan('23/12/2026 · GĐ15: tấm 4 cạnh (Rộng dưới, Cao phải, Chéo)', async () => {
+    const COT = ['TT', 'Tầng / nhóm', 'Rộng', 'Cao', 'm²/tấm', 'SL', '∑ m²', 'Đơn giá (vnđ)', 'Ký hiệu tấm', 'Kiểu lắp', 'Ghi chú nhà máy', 'Cần hình vẽ', 'Rộng dưới', 'Cao phải', 'Chéo'];
+    const m = phieuSoDo({ ma: 'TK-X' }, [[1, 'T1', 1284, 1823, '', 1, '', '', '', 'Lọt khung', '', '', 1310, '', 2240], [2, '', 1000, 2000, '', 1],
+      [3, '', '1200 / 1230', '1500/1520', '', 2], [4, '', 900, 1500, '', 1, '', '', '', '', '', '', 'abc']], COT);
+    const p = P.doc({ sheets: { 'Số đo': m } }), t = p.soDo.tang[0].tam;
+    ok(p.ok && p.soDo.coCanh4, 'nhận cột 4 cạnh', p.loi);
+    ok(t[0].rong === 1284 && t[0].rong2 === 1310 && t[0].cheo === 2240 && t[0].cao2 === undefined, 'cột Rộng dưới, Chéo', t[0]);
+    ok(t[1].rong2 === undefined && t[1].cheo === undefined, 'ô trống: tấm vuông', t[1]);
+    ok(t[2].rong === 1200 && t[2].rong2 === 1230 && t[2].cao === 1500 && t[2].cao2 === 1520 && t[2].sl === 2, 'ô Rộng / Cao ghi "1200 / 1230" → hai cạnh', t[2]);
+    ok(t[3].rong2 === 'abc', 'chữ sai giữ nguyên để app báo "Cần xem lại"', t[3]);
+    const ht = { congTrinh: { id: 'TK-X', tenKhach: 'A', version: 1 }, soDo: { tang: [{ id: 'g1', ten: 'T1', kieuLap: 'lot_khung', tam: [
+      { id: 'p1', rong: 1284, cao: 1823, sl: 1 }, { id: 'p2', rong: 1000, rong2: 1050, cao: 2000, sl: 1 }, { id: 'p3', rong: 1200, cao: 1500, sl: 2 }, { id: 'p4', rong: 900, cao: 1500, sl: 1 }] }] } };
+    const kh = P.keHoach(p, ht, opts('nhan_vien')), sua = kh.soDo ? kh.soDo.ops.filter(o => o.loai === 'suaTam') : [], op = id => (sua.find(o => o.tamId === id) || {}).doi || {};
+    ok(op('p1').rong2 === 1310 && op('p1').cheo === 2240 && op('p2').rong2 === '' && op('p3').rong2 === 1230 && op('p3').cao2 === 1520, 'ghi 4 cạnh; ô trống trong phiếu có cột = bỏ cạnh thứ hai trên app', sua);
+    // Phiếu cũ không có cột 4 cạnh: giữ số 4 cạnh trên app
+    const cu = P.doc({ sheets: { 'Số đo': phieuSoDo({ ma: 'TK-X' }, [[1, 'T1', 1284, 1823, '', 1], [2, '', 1000, 2000, '', 1], [3, '', 1200, 1500, '', 2], [4, '', 900, 1500, '', 1]]) } });
+    const kc = P.keHoach(cu, ht, opts('nhan_vien'));
+    ok(!cu.soDo.coCanh4 && !kc.soDo, 'phiếu cũ không có cột 4 cạnh: không đổi gì', kc.soDo && kc.soDo.ops);
+    if (!ExcelJS) { console.log('    (bỏ qua phần .xlsx: chưa có exceljs)'); return; }
+    // Phiếu điền sẵn có tấm 4 cạnh: 3 cột mới sau "Cần hình vẽ", m²/tấm theo số báo giá, đọc lại không đổi gì.
+    const ht2 = { congTrinh: { id: 'TK-X', tenKhach: 'A', version: 1 }, soDo: { tang: [{ id: 'g1', ten: 'T1', kieuLap: 'lot_khung', tam: [
+      { id: 'p1', rong: 1284, rong2: 1310, cao: 1823, cao2: 1830, cheo: 2240, sl: 1 }, { id: 'p2', rong: 1284, rong2: 1290, cao: 1823, sl: 1 }, { id: 'p3', rong: 1000, cao: 2000, sl: 1 }] }] } };
+    const o = opts('nhan_vien');
+    const wb = P.taoSo(ExcelJS, 'nhan_vien', Object.assign({}, ht2, { dsBuoc: o.dsBuoc, dsTrangThai: o.dsTrangThai }));
+    const wb2 = new ExcelJS.Workbook(); await wb2.xlsx.load(await wb.xlsx.writeBuffer());
+    const ws = wb2.getWorksheet('Số đo'), h12 = ws.getRow(12).values, cot = ten => h12.findIndex(v => v === ten);
+    ok(cot('Cần hình vẽ') === 12 && cot('Rộng dưới') === 13 && cot('Cao phải') === 14 && cot('Chéo') === 15 && cot('Rộng TT') === 16 && ws.getCell('C12').value === 'Rộng' && ws.getCell('F12').value === 'SL',
+      'cột mới sau "Cần hình vẽ", Rộng / Cao / SL giữ chỗ', h12);
+    ok(ws.getCell(13, 13).value === 1310 && ws.getCell(13, 14).value === 1830 && ws.getCell(13, 15).value === 2240 && !ws.getCell(15, 13).value, 'điền sẵn số 4 cạnh', [ws.getCell(13, 13).value, ws.getCell(13, 15).value]);
+    const f = ws.getCell('E13').value;
+    ok(/MAX\(C13,M13\)/.test(f.formula) && /ROUND\(\(D13\+N13\)\/2,0\)/.test(f.formula) && Math.abs(f.result - 1310 * 1827 / 1e6) < 1e-9 && Math.abs(ws.getCell('E14').value.result - 1287 * 1823 / 1e6) < 1e-9,
+      'm²/tấm: lệch > 20 lấy cạnh lớn, ≤ 20 lấy trung bình', f);
+    const lai = P.keHoach(P.doc(P.docSo(wb2)), ht2, o);
+    ok(lai.soViec === 0, 'điền sẵn đọc lại: không đổi gì', lai.soDo && lai.soDo.ops);
+  });
+
   console.log('\n' + (soLoi ? '✗ ' + soLoi + ' lỗi, ' : '✓ ') + soDat + ' phép kiểm đạt' + (ExcelJS ? '' : ' (chưa kiểm phần .xlsx: thiếu exceljs)'));
   process.exit(soLoi ? 1 : 0);
 })();

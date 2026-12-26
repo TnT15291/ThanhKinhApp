@@ -116,11 +116,14 @@ const DomPhieu = (function () {
     ['tt', 'TT', '', 5], ['tang', 'Tầng / nhóm', '', 14], ['rong', 'Rộng', 'Kích thước (mm)', 9], ['cao', 'Cao', 'Kích thước (mm)', 9],
     ['m2Tam', 'm²/tấm', '', 9], ['sl', 'SL', '', 6], ['m2', '∑ m²', '', 10], ['donGia', 'Đơn giá (vnđ)', '', 13, 'nhan_vien'],
     ['kyHieu', 'Ký hiệu tấm', '', 11], ['kieuLap', 'Kiểu lắp', '', 15], ['ghiChuNM', 'Ghi chú nhà máy', '', 24], ['hinhVe', 'Cần hình vẽ', '', 9],
+    // Tấm 4 cạnh (GĐ15): Rộng = rộng trên, Cao = cao trái; đặt sau các cột cũ để Rộng, Cao, SL giữ chỗ quen.
+    ['rong2', 'Rộng dưới', 'Tấm lệch (trống = bằng)', 9], ['cao2', 'Cao phải', 'Tấm lệch (trống = bằng)', 9], ['cheo', 'Chéo', 'Tấm lệch (trống = bằng)', 9],
     ['ttRong', 'Rộng TT', 'Nghiệm thu thực tế', 9], ['ttCao', 'Cao TT', 'Nghiệm thu thực tế', 9], ['ttSl', 'SL TT', 'Nghiệm thu thực tế', 7]
   ];
   const NHAN_SD = [
     ['ttRong', /^rong (tt|thuc te)/], ['ttCao', /^cao (tt|thuc te)/], ['ttSl', /^(sl|so luong) (tt|thuc te)/],
-    ['tt', /^s?tt$/], ['tang', /^(tang|nhom)/], ['rong', /^rong$/], ['cao', /^cao$/], ['m2Tam', /\/ ?tam|dtich/],
+    ['rong2', /^rong (duoi|2)$/], ['cao2', /^cao (phai|2)$/], ['cheo', /^(duong )?cheo/],
+    ['tt', /^s?tt$/], ['tang', /^(tang|nhom)/], ['rong', /^rong( tren| 1)?$/], ['cao', /^cao( trai| 1)?$/], ['m2Tam', /\/ ?tam|dtich/],
     ['sl', /^(sl|so luong)$/], ['m2', /m²|m2|dien tich/], ['donGia', /don gia/], ['kyHieu', /ky hieu/], ['kieuLap', /kieu lap/], ['hinhVe', /hinh ve/], ['ghiChuNM', /ghi chu/]
   ];
   const COT_TD = [['buoc', 'Bước', 7], ['congViec', 'Công việc', 40], ['ngay', 'Ngày', 13], ['nguoi', 'Người phụ trách', 20], ['trangThai', 'Trạng thái', 14], ['ghiChu', 'Ghi chú', 40]];
@@ -171,13 +174,17 @@ const DomPhieu = (function () {
     const td = timTieuDe(m, NHAN_SD, ['rong', 'cao'], 20);
     if (!td) { cb.push('Sheet "' + SHEET.soDo + '": không thấy hàng tiêu đề có cột Rộng, Cao: bỏ qua số đo.'); return null; }
     // coHinhVe: phiếu có cột "Cần hình vẽ" (15/12/2026). Phiếu cũ không có cột này thì giữ nguyên đánh dấu trên app.
-    const c = td.cot, out = { tang: [], phuKien: [], coNT: false, coGia: false, coSoDo: false, thieuGia: 0, coHinhVe: !!c.hinhVe, coKieu: !!c.kieuLap };
+    // coCanh4 (GĐ15): phiếu có cột Rộng dưới / Cao phải / Chéo hoặc ô ghi hai số "1284 / 1310". Phiếu cũ không có thì giữ số 4 cạnh trên app.
+    const c = td.cot, out = { tang: [], phuKien: [], coNT: false, coGia: false, coSoDo: false, thieuGia: 0, coHinhVe: !!c.hinhVe, coKieu: !!c.kieuLap, coCanh4: !!(c.rong2 || c.cao2 || c.cheo) };
     let tg = null, ngat = false; // ngat: vừa qua hàng trống sau một cụm số đo
     const nhomMoi = (ten, kieu, r) => { tg = { ten: ten.slice(0, 60), kieu, tam: [], dong: r }; out.tang.push(tg); return tg; };
     for (let r = td.hang + 1; r <= Math.min(m.length, TOI_DA.hang); r++) {
       const a = fold(o(m, r, c.tt || 1));
       if (/^tong/.test(a)) break;
-      const ten = chu(o(m, r, c.tang)), vR = o(m, r, c.rong), vC = o(m, r, c.cao), vSL = o(m, r, c.sl), kieu = o(m, r, c.kieuLap);
+      const ten = chu(o(m, r, c.tang)), vSL = o(m, r, c.sl), kieu = o(m, r, c.kieuLap);
+      let vR = o(m, r, c.rong), vC = o(m, r, c.cao);
+      const hR = DomSoDo.tachHai(vR), hC = DomSoDo.tachHai(vC); // "1284 / 1310": rộng trên / dưới
+      if (hR) vR = hR[0]; if (hC) vC = hC[0];
       const gia = c.donGia ? o(m, r, c.donGia) : '';
       const coSo = x => chu(x) !== '' && soO(x) !== null;
       const laTam = (chu(vR) !== '' || chu(vC) !== '') && !(chu(vR) !== '' && soO(vR) === null && !coSo(vC));
@@ -213,6 +220,12 @@ const DomPhieu = (function () {
       const tam = { kyHieu: chu(o(m, r, c.kyHieu)).slice(0, 30), rong: coSo(vR) ? soO(vR) : chu(vR), cao: coSo(vC) ? soO(vC) : chu(vC),
         sl: soO(vSL), ghiChuNM: chu(o(m, r, c.ghiChuNM)).slice(0, 200), donGia: chu(gia) ? tien(gia) : null, tt: {}, dong: r, kieu: k || null };
       if (c.hinhVe) tam.hinhVe = DomSoDo.giaTriO('hinhVe', o(m, r, c.hinhVe));
+      [['rong2', hR], ['cao2', hC], ['cheo', null]].forEach(([k, hai]) => {
+        const v = c[k] ? o(m, r, c[k]) : '';
+        if (chu(v) !== '') tam[k] = coSo(v) ? soO(v) : chu(v); // chữ sai giữ nguyên để app báo "Cần xem lại"
+        else if (hai) tam[k] = hai[1];
+      });
+      if (hR || hC) out.coCanh4 = true;
       if (tam.sl === null) { if (chu(vSL)) cb.push('Hàng ' + r + ': SL "' + chu(vSL) + '" không phải số → 1.'); tam.sl = 1; }
       if (chu(gia) && tam.donGia === null) cb.push('Hàng ' + r + ': đơn giá "' + chu(gia) + '" không đọc được.');
       if (tam.donGia !== null) out.coGia = true; else out.thieuGia++;
@@ -309,7 +322,7 @@ const DomPhieu = (function () {
   function soSanhSoDo(cuVao, f, idMoi) {
     const SD = DomSoDo, cu = SD.chuan(cuVao), ops = [], thuTu = [], dung = new Set(), dem = { them: 0, sua: 0, xoa: 0, tangMoi: 0, tangXoa: 0, pkThem: 0, pkSua: 0, pkXoa: 0, nt: 0 };
     const gt = (k, v) => SD.giaTriO(k, v);
-    const TRUONG = f.coHinhVe ? TRUONG_TAM_PHIEU.concat('hinhVe') : TRUONG_TAM_PHIEU;
+    const TRUONG = TRUONG_TAM_PHIEU.concat(f.coHinhVe ? ['hinhVe'] : [], f.coCanh4 ? DomSoDo.CANH : []);
     const tamMoi = x => { const t = { id: idMoi() }; TRUONG.forEach(k => { const v = gt(k, x[k]); if (v !== '') t[k] = v; }); x.id = t.id; return t; };
     // Kiểu riêng của tấm (GĐ13c) so với kiểu tầng: chỉ khi phiếu ghi kiểu ở hàng đó; hàng không ghi = theo tầng.
     const rieng = (x, tang) => { const o = SD.kieuRieng(x.kieu, tang); x.kieuLap = o.kieuLap || ''; return o; };
@@ -711,6 +724,7 @@ const DomPhieu = (function () {
       ['• Có số đo trong phiếu thì bảng này là TOÀN BỘ số đo của công trình: tấm có trên app mà không có trong phiếu sẽ bị xóa. Muốn sửa số đo đã có, tải "phiếu điền sẵn" của công trình rồi sửa trên đó.', {}],
       ['• Cột "Cần hình vẽ": chọn "Có" ở tấm cần hình vẽ riêng khi đặt nhà máy (tấm xéo, khoét…). Vẫn ghi đủ Rộng, Cao để báo giá; đơn đặt kính bỏ số của tấm này và kèm hình vẽ của tầng (tải ở tab Số đo trên app).', {}],
       ...(ct ? [['• Ô "Thợ đo:" = người đi đo, phụ trách số liệu (người của bước đi đo ở Tiến độ). Tên này in ở đầu bản số đo gốc để thợ xác nhận trên app.', {}]] : []),
+      ['• Tấm lệch (đo 4 cạnh): cột Rộng là rộng trên, Cao là cao trái. Điền thêm "Rộng dưới", "Cao phải" (để trống nếu bằng cạnh kia) và "Chéo" (góc trên trái → góc dưới phải). Cũng gõ được "1284/1310" ngay trong ô Rộng, Cao. Lệch đến ' + DomSoDo.LECH_TOI_DA + ' mm app lấy trung bình; lệch hơn: báo giá lấy cạnh lớn, đơn nhà máy ghi 4 cạnh.', {}],
       ['• Cột "Nghiệm thu thực tế" (Rộng TT, Cao TT, SL TT): điền sau khi lắp, chỉ khi số thực tế khác số đặt.', {}]];
     if (nv) dongHD.push(['• Cột "Đơn giá": giá mỗi m² của tấm (phụ kiện: giá mỗi đơn vị). App ghi vào bản nháp báo giá; chốt báo giá vẫn làm trên app.', {}]);
     dongHD.push(['', {}], ['Sheet "Tiến độ"', { bold: true }],
@@ -780,7 +794,7 @@ const DomPhieu = (function () {
     // Hàng 11 (nhóm) + 12 (tên cột)
     hangTieuDe(ws, HANG_TIEU_DE, cot.map(c => [c[0], c[1], c[3]]));
     cot.forEach((c, i) => { if (c[2]) { const o2 = ws.getCell(HANG_TIEU_DE - 1, i + 1); o2.value = c[2]; o2.font = { bold: true, size: 9 }; o2.fill = nen(MAU.nen); o2.alignment = { horizontal: 'center' }; o2.border = vien(); } });
-    [['rong', 'cao'], ['ttRong', 'ttSl']].forEach(([a, b]) => { if (ci[a] && ci[b]) ws.mergeCells(HANG_TIEU_DE - 1, ci[a], HANG_TIEU_DE - 1, ci[b]); });
+    [['rong', 'cao'], ['rong2', 'cheo'], ['ttRong', 'ttSl']].forEach(([a, b]) => { if (ci[a] && ci[b]) ws.mergeCells(HANG_TIEU_DE - 1, ci[a], HANG_TIEU_DE - 1, ci[b]); });
     // Dữ liệu
     const dong = [], sd = DomSoDo.chuan(du.soDo), dc = du.dieuChinh || {}, g = soO;
     sd.tang.forEach(t => {
@@ -793,25 +807,30 @@ const DomPhieu = (function () {
         const kieuTg = t.kieuLap === 'tuy_chinh' && x && x.kieuLap === undefined && (x.truRong !== undefined || x.truCao !== undefined)
           ? { kieuLap: 'tuy_chinh', truRong: x.truRong !== undefined ? x.truRong : t.truRong, truCao: x.truCao !== undefined ? x.truCao : t.truCao } : t;
         dong.push({ tang: j ? '' : t.ten, kieuLap: tenKieu(kieuX || kieuTg) || tenKieu({ kieuLap: 'lot_khung' }), rong: x ? x.rong : '', cao: x ? x.cao : '', sl: x ? x.sl : '', kyHieu: x ? x.kyHieu || '' : '',
-          ghiChuNM: x ? x.ghiChuNM || '' : '', hinhVe: x && DomSoDo.laCo(x.hinhVe) ? 'Có' : '', donGia: gia === null ? '' : gia, ttRong: nt.rong, ttCao: nt.cao, ttSl: nt.sl });
+          ghiChuNM: x ? x.ghiChuNM || '' : '', hinhVe: x && DomSoDo.laCo(x.hinhVe) ? 'Có' : '', donGia: gia === null ? '' : gia, ttRong: nt.rong, ttCao: nt.cao, ttSl: nt.sl,
+          rong2: x ? x.rong2 : '', cao2: x ? x.cao2 : '', cheo: x ? x.cheo : '' });
       });
     });
     sd.phuKien.forEach((p2, j) => dong.push({ tang: j ? '' : 'Phụ kiện', rong: p2.ten, cao: p2.donVi || '', sl: p2.sl, donGia: g((dc.giaPhuKien || {})[p2.id]) === null ? '' : g((dc.giaPhuKien || {})[p2.id]) }));
     const soHang = Math.max(dong.length + 40, 120), cuoi = DONG_DAU + soHang - 1;
     const L = k => chuCot(ci[k]);
+    // m²/tấm theo số báo giá (GĐ15): có cạnh thứ hai thì lệch ≤ 20 mm lấy trung bình làm tròn, lệch hơn lấy cạnh lớn (như DomSoDo.capCanh).
+    const ktBao = (a, b, r) => { const A = L(a) + r, B = L(b) + r; return 'IF(ISNUMBER(' + B + '),IF(ABS(' + A + '-' + B + ')>' + DomSoDo.LECH_TOI_DA + ',MAX(' + A + ',' + B + '),ROUND((' + A + '+' + B + ')/2,0)),' + A + ')'; };
+    const soN = v => (typeof v === 'number' ? v : null);
+    const m2Bao = d => { if (soN(d.rong) === null || soN(d.cao) === null) return null; const R = DomSoDo.capCanh(d.rong, soN(d.rong2)).v, Cc = DomSoDo.capCanh(d.cao, soN(d.cao2)).v; return K.gon(R * Cc / 1e6); };
     for (let i = 0; i < soHang; i++) {
       const r = DONG_DAU + i, d = dong[i] || {};
       cot.forEach(c => {
         const o2 = ws.getCell(r, ci[c[0]]);
         o2.border = vien();
         if (c[0] === 'tt') { o2.value = { formula: 'IF(OR(ISNUMBER(' + L('rong') + r + '),ISTEXT(' + L('rong') + r + ')),ROW()-' + (DONG_DAU - 1) + ',"")', result: chu(d.rong) ? i + 1 : '' }; o2.font = { color: { argb: MAU.chi } }; return; }
-        if (c[0] === 'm2Tam') { const v = typeof d.rong === 'number' && typeof d.cao === 'number' ? K.gon(d.rong * d.cao / 1e6) : ''; o2.value = { formula: 'IF(AND(ISNUMBER(' + L('rong') + r + '),ISNUMBER(' + L('cao') + r + ')),' + L('rong') + r + '*' + L('cao') + r + '/1000000,"")', result: v }; o2.numFmt = '0.000'; o2.font = { color: { argb: MAU.chi } }; return; }
-        if (c[0] === 'm2') { const v = typeof d.rong === 'number' && typeof d.cao === 'number' && typeof d.sl === 'number' ? K.gon(d.rong * d.cao / 1e6 * d.sl) : ''; o2.value = { formula: 'IF(ISNUMBER(' + L('m2Tam') + r + '),' + L('m2Tam') + r + '*' + L('sl') + r + ',"")', result: v }; o2.numFmt = '0.000'; o2.font = { color: { argb: MAU.chi } }; return; }
+        if (c[0] === 'm2Tam') { const v = m2Bao(d); o2.value = { formula: 'IF(AND(ISNUMBER(' + L('rong') + r + '),ISNUMBER(' + L('cao') + r + ')),' + ktBao('rong', 'rong2', r) + '*' + ktBao('cao', 'cao2', r) + '/1000000,"")', result: v === null ? '' : v }; o2.numFmt = '0.000'; o2.font = { color: { argb: MAU.chi } }; return; }
+        if (c[0] === 'm2') { const v = m2Bao(d) !== null && typeof d.sl === 'number' ? K.gon(m2Bao(d) * d.sl) : ''; o2.value = { formula: 'IF(ISNUMBER(' + L('m2Tam') + r + '),' + L('m2Tam') + r + '*' + L('sl') + r + ',"")', result: v }; o2.numFmt = '0.000'; o2.font = { color: { argb: MAU.chi } }; return; }
         const v = d[c[0]];
         o2.value = v === undefined || v === null || v === '' ? null : v;
         o2.fill = nen(MAU.dien);
         if (c[0] === 'tang') o2.font = { bold: true };
-        if (['rong', 'cao', 'ttRong', 'ttCao'].indexOf(c[0]) >= 0) o2.numFmt = '0';
+        if (['rong', 'cao', 'ttRong', 'ttCao', 'rong2', 'cao2', 'cheo'].indexOf(c[0]) >= 0) o2.numFmt = '0';
         if (c[0] === 'donGia') o2.numFmt = '#,##0';
         if (c[0] === 'kieuLap') dsChon(ws, o2, DS_PHIEU.kieuLap);
         if (c[0] === 'tang') dsChon(ws, o2, DS_PHIEU.tang);

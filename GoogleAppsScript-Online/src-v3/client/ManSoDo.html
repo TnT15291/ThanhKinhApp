@@ -5,12 +5,18 @@
  * - Bàn phím: Enter xuống hàng (hết hàng thì thêm tấm), Shift+Enter lên, ↑↓ đổi hàng, Ctrl+Delete xóa tấm, Esc trả lại số cũ.
  * - Mỗi thay đổi là một thao tác (DomSoDo.apDung) áp ngay trên máy, gom lại gửi máy chủ sau ~0,7 giây (tự lưu).
  *   Mất mạng: thao tác nằm trong hàng đợi (localStorage), tự gửi lại khi có mạng. Ai sửa cùng ô trước thì giữ số của người đó.
+ * - 4 cạnh (GĐ15): Rộng = rộng trên, Cao = cao trái; thêm Rộng dưới, Cao phải, Chéo (bật "4 cạnh" hoặc tầng đã có tấm 4 cạnh).
+ * - Điện thoại (GĐ15): mỗi tấm một dòng gọn; chạm vào dòng mở bảng sửa tấm (hình tấm kính với 4 ô cạnh, nút Tấm trước / sau / mới).
+ *   Máy tính: bấm số thứ tự của tấm để mở bảng sửa.
  */
 (function () {
   'use strict';
   const { h, ico, K } = V3;
-  const O = ['kyHieu', 'rong', 'cao', 'sl', 'ghiChuNM', 'truRong', 'truCao'];
-  const TEN_O = { kyHieu: 'Ký hiệu', rong: 'Rộng', cao: 'Cao', sl: 'SL', ghiChuNM: 'Ghi chú nhà máy', truRong: 'Trừ rộng', truCao: 'Trừ cao' };
+  const TEN_O = { kyHieu: 'Ký hiệu', rong: 'Rộng', cao: 'Cao', sl: 'SL', ghiChuNM: 'Ghi chú nhà máy', truRong: 'Trừ rộng', truCao: 'Trừ cao', rong2: 'Rộng dưới', cao2: 'Cao phải', cheo: 'Chéo' };
+  const O4 = ['rong2', 'cao2', 'cheo']; // ô của tấm 4 cạnh
+  const laDT = () => window.matchMedia('(max-width: 899px)').matches; // điện thoại: danh sách gọn (Styles.html cùng mốc)
+  const coGo = v => v !== null && v !== undefined && String(v).trim() !== '';
+  const la4 = t => O4.some(k => coGo(t[k]));
   const KIEU = DomSoDo.KIEU_LAP.map(k => [k, DomSoDo.TEN_KIEU[k]]);
   const TEN_NGAN = { lot_khung: 'Lọt khung', phu_bi: 'Phủ khung', khung_hem: 'Khung hèm', tuy_chinh: 'Tùy chỉnh' }; // ô chọn kiểu của tấm (cột hẹp)
   const LS_Q = id => 'v3:sodo:q:' + id;
@@ -24,6 +30,7 @@
   const lsGhi = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* đầy: bỏ qua */ } };
   const coSua = () => V3.coQuyen('nhan_vien') || (V3.toi && V3.toi.vaiTro === 'tho' && V3.S.du && V3.S.du.buoc.some(b => b.congTrinh === cur && DomTienDo.laNguoi(b.nguoi, V3.toi.tenTho)));
   const truRieng = () => { try { return localStorage.getItem('v3:sodo:truRieng') === '1'; } catch (e) { return false; } };
+  const canh4 = () => { try { return localStorage.getItem('v3:sodo:canh4') === '1'; } catch (e) { return false; } };
   const fmtM2 = n => (n === null || n === undefined ? '' : (Math.round(n * 1000) / 1000).toLocaleString('vi-VN', { minimumFractionDigits: 0, maximumFractionDigits: 3 }));
   const oVal = v => (v === null || v === undefined ? '' : String(v));
 
@@ -119,17 +126,37 @@
       inputmode: k === 'kyHieu' || k === 'ghiChuNM' ? 'text' : k === 'rong' ? 'text' : 'decimal', 'aria-label': TEN_O[k] + ' ' + phu, readonly: !coSua(), placeholder: k === 'ghiChuNM' && coSua() ? 'Ghi chú NM' : null });
     return i;
   }
-  function veDong(tam, d, lyDo, tangTen, tg, rieng) {
+  function veDong(tam, d, lyDo, tangTen, tg, rieng, c4) {
     const nhan = (d ? 'tấm ' + d.stt : 'tấm trống') + ' ' + (tangTen || '');
-    return h('div', { class: 'tr' + (lyDo && lyDo.length ? ' xem' : '') + (d ? '' : ' trong') + (DomSoDo.laCo(tam.hinhVe) ? ' hv' : ''), 'data-tam': tam.id, role: 'row' },
-      h('span', { class: 'stt', text: d ? String(d.stt) : '·' }),
-      o(tam, 'kyHieu', nhan), o(tam, 'rong', nhan), o(tam, 'cao', nhan), o(tam, 'sl', nhan),
+    const nm = chuNM(d);
+    return h('div', { class: 'tr tam' + (lyDo && lyDo.length ? ' xem' : '') + (d ? '' : ' trong') + (d && d.lech ? ' lech' : '') + (DomSoDo.laCo(tam.hinhVe) ? ' hv' : ''), 'data-tam': tam.id, role: 'row' },
+      h('button', { type: 'button', class: 'stt', tabindex: '-1', title: 'Mở bảng sửa tấm (4 cạnh, đường chéo)', 'aria-label': 'Mở bảng sửa ' + nhan, onclick: () => moTam(tam.id), text: d ? String(d.stt) : '·' }),
+      o(tam, 'kyHieu', nhan), o(tam, 'rong', nhan), c4 ? o(tam, 'rong2', nhan) : null, o(tam, 'cao', nhan), c4 ? o(tam, 'cao2', nhan) : null, c4 ? o(tam, 'cheo', nhan) : null, o(tam, 'sl', nhan),
       h('span', { class: 'm2 mono', text: d ? fmtM2(d.m2) : '' }),
-      h('span', { class: 'nm mono', text: d && d.nmRong ? d.nmRong + '×' + d.nmCao : '', title: d ? 'Trừ ' + d.truRong + '×' + d.truCao + ' mm' : '' }),
+      h('span', { class: 'nm mono' + (d && d.nmCanh ? ' lech' : ''), text: nm.chu, title: nm.title }),
       chonKieu(tam, tg, nhan),
       rieng ? o(tam, 'truRong', nhan) : null, rieng ? o(tam, 'truCao', nhan) : null,
       h('span', { class: 'gco' }, o(tam, 'ghiChuNM', nhan), nutHinh(tam, d)),
-      coSua() ? h('button', { type: 'button', class: 'x xoa', tabindex: '-1', 'aria-label': 'Xóa ' + nhan, onclick: () => xoaTam(tam.id) }, ico('x')) : h('span'));
+      coSua() ? h('button', { type: 'button', class: 'x xoa', tabindex: '-1', 'aria-label': 'Xóa ' + nhan, onclick: () => xoaTam(tam.id) }, ico('x')) : h('span', { class: 'xoa' }),
+      // Dòng gọn trên điện thoại (ẩn trên máy tính)
+      h('span', { class: 'kyc', text: tam.kyHieu || '' }), h('span', { class: 'tom mono' }, tomTat(tam, d, tg)), h('span', { class: 'sln', text: d ? '×' + d.sl : '' }));
+  }
+  // Ô Nhà máy của lưới: tấm lệch ghi "4 cạnh" (chi tiết ở title và bảng sửa tấm).
+  function chuNM(d) {
+    if (!d || !d.nmRong) return { chu: '', title: d ? 'Trừ ' + d.truRong + '×' + d.truCao + ' mm' : '' };
+    const n = d.nmCanh;
+    if (!n) return { chu: d.nmRong + '×' + d.nmCao, title: 'Trừ ' + d.truRong + '×' + d.truCao + ' mm' };
+    return { chu: '4 cạnh', title: 'Tấm lệch. Nhà máy: rộng trên / dưới ' + DomSoDo.chuCap(n.rTren, n.rDuoi) + ', cao trái / phải ' + DomSoDo.chuCap(n.cTrai, n.cPhai) + (n.cheo ? ', chéo ' + n.cheo : ', chưa có chéo') + ' · ' + fmtM2(d.nmM2Tam) + ' m²/tấm' };
+  }
+  // Tóm tắt một tấm cho dòng gọn: "1290×1845" + nhãn Lệch / TB (lệch ≤ 20 mm, lấy trung bình) / HV / kiểu riêng.
+  function tomTat(tam, d, tg) {
+    if (!d) return ['Chưa nhập'];
+    const kt = (d.rong === null ? '?' : d.rong) + '×' + (d.cao === null ? '?' : d.cao), out = [kt];
+    if (d.lech) out.push(h('i', { class: 'nhan lech', text: 'Lệch' }));
+    else if (d.canh) out.push(h('i', { class: 'nhan tb', title: '4 cạnh lệch ≤ ' + DomSoDo.LECH_TOI_DA + ' mm: lấy trung bình', text: 'TB' }));
+    if (d.hinhVe) out.push(h('i', { class: 'nhan hv', text: 'HV' }));
+    if (d.kieuRieng) out.push(h('i', { class: 'nhan', text: TEN_NGAN[d.kieuLap] }));
+    return out;
   }
   // Kiểu lắp của tấm (GĐ13c 17/12/2026): mặc định theo tầng; chọn kiểu khác thì tấm mang kiểu riêng (mức trừ, mài xiết theo kiểu tấm).
   // Chọn lại đúng kiểu tầng = bỏ kiểu riêng. Rời Tùy chỉnh thì bỏ luôn mức trừ riêng của tấm.
@@ -234,11 +261,14 @@
     if (gon) return h('article', { class: 'tang', 'data-tang': tg.id }, dau);
     // Hiện 2 cột mức trừ khi bật "Mức trừ từng tấm" hoặc tầng có tấm kiểu Tùy chỉnh riêng.
     const rieng = truRieng() || tg.tam.some(t => t.kieuLap === 'tuy_chinh' && tg.kieuLap !== 'tuy_chinh');
-    const tieuDe = h('div', { class: 'tr th', role: 'row' }, ['#', 'Ký hiệu', 'Rộng', 'Cao', 'SL', 'm²', 'Nhà máy', 'Kiểu lắp'].concat(rieng ? ['Trừ R', 'Trừ C'] : [], ['Ghi chú NM · Hình vẽ', '']).map(t => h('span', { text: t })));
-    return h('article', { class: 'tang' + (rieng ? ' rieng' : ''), 'data-tang': tg.id }, dau,
-      h('div', { class: 'luoi', role: 'table', 'aria-label': 'Số đo ' + (tg.ten || '') }, tieuDe, tg.tam.map(t => veDong(t, dongCua.get(t.id), lyDo.get(t.id), tg.ten, tg, rieng))),
+    // Cột 4 cạnh (GĐ15): bật "4 cạnh" hoặc tầng đã có tấm đo 4 cạnh.
+    const c4 = canh4() || tg.tam.some(la4);
+    const cotKT = c4 ? ['R trên', 'R dưới', 'C trái', 'C phải', 'Chéo'] : ['Rộng', 'Cao'];
+    const tieuDe = h('div', { class: 'tr th', role: 'row' }, ['#', 'Ký hiệu'].concat(cotKT, ['SL', 'm²', 'Nhà máy', 'Kiểu lắp'], rieng ? ['Trừ R', 'Trừ C'] : [], ['Ghi chú NM · Hình vẽ', '']).map(t => h('span', { text: t })));
+    return h('article', { class: 'tang' + (rieng ? ' rieng' : '') + (c4 ? ' c4' : ''), 'data-tang': tg.id }, dau,
+      h('div', { class: 'luoi', role: 'table', 'aria-label': 'Số đo ' + (tg.ten || '') }, tieuDe, tg.tam.map(t => veDong(t, dongCua.get(t.id), lyDo.get(t.id), tg.ten, tg, rieng, c4))),
       oHinh(tg),
-      sua ? h('button', { type: 'button', class: 'btn nho them', onclick: () => themTam(tg.id, null) }, ico('plus'), 'Thêm tấm vào ' + (tg.ten || 'tầng')) : null);
+      sua ? h('button', { type: 'button', class: 'btn nho them', onclick: () => { const id = themTam(tg.id, null); if (id && laDT()) moTam(id); } }, ico('plus'), 'Thêm tấm vào ' + (tg.ten || 'tầng')) : null);
   }
   function vePhuKien(sd) {
     const sua = coSua();
@@ -267,7 +297,7 @@
           : h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Không có tấm nào cần xem lại.' }),
         soTrong && coSua() ? h('button', { type: 'button', class: 'btn nho', style: 'margin-top:10px', onclick: donTrong }, 'Dọn ' + soTrong + ' tấm trống') : null),
       h('section', { class: 'card phim' }, h('h2', { text: 'Phím tắt' }), h('ul', null,
-        ['Gõ 1284x1823x2 vào ô Rộng: điền rộng, cao, SL', 'Enter: xuống hàng (hàng cuối thì thêm tấm)', 'Shift+Enter, ↑ ↓: lên/xuống hàng', 'Ctrl+Delete: xóa tấm', 'Esc: trả lại số cũ', 'Dán nhiều dòng từ Excel/Zalo vào một ô: mở hộp Dán'].map(t => h('li', { text: t })))));
+        ['Gõ 1284x1823x2 vào ô Rộng: điền rộng, cao, SL', 'Bấm số thứ tự tấm: mở bảng sửa 4 cạnh, đường chéo','Enter: xuống hàng (hàng cuối thì thêm tấm)', 'Shift+Enter, ↑ ↓: lên/xuống hàng', 'Ctrl+Delete: xóa tấm', 'Esc: trả lại số cũ', 'Dán nhiều dòng từ Excel/Zalo vào một ô: mở hộp Dán'].map(t => h('li', { text: t })))));
   }
   function ve(focus) {
     if (!dangMo()) return;
@@ -286,13 +316,17 @@
       sua ? h('button', { type: 'button', class: 'btn', onclick: () => themTang('lot_khung') }, ico('plus'), 'Thêm tầng') : null,
       sua ? h('button', { type: 'button', class: 'btn', onclick: () => themTang('phu_bi') }, ico('plus'), 'Nhóm phủ khung') : null,
       h('label', { class: 'chip chon', title: 'Hiện 2 cột mức trừ riêng của từng tấm' }, h('input', { type: 'checkbox', checked: truRieng(), onchange: e => { try { localStorage.setItem('v3:sodo:truRieng', e.target.checked ? '1' : '0'); } catch (er) { /* bỏ qua */ } ve(); } }), 'Mức trừ từng tấm'),
+      laDT() ? null : h('label', { class: 'chip chon', title: 'Hiện cột Rộng dưới, Cao phải, Chéo cho mọi tầng (tầng đã có tấm 4 cạnh thì luôn hiện). Để trống ô dưới / phải khi hai cạnh bằng nhau.' },
+        h('input', { type: 'checkbox', checked: canh4(), onchange: e => { try { localStorage.setItem('v3:sodo:canh4', e.target.checked ? '1' : '0'); } catch (er) { /* bỏ qua */ } ve(); } }), 'Đo 4 cạnh'),
       h('span', { class: 'gian' }), el.tt, el.thuLai);
     el.ben = h('aside', { class: 'sd-ben' });
     const n = s.local.tang.length;
     const than = n ? s.local.tang.map((tg, i) => veTang(tg, kq, i, n))
       : [h('div', { class: 'card sd-rong' }, h('h2', { text: 'Chưa có số đo' }), h('p', { text: sua ? 'Dán bảng số đo từ Excel/Zalo, hoặc thêm tầng rồi gõ từng tấm.' : 'Chưa ai nhập số đo cho công trình này.' }),
         sua ? h('div', { class: 'foot', style: 'justify-content:center' }, h('button', { type: 'button', class: 'btn pri', onclick: () => moDan(null, '') }, 'Dán từ Excel / Zalo'), h('button', { type: 'button', class: 'btn', onclick: () => themTang('lot_khung') }, 'Thêm tầng T1')) : null)];
-    el.chinh = h('div', { class: 'sd-chinh', onkeydown: phim, onchange: doiO, onfocusout: doiO, onpaste: dan }, than, n || s.local.phuKien.length ? vePhuKien(s.local) : null);
+    // Điện thoại: chạm vào dòng tấm mở bảng sửa tấm.
+    const chamDong = e => { const r = laDT() && e.target.closest && e.target.closest('.tr.tam[data-tam]'); if (r) moTam(r.dataset.tam); };
+    el.chinh = h('div', { class: 'sd-chinh', onkeydown: phim, onchange: doiO, onfocusout: doiO, onpaste: dan, onclick: chamDong }, than, n || s.local.phuKien.length ? vePhuKien(s.local) : null);
     const dsVT = DomSoDo.dsViTri(V3.danhMuc('vi_tri_tang').map(x => x.ten));
     // Gỡ ô đang gõ khỏi trang sinh ra focusout → ghiO → ve lồng nhau: el.tt / el.ben của lần trong bị gỡ, khung tổng và "Đã lưu" trống. Bỏ qua focusout đó (chữ đang gõ đã giữ ở giu).
     dangThay = true;
@@ -303,6 +337,7 @@
       const x = q && root.querySelector('input' + q.replace(/^input/, ''));
       if (x) { if (giu.val !== undefined && !focus) x.value = giu.val; x.focus(); try { if (giu.s !== undefined && giu.s !== null) x.setSelectionRange(giu.s, giu.e); } catch (e) { /* ô số */ } if (focus) x.scrollIntoView({ block: 'nearest' }); }
     }
+    if (TS) TS.capNhat();
   }
   // Cập nhật số tính (m², nhà máy, tổng, Cần xem lại) mà không vẽ lại ô nhập.
   function veSo() {
@@ -314,12 +349,16 @@
       const d = dong.get(r.dataset.tam), l = ly.get(r.dataset.tam);
       r.querySelector('.stt').textContent = d ? String(d.stt) : '·';
       r.querySelector('.m2').textContent = d ? fmtM2(d.m2) : '';
-      r.querySelector('.nm').textContent = d && d.nmRong ? d.nmRong + '×' + d.nmCao : '';
-      r.classList.toggle('xem', !!(l && l.length)); r.classList.toggle('trong', !d);
+      const nm = chuNM(d), oNM = r.querySelector('.nm'), f = DomSoDo.timTam(s.local, r.dataset.tam);
+      oNM.textContent = nm.chu; oNM.title = nm.title; oNM.classList.toggle('lech', !!(d && d.nmCanh));
+      if (f) { r.querySelector('.kyc').textContent = f.tam.kyHieu || ''; r.querySelector('.tom').replaceChildren(...tomTat(f.tam, d, f.tang)); }
+      r.querySelector('.sln').textContent = d ? '×' + d.sl : '';
+      r.classList.toggle('xem', !!(l && l.length)); r.classList.toggle('trong', !d); r.classList.toggle('lech', !!(d && d.lech));
       dongBoHinh(r);
     });
     kq.tang.forEach(t => { const x = root.querySelector('[data-tong-tang="' + t.id + '"]'); if (x) x.textContent = t.soTam + ' tấm · ' + fmtM2(t.m2) + ' m²'; });
     veBen(kq); veTT();
+    if (TS) TS.capNhat();
   }
 
   // ---------- Sửa ô ----------
@@ -339,14 +378,15 @@
     if (v === cu.trim()) return false;
     if (inp.dataset.tam) {
       const f = DomSoDo.timTam(s.local, inp.dataset.tam), doi = {}, goc = {};
-      if ((k === 'rong' || k === 'cao' || k === 'kyHieu') && /\d\s*[x×*]\s*\d/i.test(v)) {
+      if ((k === 'rong' || k === 'cao' || k === 'kyHieu') && /\d\s*(\/\s*\d[\d.,]*\s*)?[x×*]\s*\d/i.test(v)) {
         const p = DomSoDo.phanTichDan(v).tam[0];
-        if (p) { doi.rong = p.rong; doi.cao = p.cao; if (/[x×*]\s*\d[\d.,]*\s*([x×*]|sl)\s*\d/i.test(v)) doi.sl = p.sl; else if (!oVal(f.tam.sl)) doi.sl = 1; if (p.kyHieu) doi.kyHieu = p.kyHieu; }
+        if (p) { doi.rong = p.rong; doi.cao = p.cao; Object.assign(doi, DomSoDo.canhCua(p)); if (/[x×*]\s*\d[\d.,]*(\s*\/\s*\d[\d.,]*)?\s*([x×*]|sl)\s*\d/i.test(v)) doi.sl = p.sl; else if (!oVal(f.tam.sl)) doi.sl = 1; if (p.kyHieu) doi.kyHieu = p.kyHieu; }
         else doi[k] = v;
       } else doi[k] = v;
       Object.keys(doi).forEach(x => { goc[x] = f.tam[x] === undefined ? '' : f.tam[x]; });
       if (Object.keys(doi).length > 1) inp.value = doi[k] === undefined ? cu : oVal(doi[k]); // "1200x1500" → 1200, để lần vẽ lại không giữ chuỗi vừa tách
-      lam([{ loai: 'suaTam', tamId: f.tam.id, doi, goc }], { veLai: Object.keys(doi).length > 1 });
+      // Ô 4 cạnh gõ ở bảng sửa tấm: vẽ lại lưới để tầng hiện cột 4 cạnh.
+      lam([{ loai: 'suaTam', tamId: f.tam.id, doi, goc }], { veLai: Object.keys(doi).length > 1 || (O4.indexOf(k) >= 0 && !inp.closest('.c4')) });
       if (Object.keys(doi).length === 1) inp.value = oVal(DomSoDo.timTam(st(cur).local, f.tam.id).tam[k]);
       return true;
     }
@@ -373,6 +413,7 @@
     return { ke: i >= 0 ? ds[i + buoc] : null, hien: ds[i] };
   }
   function denO(tamId, k) {
+    if (laDT()) { moTam(tamId); return true; } // điện thoại: ô nhập nằm trong bảng sửa tấm
     const x = root && root.querySelector('input[data-tam="' + tamId + '"][data-k="' + (k || 'rong') + '"]');
     if (x) { x.focus(); x.select(); x.scrollIntoView({ block: 'nearest' }); return true; }
     const s = st(cur), f = DomSoDo.timTam(s.local, tamId);
@@ -415,7 +456,8 @@
     const id = DomSoDo.idMoi(s.local);
     // Ký hiệu: lấy theo tấm phía trên (File Mẫu ghi T1, T1… cho cả tầng); tầng trống thì theo tên tầng.
     const ky = truoc ? (truoc.kyHieu || '') : (tg.kieuLap === 'phu_bi' ? '' : tg.ten || '');
-    lam([{ loai: 'themTam', tangId, sau: sau || null, tam: { id, kyHieu: ky, sl: 1 } }], { veLai: true, focus: { tam: id, k: k || 'rong' } });
+    lam([{ loai: 'themTam', tangId, sau: sau || null, tam: { id, kyHieu: ky, sl: 1 } }], { veLai: true, focus: laDT() ? null : { tam: id, k: k || 'rong' } });
+    return id;
   }
   function xoaTam(id, focus) {
     const s = st(cur), f = DomSoDo.timTam(s.local, id);
@@ -427,7 +469,8 @@
     const s = st(cur), id = DomSoDo.idMoi(s.local), tamId = DomSoDo.idMoi(s.local) + 'm';
     const ten = DomSoDo.tenTangMoi(s.local, kieuLap);
     const sau = kieuLap === 'phu_bi' ? null : (() => { const pb = s.local.tang.findIndex(t => t.kieuLap === 'phu_bi'); return pb > 0 ? s.local.tang[pb - 1].id : pb === 0 ? '^' : null; })();
-    lam([{ loai: 'themTang', sau, tang: { id, ten, kieuLap, tam: [{ id: tamId, kyHieu: kieuLap === 'phu_bi' ? '' : ten, sl: 1 }] } }], { veLai: true, focus: { tam: tamId, k: 'rong' } });
+    lam([{ loai: 'themTang', sau, tang: { id, ten, kieuLap, tam: [{ id: tamId, kyHieu: kieuLap === 'phu_bi' ? '' : ten, sl: 1 }] } }], { veLai: true, focus: laDT() ? null : { tam: tamId, k: 'rong' } });
+    if (laDT()) moTam(tamId);
   }
   async function xoaTang(tg) {
     const so = tg.tam.filter(t => oVal(t.rong) || oVal(t.cao)).length;
@@ -441,6 +484,111 @@
     lam([{ loai: 'donTrong' }], { veLai: true, cau: 'Đã dọn ' + ds.length + ' tấm trống.' });
   }
 
+  // ---------- Bảng sửa một tấm (GĐ15) ----------
+  /*
+   * Hình tấm kính với 4 ô cạnh (Rộng trên / dưới, Cao trái / phải), ô Chéo ở giữa khi tấm lệch; kết quả báo giá / nhà máy tính ngay.
+   * Ô nhập dùng chung data-tam / data-k với lưới nên lưu bằng ghiO(). Lưu xong chỉ cập nhật kết quả (capNhat), không dựng lại ô,
+   * để con trỏ và bàn phím điện thoại không mất. Enter: Rộng → Cao → SL → tấm sau; Rộng dưới → Cao phải → Chéo → SL.
+   */
+  let TS = null; // bảng đang mở: { id, d, than, chan, dung, capNhat }
+  const ENTER_SAU = { kyHieu: 'rong', rong: 'cao', cao: 'sl', sl: '+', rong2: 'cao2', cao2: 'cheo', cheo: 'sl', truRong: 'truCao' };
+  const dsTamThuTu = () => { const ds = []; st(cur).local.tang.forEach(tg => tg.tam.forEach(t => ds.push(t.id))); return ds; };
+  function moTam(tamId) {
+    if (!st(cur).local) return;
+    if (TS) { TS.id = tamId; TS.dung(); return; }
+    const than = h('div', { class: 'ts' }), chan = h('div', { class: 'ts-chan' });
+    const ghiDangGo = () => { const a = document.activeElement; if (a && than.contains(a)) ghiO(a); };
+    TS = { id: tamId, than, chan };
+    TS.d = V3.hop({ tieuDe: 'Sửa tấm', than, chan, hoiTruocKhiDong: () => { ghiDangGo(); return true; }, khiDong: () => { TS = null; } });
+    TS.d.dlg.classList.add('hop-tam');
+    TS.ghiDangGo = ghiDangGo;
+    than.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.k) ghiO(e.target); });
+    than.addEventListener('keydown', e => {
+      const t = e.target, k = t.dataset && t.dataset.k;
+      if (e.key !== 'Enter' || !k || t.tagName !== 'INPUT') return;
+      e.preventDefault(); ghiO(t);
+      const sau = ENTER_SAU[k];
+      if (sau === '+') { diTam(1, true); return; }
+      const x = sau && [sau, 'sl'].map(z => than.querySelector('input[data-k="' + z + '"]')).find(i => i && !i.closest('[hidden]'));
+      if (x) { x.focus(); x.select(); } else t.blur();
+    });
+    TS.dung = dungTam; TS.capNhat = capNhatTam;
+    dungTam();
+  }
+  // Sang tấm trước / sau (buoc ±1). them = hết tấm thì thêm tấm mới vào cuối tầng (Enter ở ô SL của tấm cuối).
+  function diTam(buoc, them) {
+    if (!TS) return;
+    TS.ghiDangGo();
+    const ds = dsTamThuTu(), i = ds.indexOf(TS.id), ke = ds[i + buoc];
+    const f = DomSoDo.timTam(st(cur).local, TS.id);
+    if (them && f && (!ke || !f.tang.tam.some(t => t.id === ke)) && coSua()) { TS.id = themTam(f.tang.id, TS.id); dungTam('rong'); return; }
+    if (ke) { TS.id = ke; dungTam('rong'); }
+  }
+  // Dựng lại cả bảng cho tấm TS.id (mở bảng, đổi tấm, đổi kiểu lắp).
+  function dungTam(focusK) {
+    const s = st(cur), f = TS && s.local && DomSoDo.timTam(s.local, TS.id);
+    if (!f) { if (TS) TS.d.dong(); return; }
+    const tam = f.tam, tg = f.tang, sua = coSua(), nhan = 'tấm';
+    const oi = (k, chu, ph, lop) => { const i = o(tam, k, nhan); if (k !== 'kyHieu' && k !== 'ghiChuNM') i.inputMode = 'decimal'; i.setAttribute('enterkeyhint', k === 'ghiChuNM' ? 'done' : 'next'); if (ph && sua) i.placeholder = ph; return h('label', { class: 'o ' + (lop || '') }, h('span', { text: chu }), i); };
+    const kl = chonKieu(tam, tg, nhan);
+    kl.addEventListener('change', () => setTimeout(() => { if (TS) dungTam(); }, 0)); // Tùy chỉnh: hiện ô mức trừ
+    const tru = truRieng() || DomSoDo.kieuTam(tam, tg) === 'tuy_chinh';
+    TS.than.replaceChildren(
+      h('div', { class: 'ts-hang' }, oi('kyHieu', 'Ký hiệu'), oi('sl', 'Số lượng')),
+      h('div', { class: 'ts4' },
+        oi('rong', 'Rộng trên', '', 'rt'), oi('cao', 'Cao trái', '', 'ct'), oi('cao2', 'Cao phải', '= trái', 'cp'), oi('rong2', 'Rộng dưới', '= trên', 'rd'),
+        h('div', { class: 'k' }, h('div', { class: 'ts-cheo' }, oi('cheo', 'Chéo ↘ (góc trên trái → dưới phải)')), h('span', { class: 'muted ts-goi', text: 'Hai cạnh bằng nhau thì để trống ô dưới / phải' }))),
+      h('div', { class: 'ts-kq', role: 'status' }),
+      h('label', { class: 'o' }, h('span', { text: 'Kiểu lắp (mặc định theo tầng)' }), kl),
+      tru ? h('div', { class: 'ts-hang', style: 'grid-template-columns:1fr 1fr' }, oi('truRong', 'Trừ rộng (mm)'), oi('truCao', 'Trừ cao (mm)')) : '',
+      h('div', { class: 'ts-hang', style: 'grid-template-columns:1fr auto;align-items:end' }, oi('ghiChuNM', 'Ghi chú nhà máy'), nutHinh(tam, null) || h('span'))); // replaceChildren(null) in ra chữ "null"
+    // Một hàng nút (điện thoại: hàng thứ hai bị đẩy khỏi màn hình): Trước, Sau, Thêm tấm, Xóa (chỉ biểu tượng).
+    const nut = (chu, fn, lop, nhanNut) => h('button', { type: 'button', class: 'btn ' + (lop || ''), onclick: fn, 'aria-label': nhanNut || null, title: nhanNut || null }, chu);
+    TS.nutTruoc = nut([ico('left'), 'Trước'], () => diTam(-1), '', 'Tấm trước');
+    TS.nutSau = nut(['Sau', ico('right')], () => diTam(1), '', 'Tấm sau');
+    TS.chan.replaceChildren(TS.nutTruoc, TS.nutSau,
+      sua ? nut([ico('plus'), 'Thêm'], () => { TS.ghiDangGo(); TS.id = themTam(tg.id, TS.id); dungTam('rong'); }, 'pri', 'Thêm tấm sau tấm này') : '',
+      sua ? nut(ico('trash'), () => {
+        const ds = dsTamThuTu(), i = ds.indexOf(TS.id), ke = ds[i + 1] || ds[i - 1], xoa = TS.id;
+        if (ke) TS.id = ke; // đổi trước khi xóa: vẽ lại sau khi xóa không thấy tấm thì bảng tự đóng
+        xoaTam(xoa);
+        if (ke && TS) dungTam();
+      }, 'nguy xoa-tam', 'Xóa tấm này') : '');
+    capNhatTam();
+    const x = focusK && TS.than.querySelector('input[data-k="' + focusK + '"]');
+    if (x && sua) { x.focus(); x.select(); }
+  }
+  // Cập nhật tiêu đề, kết quả, ô chéo và các ô không đang gõ (sau khi lưu, Hoàn tác, người khác sửa).
+  function capNhatTam() {
+    const s = st(cur), f = TS && s.local && DomSoDo.timTam(s.local, TS.id);
+    if (!f) { if (TS) TS.d.dong(); return; }
+    const kq = DomSoDo.tinh(s.local, { truMacDinh: s.truMD }), d = kq.dong.find(x => x.tamId === TS.id), tam = f.tam;
+    const lyDo = ((kq.canXem.find(c => c.tamId === TS.id) || {}).lyDo || []).filter(l => l !== 'trong');
+    TS.d.dlg.querySelector('#hop-t').textContent = (d ? 'Tấm ' + d.stt : 'Tấm chưa nhập') + ' · ' + (DomSoDo.tenTang(f.tang) || 'tầng');
+    TS.than.querySelectorAll('input[data-k]').forEach(i => { if (i !== document.activeElement) i.value = oVal(tam[i.dataset.k]); });
+    const coCheo = !!(d && d.lech) || coGo(tam.cheo);
+    TS.than.querySelector('.ts-cheo').hidden = !coCheo; TS.than.querySelector('.ts-goi').hidden = coCheo;
+    const hv = TS.than.querySelector('[data-hv]');
+    if (hv) { const co = DomSoDo.laCo(tam.hinhVe); hv.classList.toggle('co', co); hv.setAttribute('aria-pressed', co ? 'true' : 'false'); }
+    const m2 = n => fmtM2(n) + ' m²', dong = [];
+    if (!d) dong.push(h('span', { class: 'muted', text: 'Nhập rộng và cao của tấm.' }));
+    else {
+      dong.push(h('div', null, 'Báo giá: ', h('b', { text: (d.rong === null ? '?' : d.rong) + ' × ' + (d.cao === null ? '?' : d.cao) }), ' · ' + m2(d.m2Tam) + (d.sl > 1 ? ' × ' + d.sl : '')));
+      const c = d.canh, L = DomSoDo.LECH_TOI_DA;
+      if (c) [['Rộng', c.lechRong, c.laLechRong], ['Cao', c.lechCao, c.laLechCao]].forEach(([ten, mm, lech]) => {
+        if (mm) dong.push(h('div', { class: lech ? 'lech' : null, text: ten + ' lệch ' + mm + ' mm: ' + (lech ? 'tấm lệch, báo giá lấy cạnh lớn' : '≤ ' + L + ' mm, lấy trung bình') }));
+      });
+      const n = d.nmCanh;
+      if (n) dong.push(h('div', null, 'Nhà máy 4 cạnh: rộng ', h('b', { text: DomSoDo.chuCap(n.rTren, n.rDuoi) }), ' · cao ', h('b', { text: DomSoDo.chuCap(n.cTrai, n.cPhai) }),
+        n.cheo ? h('span', null, ' · chéo ', h('b', { text: String(n.cheo) })) : '', ' · ' + m2(d.nmM2Tam) + (n.cheo ? '' : ' (chưa có chéo: tính rộng TB × cao TB)')));
+      else if (d.nmRong) dong.push(h('div', null, 'Nhà máy: ', h('b', { text: d.nmRong + ' × ' + d.nmCao }), ' · trừ ' + d.truRong + '/' + d.truCao + ' · ' + m2(d.nmM2Tam)));
+    }
+    lyDo.forEach(l => dong.push(h('div', { class: 'xem', text: '⚠ ' + DomSoDo.LY_DO[l] })));
+    TS.than.querySelector('.ts-kq').replaceChildren(...dong);
+    const ds = dsTamThuTu(), i = ds.indexOf(TS.id);
+    if (TS.nutTruoc) { TS.nutTruoc.disabled = i <= 0; TS.nutSau.disabled = i < 0 || i >= ds.length - 1; }
+  }
+
   // ---------- Dán từ Excel / Zalo ----------
   function dan(e) {
     const t = e.target, chu = (e.clipboardData && e.clipboardData.getData('text')) || '';
@@ -451,7 +599,7 @@
   }
   function moDan(dich, chu) {
     const s = st(cur);
-    const o = h('textarea', { rows: 8, spellcheck: 'false', placeholder: 'Tầng 1\n1284x1823x2\n1290x1823\nTầng 2\n1000x1500x3\n…', autofocus: true }); o.value = chu || '';
+    const o = h('textarea', { rows: 8, spellcheck: 'false', placeholder: 'Tầng 1\n1284x1823x2\n1290/1310x1823 chéo 2240\nTầng 2\n1000x1500x3\n…', autofocus: true }); o.value = chu || '';
     const xem = h('div', { class: 'dan-xem' });
     const chon = h('select', { 'aria-label': 'Đưa vào' },
       s.local.tang.map(t => h('option', { value: t.id, text: 'Vào ' + (DomSoDo.tenTang(t) || 'tầng') })),
@@ -461,9 +609,11 @@
     const macDinh = chon.value;
     let kq = null, tuChon = false;
     const bangXem = ds => h('div', { class: 'luoi xemtruoc' }, h('div', { class: 'tr th' }, ['Ký hiệu', 'Rộng', 'Cao', 'SL'].map(t => h('span', { text: t }))), ds);
+    // Tấm 4 cạnh (GĐ15): "1284 / 1310", chéo ghi sau cao.
+    const chuR = t => DomSoDo.chuCap(t.rong, t.rong2), chuC = t => DomSoDo.chuCap(t.cao, t.cao2) + (t.cheo ? ' · chéo ' + t.cheo : '');
     // Kiểu lắp của tấm (GĐ13c): xem trước nhóm thì chỉ kiểu riêng khác tầng; xem trước danh sách thì kiểu ghi ở hàng.
     const tenK = t => { const k = t.kieuLap || (t.kieu && t.kieu.kieuLap); return k ? ' · ' + DomSoDo.TEN_KIEU[k] : ''; };
-    const dongTam = t => h('div', { class: 'tr' }, h('span', { text: (t.kyHieu || '—') + tenK(t) }), h('span', { class: 'mono', text: t.rong }), h('span', { class: 'mono', text: t.cao }), h('span', { class: 'mono', text: t.sl }));
+    const dongTam = t => h('div', { class: 'tr' }, h('span', { text: (t.kyHieu || '—') + tenK(t) }), h('span', { class: 'mono', text: chuR(t) }), h('span', { class: 'mono', text: chuC(t) }), h('span', { class: 'mono', text: t.sl }));
     function xemTang(nhom) {
       let con = 300; // vẽ tối đa 300 tấm cho nhẹ, tiêu đề tầng thì luôn đủ
       return bangXem(nhom.flatMap(g => {
@@ -501,7 +651,7 @@
       // Kiểu lắp ghi ở hàng (GĐ13c): tầng mới lấy kiểu hàng đầu có ghi; tấm khác kiểu tầng mang kiểu riêng.
       const dau = kq.tam.find(t => t.kieu), kMoi = dau ? dau.kieu : { kieuLap: 'lot_khung' };
       const tgDich = chon.value === '_moi' ? kMoi : cur2.tang.find(t => t.id === chon.value);
-      const tam = kq.tam.map(t => Object.assign({ id: DomSoDo.idMoi(cur2) + String(ops.length), kyHieu: t.kyHieu, rong: t.rong, cao: t.cao, sl: t.sl }, DomSoDo.kieuRieng(t.kieu, tgDich)));
+      const tam = kq.tam.map(t => Object.assign({ id: DomSoDo.idMoi(cur2) + String(ops.length), kyHieu: t.kyHieu, rong: t.rong, cao: t.cao, sl: t.sl }, DomSoDo.canhCua(t), DomSoDo.kieuRieng(t.kieu, tgDich)));
       tam.forEach((t, i) => { t.id = t.id + i.toString(36); });
       if (chon.value === '_moi') {
         const tg = { id: DomSoDo.idMoi(cur2) + 'n', ten: tenMoi, kieuLap: kMoi.kieuLap, tam: tam.map(t => Object.assign({}, t, { kyHieu: t.kyHieu || tenMoi })) };
@@ -521,7 +671,7 @@
     o.addEventListener('input', phanTich);
     chon.addEventListener('change', () => { tuChon = true; veXem(); });
     const d = V3.hop({ tieuDe: 'Dán số đo từ Excel / Zalo', than: h('div', { class: 'dan', style: 'display:flex;flex-direction:column;gap:10px' },
-      h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Dán một lần hết các tầng: ghi tên tầng (Tầng 1, Trệt, T2…) ở dòng riêng phía trên các tấm, hoặc chép cả bảng Excel / phiếu nhập có cột Tầng, Ký hiệu, Kiểu lắp (để trống một hàng giữa hai nhóm). Kích thước dạng 1284x1823x2.' }), o, h('label', { class: 'fld' }, h('span', { text: 'Đưa vào' }), chon), xem),
+      h('p', { class: 'muted', style: 'margin:0;font-size:13px', text: 'Dán một lần hết các tầng: ghi tên tầng (Tầng 1, Trệt, T2…) ở dòng riêng phía trên các tấm, hoặc chép cả bảng Excel / phiếu nhập có cột Tầng, Ký hiệu, Kiểu lắp (để trống một hàng giữa hai nhóm). Kích thước dạng 1284x1823x2. Tấm lệch: rộng trên / dưới × cao trái / phải, vd 1284/1310x1823/1830x2 chéo 2240.' }), o, h('label', { class: 'fld' }, h('span', { text: 'Đưa vào' }), chon), xem),
       chan: h('div', { class: 'foot' }, h('button', { type: 'button', class: 'btn', onclick: () => d.dong() }, 'Thôi'), nut) });
     phanTich();
   }

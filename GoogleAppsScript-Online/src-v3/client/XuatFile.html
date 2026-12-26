@@ -200,9 +200,10 @@
   // Ô Ghi chú đặt kính: "Mài xiết …" chữ xanh, số chiều cao Khung hèm đậm, rồi ghi chú riêng của tấm (như file cũ).
   // Tấm theo hình vẽ (15/12/2026): "Theo hình vẽ" chữ đỏ đậm đứng đầu.
   function oGhiChu(X, d) {
-    if (!d.xiet && !d.theoHinh) return d.ghiChu || '';
+    if (!d.xiet && !d.theoHinh && !d.lech) return d.ghiChu || '';
     const x = d.xiet, F = X.FONT, phan = [];
     if (d.theoHinh) phan.push({ text: DomChungTu.CHU_THEO_HINH, font: Object.assign({}, F, { bold: true, color: { argb: 'FFBB0000' } }) });
+    if (d.lech) phan.push({ text: (phan.length ? ', ' : '') + d.lech, font: Object.assign({}, F, { bold: true, color: { argb: 'FFBB0000' } }) }); // tấm lệch (GĐ15)
     if (x) {
       phan.push({ text: (phan.length ? ', ' : '') + x.chu, font: Object.assign({}, F, { color: { argb: 'FF1F3FBF' } }) });
       if (x.so !== null && x.so !== undefined) phan.push({ text: '   ' + DomChungTu.soCham(x.so), font: Object.assign({}, F, { bold: true }) });
@@ -274,7 +275,7 @@
       if (k.gop) X.o(X.r, 2, X.r + k.gop - 1, 2, k.ky, { vien: true, al: GIUA, font: { bold: true }, nen: k.phu ? 'FFFCE4C0' : null });
       if (kl[i]) X.o(X.r, 3, X.r + kl[i].gop - 1, 3, kl[i].chu, { vien: true, al: { horizontal: 'center', vertical: 'middle', wrapText: true } }); // gộp theo đoạn cùng kiểu (GĐ13c)
       X.so(4, d.rong, FMT.kt); X.so(5, d.cao, FMT.kt); X.so(6, d.m2Tam, FMT.m2); X.so(7, d.sl, FMT.so); X.so(8, d.m2, FMT.m2);
-      const gc = { xiet: CTU.xietNhaMay(d.kieuLap, d.ghiChu, null, d.hinhVe), ghiChu: d.ghiChu };
+      const gc = { xiet: CTU.xietNhaMay(d.kieuLap, d.ghiChu, null, d.hinhVe), ghiChu: d.ghiChu, lech: d.lech };
       X.o(X.r, 9, X.r, 10, oGhiChu(X, gc), { vien: true, al: { vertical: 'middle', wrapText: true } });
       X.o(X.r, 11, X.r, 11, d.hinhVe ? '✓' : '', { vien: true, al: GIUA, font: { bold: true } });
       X.cao(CTU.chuGhiChu(gc), 24); X.r++;
